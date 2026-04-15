@@ -1,0 +1,68 @@
+﻿import { NextResponse, type NextRequest } from "next/server";
+import { normalizeRedirectPath } from "@/lib/auth";
+import { createProxySupabaseClient } from "@/lib/supabase/server";
+
+const PUBLIC_FILE_PATTERN = /\.[^/]+$/;
+
+function hasSupabaseAuthConfig() {
+  return Boolean((process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL) && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+
+  if (pathname.startsWith("/_next") || pathname === "/favicon.ico" || PUBLIC_FILE_PATTERN.test(pathname)) {
+    return NextResponse.next();
+  }
+
+  const isLoginRoute = pathname === "/login";
+  const isAuthCallbackRoute = pathname.startsWith("/auth/callback");
+  const isApiRoute = pathname.startsWith("/api/");
+
+  if (!hasSupabaseAuthConfig()) {
+    if (isLoginRoute || isAuthCallbackRoute) {
+      return NextResponse.next();
+    }
+
+    if (isApiRoute) {
+      return NextResponse.json({ error: "Supabase Auth no configurado" }, { status: 503 });
+    }
+
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("error", "setup");
+    return NextResponse.redirect(loginUrl);
+  }
+
+  const responseRef = { current: NextResponse.next({ request }) };
+  const supabase = createProxySupabaseClient(request, responseRef);
+  const { data, error } = await supabase.auth.getUser();
+  const isAuthenticated = Boolean(data.user) && !error;
+
+  if (isLoginRoute) {
+    if (isAuthenticated) {
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+
+    return responseRef.current;
+  }
+
+  if (isAuthCallbackRoute) {
+    return responseRef.current;
+  }
+
+  if (isAuthenticated) {
+    return responseRef.current;
+  }
+
+  if (isApiRoute) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const loginUrl = new URL("/login", request.url);
+  loginUrl.searchParams.set("next", normalizeRedirectPath(`${pathname}${search}`));
+  return NextResponse.redirect(loginUrl);
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+};

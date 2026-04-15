@@ -1,0 +1,332 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  /* ── Base ─────────────────────────────────────────── */
+  --background: #050505;
+  --foreground: #ffffff;
+  --surface:    #0C0F12;
+  --surface-elevated: #11161B;
+  --surface-hover:    #161D24;
+
+  /* ── Borders ──────────────────────────────────────── */
+  --line:        rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --line-accent: rgba(255, 255, 255, 0.40);
+
+  /* ── Text ─────────────────────────────────────────── */
+  --accent:      #ffffff;
+  --accent-soft: rgba(255, 255, 255, 0.05);
+  --secondary:   #A1A1AA;
+  --muted:       #52525B;
+
+  /* ── Metric accent colors (multi-color system) ────── */
+  --color-views:     #4ADE80;   /* green-400   — Views */
+  --color-reach:     #34D399;   /* emerald-400 — Reach */
+  --color-inter:     #FBBF24;   /* amber-400   — Interacciones */
+  --color-comments:  #F472B6;   /* pink-400    — Comentarios */
+  --color-follows:   #2DD4BF;   /* teal-400    — Seguidores nuevos */
+  --color-profile:   #60A5FA;   /* blue-400    — Visitas perfil */
+  --color-likes:     #C084FC;   /* purple-400  — Likes */
+  --color-saves:     #FB923C;   /* orange-400  — Saves */
+  --color-shares:    #F87171;   /* red-400     — Shares */
+  --color-links:     #818CF8;   /* indigo-400  — Link clicks */
+  --color-retention: #FBBF24;   /* amber-400   — Watch time */
+  --color-skip:      #F87171;   /* red-400     — Skip rate */
+
+  /* ── Status ───────────────────────────────────────── */
+  --warning:     #FBBF24;
+  --danger:      #F87171;
+  --success:     #4ADE80;
+  --improvement: #4ADE80;
+
+  /* ── Platform tints ───────────────────────────────── */
+  --platform-instagram: rgba(225, 48, 108, 0.08);
+  --platform-tiktok:    rgba(0, 242, 234, 0.06);
+
+  /* ── Calendar ─────────────────────────────────────── */
+  --cal-bg:          rgba(74, 222, 128, 0.08);
+  --cal-text:        #4ADE80;
+  --cal-anchor-bg:   #4ADE80;
+  --cal-anchor-text: #000000;
+  --cal-light-shade: rgba(74, 222, 128, 0.15);
+  --cal-dark-shade:  rgba(74, 222, 128, 0.08);
+
+  /* ── Radius ───────────────────────────────────────── */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+
+  /* ── Chart ────────────────────────────────────────── */
+  --chart-line-stroke-width: 0.26;
+  --chart-area-fill-opacity: 0.18;
+}
+
+@theme inline {
+  --color-background:       var(--background);
+  --color-foreground:       var(--foreground);
+  --color-surface:          var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-hover:    var(--surface-hover);
+  --color-line:             var(--line);
+  --color-line-strong:      var(--line-strong);
+  --color-line-accent:      var(--line-accent);
+  --color-accent:           var(--accent);
+  --color-accent-soft:      var(--accent-soft);
+  --color-secondary:        var(--secondary);
+  --color-muted:            var(--muted);
+  --color-warning:          var(--warning);
+  --color-danger:           var(--danger);
+  --color-success:          var(--success);
+  --color-improvement:      var(--improvement);
+  --font-sans:              var(--font-manrope);
+  --font-display:           var(--font-cormorant);
+  --font-mono:              var(--font-ibm-plex-mono);
+}
+
+/* ─── Animations ────────────────────────────────────── */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in-right {
+  from { opacity: 0; transform: translateX(-4px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to   { background-position:  200% 0; }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.35; }
+}
+
+@keyframes chart-appear {
+  from { opacity: 0; transform: scaleY(0.97); transform-origin: bottom; }
+  to   { opacity: 1; transform: scaleY(1); }
+}
+
+/* ─── Base ──────────────────────────────────────────── */
+* { box-sizing: border-box; }
+
+html {
+  min-height: 100%;
+  background: #050505;
+}
+
+body {
+  min-height: 100vh;
+  color: var(--foreground);
+  font-family: var(--font-manrope), sans-serif;
+  background-color: var(--background);
+  letter-spacing: -0.01em;
+}
+
+a { color: inherit; text-decoration: none; }
+
+button, input, select, textarea { font: inherit; }
+
+::selection { background: rgba(255, 255, 255, 0.08); }
+
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+/* ─── Panel utilities ───────────────────────────────── */
+.glass-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.015) inset,
+    0 8px 22px rgba(0, 0, 0, 0.34);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.glass-panel:hover {
+  border-color: var(--line-strong);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.02) inset,
+    0 10px 26px rgba(0, 0, 0, 0.4);
+}
+
+.panel-elevated {
+  background: var(--surface-elevated);
+  border: 1px solid var(--line-strong);
+}
+
+/* ─── Skeleton ──────────────────────────────────────── */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    var(--surface-elevated) 50%,
+    var(--surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease infinite;
+  border-radius: var(--r-sm);
+}
+
+/* ─── Status dot ────────────────────────────────────── */
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-dot--ready    { background: var(--success); animation: pulse-dot 2.4s ease infinite; }
+.status-dot--fallback { background: var(--warning); }
+.status-dot--failed   { background: var(--danger); }
+.status-dot--pending  { background: var(--muted); }
+
+/* ─── Pill ───────────────────────────────────────────── */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--secondary);
+  background: transparent;
+}
+
+.pill:hover {
+  border-color: var(--line-strong);
+  color: var(--foreground);
+  background: var(--surface-hover);
+}
+
+.pill--active {
+  border-color: var(--line-strong);
+  background: var(--surface-elevated);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* ─── Platform dots ─────────────────────────────────── */
+.platform-dot--instagram { background: #e1306c; }
+.platform-dot--tiktok    { background: #00f2ea; }
+
+/* ─── Animation utilities ───────────────────────────── */
+.animate-in       { animation: fade-in       0.35s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.animate-in-right { animation: fade-in-right 0.30s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.animate-chart    { animation: chart-appear  0.40s cubic-bezier(0.4, 0, 0.2, 1) both; }
+
+.delay-1 { animation-delay: 50ms; }
+.delay-2 { animation-delay: 100ms; }
+.delay-3 { animation-delay: 150ms; }
+.delay-4 { animation-delay: 200ms; }
+.delay-5 { animation-delay: 250ms; }
+.delay-6 { animation-delay: 300ms; }
+
+/* ─── Metric icon bubble ────────────────────────────── */
+.metric-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ─── Comparison badge ──────────────────────────────── */
+.comparison-up   { color: #4ADE80; }
+.comparison-down { color: #F87171; }
+.comparison-flat { color: #52525B; }
+
+/* ─── Pixel heading (legacy) ────────────────────────── */
+.pixel-heading {
+  font-family: var(--font-baskervville), "Baskervville", serif;
+  font-style: italic;
+  font-size: 12px;
+  color: white;
+  display: inline-block;
+  transform: scale(4);
+  transform-origin: top left;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  -webkit-font-smoothing: none;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.pixel-heading-sm {
+  font-family: var(--font-baskervville), "Baskervville", serif;
+  font-style: italic;
+  font-size: 7px;
+  color: var(--secondary);
+  display: inline-block;
+  transform: scale(4);
+  transform-origin: top left;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  -webkit-font-smoothing: none;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+/* ─── Light theme ───────────────────────────────────── */
+html[data-theme="light"] {
+  --background:        #F4F4F5;
+  --foreground:        #09090B;
+  --surface:           #FFFFFF;
+  --surface-elevated:  #E4E4E7;
+  --surface-hover:     #D4D4D8;
+  --line:        rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.15);
+  --line-accent: rgba(0, 0, 0, 0.35);
+  --accent:      #09090B;
+  --accent-soft: rgba(0, 0, 0, 0.05);
+  --secondary:   #52525B;
+  --muted:       #A1A1AA;
+
+  --color-views:     #16A34A;
+  --color-reach:     #059669;
+  --color-inter:     #D97706;
+  --color-comments:  #DB2777;
+  --color-follows:   #0D9488;
+  --color-profile:   #2563EB;
+  --color-likes:     #9333EA;
+  --color-saves:     #EA580C;
+  --color-shares:    #DC2626;
+  --color-links:     #4F46E5;
+  --color-retention: #D97706;
+  --color-skip:      #DC2626;
+
+  --success:     #16A34A;
+  --warning:     #D97706;
+  --danger:      #DC2626;
+  --improvement: #16A34A;
+
+  --cal-bg:          rgba(22, 163, 74, 0.08);
+  --cal-text:        #15803D;
+  --cal-anchor-bg:   #16A34A;
+  --cal-anchor-text: #FFFFFF;
+  --cal-light-shade: rgba(22, 163, 74, 0.15);
+  --cal-dark-shade:  rgba(22, 163, 74, 0.08);
+
+  color-scheme: light;
+  background: #F4F4F5;
+}
+
+html[data-theme="light"] body {
+  background: #F4F4F5;
+}

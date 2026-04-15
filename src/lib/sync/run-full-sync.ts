@@ -1,0 +1,315 @@
+import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
+import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
+import { fetchTikTokVideos } from "@/lib/clients/tiktok";
+import { refreshPlatformConnectionTokens } from "@/lib/oauth";
+import {
+  BACKFILL_START_ISO,
+  INSTAGRAM_ACCOUNT_DAILY_LOOKBACK_DAYS,
+} from "@/lib/constants";
+import {
+  createSyncRun,
+  finishSyncRun,
+  getActivePlatformConnections,
+  getPlatformConnectionCredentials,
+  updatePlatformConnectionTokens,
+  upsertPlatformComments,
+  upsertContentItem,
+  upsertMetricSnapshot,
+  upsertTextAsset,
+} from "@/lib/supabase/repository";
+import { env, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
+import {
+  getLatestPlatformDailyInsightDate,
+  upsertPlatformDailyInsights,
+} from "@/lib/supabase/platform-daily-insights";
+import type {
+  NormalizedContentInput,
+  PlatformConnection,
+  PlatformConnectionCredentials,
+  PlatformFilter,
+} from "@/lib/types";
+
+const INSTAGRAM_DAILY_REFRESH_OVERLAP_DAYS = Math.min(
+  INSTAGRAM_ACCOUNT_DAILY_LOOKBACK_DAYS,
+  45,
+);
+
+type SyncExecutionMode = "full" | "dashboard";
+
+type SyncExecutionOptions = {
+  mode: SyncExecutionMode;
+};
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Unknown error";
+}
+
+function startOfUtcDay(value: Date) {
+  return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+}
+
+function getInstagramDailyRefreshStart(latestInsightDate: string | null) {
+  if (!latestInsightDate) {
+    return null;
+  }
+
+  const parsed = new Date(latestInsightDate + "T00:00:00.000Z");
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  parsed.setUTCDate(parsed.getUTCDate() - INSTAGRAM_DAILY_REFRESH_OVERLAP_DAYS);
+  return startOfUtcDay(parsed);
+}
+
+async function persistItem(item: NormalizedContentInput) {
+  const persisted = await upsertContentItem(item);
+  const capturedAt = new Date().toISOString();
+
+  await upsertMetricSnapshot(
+    persisted.id,
+    item.platform,
+    capturedAt,
+    item.metrics,
+    item.rawPayload,
+  );
+
+  for (const textAsset of item.textAssets) {
+    await upsertTextAsset(
+      persisted.id,
+      textAsset.sourceType,
+      textAsset.content,
+      textAsset.language ?? null,
+      textAsset.rawPayload ?? {},
+    );
+  }
+
+  return persisted;
+}
+
+async function getConnectionWithFreshTokens(connection: PlatformConnection) {
+  if (connection.id === "legacy-instagram-env") {
+    return connection as PlatformConnectionCredentials;
+  }
+
+  const fullConnection = await getPlatformConnectionCredentials(connection.id);
+
+  if (!fullConnection) {
+    throw new Error(`No se encontro la conexion ${connection.id}.`);
+  }
+
+  const refreshedTokens = await refreshPlatformConnectionTokens(fullConnection);
+
+  if (!refreshedTokens) {
+    return fullConnection;
+  }
+
+  await updatePlatformConnectionTokens(fullConnection.id, refreshedTokens);
+
+  return {
+    ...fullConnection,
+    ...refreshedTokens,
+  } satisfies PlatformConnectionCredentials;
+}
+
+async function fetchConnectionContent(connection: PlatformConnectionCredentials) {
+  switch (connection.platform) {
+    case "instagram":
+      return fetchInstagramContent(connection);
+    case "tiktok":
+      return fetchTikTokVideos(connection);
+    default:
+      throw new Error(`Unsupported platform: ${connection.platform satisfies never}`);
+  }
+}
+
+async function refreshConnectionDailyInsights(connection: PlatformConnectionCredentials) {
+  if (connection.platform === "instagram" && connection.id !== "legacy-instagram-env") {
+    const latestInsightDate = await getLatestPlatformDailyInsightDate(
+      "instagram",
+      connection.id,
+    );
+    const dailyInsights = await fetchInstagramDailyInsights(connection, {
+      since: getInstagramDailyRefreshStart(latestInsightDate),
+    });
+    await upsertPlatformDailyInsights(dailyInsights);
+    return;
+  }
+}
+
+async function syncConnection(
+  connection: PlatformConnectionCredentials,
+  items: NormalizedContentInput[],
+  options: SyncExecutionOptions,
+) {
+  const backfillStart = BACKFILL_START_ISO;
+  const isLegacy = connection.id === "legacy-instagram-env";
+  const isLegacyConnection = isLegacy;
+  const syncRun = await createSyncRun(connection.platform, isLegacyConnection ? null : connection.id, {
+    backfillStart: backfillStart,
+    connectionId: isLegacyConnection ? null : connection.id,
+    accountExternalId: connection.accountExternalId,
+    displayName: connection.displayName,
+    syncMode: options.mode,
+  });
+  let itemsSucceeded = 0;
+
+  try {
+    for (const item of items) {
+      const persisted = await persistItem(item);
+
+      if (connection.platform === "instagram" && connection.id !== "legacy-instagram-env") {
+        const commentCount = typeof item.metrics.comments === "number" ? item.metrics.comments : 0;
+        if (commentCount > 0) {
+          try {
+            const comments = await fetchInstagramComments(connection, persisted.id, item.externalId);
+            await upsertPlatformComments(comments);
+          } catch (error) {
+            console.warn(`No se pudieron sincronizar comentarios para instagram:${item.externalId}: ${getErrorMessage(error)}`);
+          }
+        }
+      }
+
+      itemsSucceeded += 1;
+    }
+
+    await finishSyncRun(syncRun.id, {
+      status: "completed",
+      itemsProcessed: items.length,
+      itemsSucceeded,
+      metadata: {
+        backfillStart: backfillStart,
+        syncMode: options.mode,
+        connectionId: isLegacyConnection ? null : connection.id,
+        accountExternalId: connection.accountExternalId,
+        displayName: connection.displayName,
+      },
+    });
+
+    return {
+      platform: connection.platform,
+      connectionId: connection.id,
+      displayName: connection.displayName,
+      itemsProcessed: items.length,
+      itemsSucceeded,
+    };
+  } catch (error) {
+    await finishSyncRun(syncRun.id, {
+      status: "failed",
+      itemsProcessed: items.length,
+      itemsSucceeded,
+      errorMessage: error instanceof Error ? error.message : "Unknown sync error",
+      metadata: {
+        backfillStart: backfillStart,
+        syncMode: options.mode,
+        connectionId: isLegacyConnection ? null : connection.id,
+        accountExternalId: connection.accountExternalId,
+        displayName: connection.displayName,
+      },
+    });
+
+    throw error;
+  }
+}
+
+function getLegacyInstagramConnection() {
+  if (!hasInstagramLegacyConfig()) {
+    return null;
+  }
+
+  return {
+    id: "legacy-instagram-env",
+    platform: "instagram",
+    accountExternalId: env.INSTAGRAM_USER_ID!,
+    accountUsername: null,
+    displayName: "Instagram manual",
+    accessToken: env.INSTAGRAM_ACCESS_TOKEN!,
+    refreshToken: null,
+    tokenExpiresAt: null,
+    refreshTokenExpiresAt: null,
+    scopes: [],
+    status: "active",
+    rawProfile: {},
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  } satisfies PlatformConnectionCredentials;
+}
+
+async function runSync(
+  filters: {
+    platform?: PlatformFilter;
+    connectionId?: string | null;
+  } | undefined,
+  options: SyncExecutionOptions,
+) {
+  const startedAt = new Date().toISOString();
+
+  const normalizedFilters = {
+    platform: filters?.platform ?? "all",
+    connectionId: filters?.connectionId ?? null,
+  } as const;
+
+  if (!hasSupabaseConfig()) {
+    throw new Error("Falta configurar Supabase antes de sincronizar.");
+  }
+
+  const activeConnections = await getActivePlatformConnections(normalizedFilters);
+
+  if (activeConnections.length === 0) {
+    const legacyConnection = getLegacyInstagramConnection();
+
+    if (
+      legacyConnection &&
+      (normalizedFilters.platform === "all" || normalizedFilters.platform === "instagram") &&
+      !normalizedFilters.connectionId
+    ) {
+      const items = await fetchInstagramContent(legacyConnection);
+      const result = await syncConnection(legacyConnection, items, options);
+
+      return {
+        startedAt,
+        filters: normalizedFilters,
+        results: [result],
+      };
+    }
+
+    throw new Error("No hay cuentas conectadas para sincronizar.");
+  }
+
+  const results = [];
+
+  for (const connection of activeConnections) {
+    const hydratedConnection = await getConnectionWithFreshTokens(connection);
+
+    try {
+      await refreshConnectionDailyInsights(hydratedConnection);
+    } catch (error) {
+      console.warn(
+        `No se pudieron actualizar los datos diarios para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(error)}`,
+      );
+    }
+
+    const items = await fetchConnectionContent(hydratedConnection);
+    results.push(await syncConnection(hydratedConnection, items, options));
+  }
+
+  return {
+    startedAt,
+    filters: normalizedFilters,
+    results,
+  };
+}
+
+export async function runFullSync(filters?: {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+}) {
+  return runSync(filters, { mode: "full" });
+}
+
+export async function runDashboardSync(filters?: {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+}) {
+  return runSync(filters, { mode: "dashboard" });
+}

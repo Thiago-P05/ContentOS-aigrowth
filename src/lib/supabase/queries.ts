@@ -1,0 +1,432 @@
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { assertNoError, isSchemaSetupError } from "@/lib/supabase/errors";
+import type {
+  AIInsightRow,
+  ConnectionBriefRow,
+  ConnectionRow,
+  ContentRow,
+  PlatformCommentRow,
+  PlatformDailyInsightRow,
+  SnapshotRow,
+  SparkMessageRow,
+  SparkThreadRow,
+  SyncRunRow,
+  TextAssetRow,
+} from "@/lib/supabase/types";
+import type { PlatformFilter } from "@/lib/types";
+
+const SUPPORTED_PLATFORMS = ["instagram", "tiktok"] as const;
+
+export type ContentRowsFilters = {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+  query?: string;
+  contentItemIds?: string[];
+  limit?: number;
+  offset?: number;
+};
+
+function normalizeSearchQuery(value: string | undefined) {
+  if (!value) {
+    return null;
+  }
+
+  const normalized = value
+    .trim()
+    .replace(/[,%"']/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return normalized || null;
+}
+
+export async function fetchContentRows(filters?: ContentRowsFilters) {
+  const supabase = getSupabaseAdmin();
+
+  if (filters?.contentItemIds && filters.contentItemIds.length === 0) {
+    return [];
+  }
+
+  let query = supabase.from("content_items").select("*");
+
+  if (filters?.contentItemIds) {
+    query = query.in("id", filters.contentItemIds);
+  }
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId) {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  const normalizedQuery = normalizeSearchQuery(filters?.query);
+
+  if (normalizedQuery) {
+    query = query.or(
+      [
+        `title.ilike.%${normalizedQuery}%`,
+        `description.ilike.%${normalizedQuery}%`,
+        `caption.ilike.%${normalizedQuery}%`,
+      ].join(","),
+    );
+  }
+
+  query = query.order("published_at", { ascending: false });
+
+  const normalizedLimit =
+    typeof filters?.limit === "number" && Number.isFinite(filters.limit)
+      ? Math.trunc(filters.limit)
+      : null;
+  const normalizedOffset =
+    typeof filters?.offset === "number" && Number.isFinite(filters.offset)
+      ? Math.max(Math.trunc(filters.offset), 0)
+      : 0;
+
+  if (normalizedLimit && normalizedLimit > 0) {
+    query = query.range(normalizedOffset, normalizedOffset + normalizedLimit - 1);
+  }
+
+  const { data, error } = await query;
+
+  assertNoError(error);
+  return (data ?? []) as ContentRow[];
+}
+
+export async function fetchSnapshotRows(filters?: {
+  contentItemIds?: string[];
+}) {
+  const supabase = getSupabaseAdmin();
+
+  if (filters?.contentItemIds && filters.contentItemIds.length === 0) {
+    return [];
+  }
+
+  let query = supabase.from("content_metric_snapshots").select("*");
+
+  if (filters?.contentItemIds) {
+    query = query.in("content_item_id", filters.contentItemIds);
+  }
+
+  const { data, error } = await query.order("captured_at", { ascending: false });
+
+  assertNoError(error);
+  return (data ?? []) as SnapshotRow[];
+}
+
+export async function fetchLatestSnapshotRows(contentItemIds: string[]) {
+  const supabase = getSupabaseAdmin();
+
+  if (contentItemIds.length === 0) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from("latest_content_metric_snapshots")
+    .select("*")
+    .in("content_item_id", contentItemIds)
+    .order("captured_at", { ascending: false });
+
+  if (!error) {
+    return (data ?? []) as SnapshotRow[];
+  }
+
+  if (!isSchemaSetupError(error)) {
+    assertNoError(error);
+  }
+
+  const fallback = await fetchSnapshotRows({
+    contentItemIds,
+  });
+  const latest: SnapshotRow[] = [];
+  const seen = new Set<string>();
+
+  for (const row of fallback) {
+    if (seen.has(row.content_item_id)) {
+      continue;
+    }
+
+    seen.add(row.content_item_id);
+    latest.push(row);
+  }
+
+  return latest;
+}
+
+export async function fetchInsightRows(contentItemIds?: string[]) {
+  const supabase = getSupabaseAdmin();
+
+  if (contentItemIds && contentItemIds.length === 0) {
+    return [];
+  }
+
+  let query = supabase.from("ai_insights").select("*");
+
+  if (contentItemIds) {
+    query = query.in("content_item_id", contentItemIds);
+  }
+
+  const { data, error } = await query;
+
+  assertNoError(error);
+  return (data ?? []) as AIInsightRow[];
+}
+
+export async function fetchConnectionRows(filters?: {
+  platform?: PlatformFilter;
+  includeDisconnected?: boolean;
+  connectionId?: string | null;
+}) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("platform_connections")
+    .select("*")
+    .order("created_at", { ascending: true });
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (!filters?.includeDisconnected) {
+    query = query.eq("status", "active");
+  }
+
+  if (filters?.connectionId) {
+    query = query.eq("id", filters.connectionId);
+  }
+
+  const { data, error } = await query;
+
+  assertNoError(error);
+  return (data ?? []) as ConnectionRow[];
+}
+
+export async function fetchConnectionBriefRows(connectionIds?: string[]) {
+  const supabase = getSupabaseAdmin();
+
+  if (connectionIds && connectionIds.length === 0) {
+    return [];
+  }
+
+  let query = supabase.from("platform_connection_briefs").select("*");
+
+  if (connectionIds) {
+    query = query.in("connection_id", connectionIds);
+  }
+
+  const { data, error } = await query.order("created_at", { ascending: true });
+
+  assertNoError(error);
+  return (data ?? []) as ConnectionBriefRow[];
+}
+
+export async function fetchConnectionBriefRow(connectionId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("platform_connection_briefs")
+    .select("*")
+    .eq("connection_id", connectionId)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as ConnectionBriefRow) : null;
+}
+
+export async function fetchPlatformDailyInsightRows(filters?: {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+}) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("platform_daily_insights")
+    .select("*")
+    .order("insight_date", { ascending: true });
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId) {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  const { data, error } = await query;
+
+  assertNoError(error);
+  return (data ?? []) as PlatformDailyInsightRow[];
+}
+
+export async function fetchConnectionById(connectionId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("platform_connections")
+    .select("*")
+    .eq("id", connectionId)
+    .in("platform", [...SUPPORTED_PLATFORMS])
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as ConnectionRow) : null;
+}
+
+export async function fetchSyncRunRows(
+  limit: number,
+  filters?: {
+    platform?: PlatformFilter;
+    connectionId?: string | null;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("sync_runs")
+    .select("*")
+    .order("started_at", { ascending: false })
+    .limit(limit);
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId) {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  const { data, error } = await query;
+
+  assertNoError(error);
+  return (data ?? []) as SyncRunRow[];
+}
+
+export async function fetchContentRowById(contentItemId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_items")
+    .select("*")
+    .eq("id", contentItemId)
+    .in("platform", [...SUPPORTED_PLATFORMS])
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as ContentRow) : null;
+}
+
+export async function fetchSnapshotRowsByContentItem(contentItemId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_metric_snapshots")
+    .select("*")
+    .eq("content_item_id", contentItemId)
+    .order("captured_at", { ascending: false });
+
+  assertNoError(error);
+  return (data ?? []) as SnapshotRow[];
+}
+
+export async function fetchTextAssetRowsByContentItem(contentItemId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_text_assets")
+    .select("*")
+    .eq("content_item_id", contentItemId)
+    .order("created_at", { ascending: true });
+
+  assertNoError(error);
+  return (data ?? []) as TextAssetRow[];
+}
+
+export async function fetchInsightRowByContentItem(contentItemId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("ai_insights")
+    .select("*")
+    .eq("content_item_id", contentItemId)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as AIInsightRow) : null;
+}
+
+
+export async function fetchPlatformCommentRows(filters?: {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+  limit?: number;
+}) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("platform_comments")
+    .select("*")
+    .order("commented_at", { ascending: false });
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId) {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  if (typeof filters?.limit === "number") {
+    query = query.limit(filters.limit);
+  }
+
+  const { data, error } = await query;
+  assertNoError(error);
+  return (data ?? []) as PlatformCommentRow[];
+}
+
+
+export async function fetchSparkThreadRows(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("spark_threads")
+    .select("*")
+    .in("platform", [...SUPPORTED_PLATFORMS])
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+
+  if (filters?.agentType) {
+    query = query.eq("agent_type", filters.agentType);
+  }
+
+  const { data, error } = await query;
+
+  assertNoError(error);
+  return (data ?? []) as SparkThreadRow[];
+}
+
+export async function fetchSparkThreadRow(threadId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("spark_threads")
+    .select("*")
+    .eq("id", threadId)
+    .in("platform", [...SUPPORTED_PLATFORMS])
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as SparkThreadRow) : null;
+}
+
+export async function fetchSparkMessageRows(threadId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("spark_messages")
+    .select("*")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: true });
+
+  assertNoError(error);
+  return (data ?? []) as SparkMessageRow[];
+}
