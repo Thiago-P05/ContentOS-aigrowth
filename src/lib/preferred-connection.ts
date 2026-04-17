@@ -7,6 +7,10 @@ export function resolvePreferredConnectionId(
   requestedConnectionId?: string | null,
   preferredUsername = DEFAULT_INSTAGRAM_USERNAME,
 ) {
+  if (requestedConnectionId === "all") {
+    return "all";
+  }
+
   if (
     requestedConnectionId &&
     availableConnections.some((connection) => connection.id === requestedConnectionId)

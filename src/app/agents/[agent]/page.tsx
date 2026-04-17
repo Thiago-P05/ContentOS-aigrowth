@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -66,7 +66,7 @@ export default function AgentPage() {
     void fetchJson<{ threads: SparkThread[] }>(threadsEndpoint)
       .then((payload) => {
         setThreads(payload.threads);
-        setSelectedThreadId((current) => current ?? payload.threads[0]?.id ?? null);
+        setSelectedThreadId((current) => current ?? null);
       })
       .catch((currentError) => {
         setError(currentError instanceof Error ? currentError.message : `No se pudieron cargar los chats de ${agent?.name ?? "este agente"}.`);
@@ -181,51 +181,76 @@ export default function AgentPage() {
   function handleInsertCommand(command: string) { setDraft((current) => current.replace(/(?:^|\s)\/(\w*)$/i, (match) => `${match.startsWith(" ") ? " " : ""}${command} `)); }
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedThreadId || !draft.trim()) return;
-    const threadId = selectedThreadId;
     const content = draft.trim();
-    const optimisticUserMessage: SparkMessage = {
-      id: "local-user-" + crypto.randomUUID(),
-      threadId,
-      role: "user",
-      content,
-      model: null,
-      metadata: { optimistic: true },
-      createdAt: new Date().toISOString(),
-    };
-    const optimisticAssistantMessage: SparkMessage = {
-      id: "pending-assistant-" + crypto.randomUUID(),
-      threadId,
-      role: "assistant",
-      content: "",
-      model: null,
-      metadata: { typing: true },
-      createdAt: new Date().toISOString(),
-    };
-    shouldStickToBottomRef.current = true;
+    if (!content || isPending) return;
+
     setDraft("");
     setError(null);
-    setMessagesByThread((current) => ({
-      ...current,
-      [threadId]: [...(current[threadId] ?? []), optimisticUserMessage, optimisticAssistantMessage],
-    }));
+    shouldStickToBottomRef.current = true;
+
     startTransition(() => {
-      void fetchJson<{ messages: SparkMessage[]; thread?: SparkThread }>("/api/spark/threads/" + threadId + "/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, provider, model: provider === "gemini" ? "gemini-2.5-flash" : provider === "openai" ? "gpt-5-mini" : null }),
-      })
-        .then((payload) => {
+      const runSubmit = async () => {
+        let threadId = selectedThreadId;
+        
+        if (!threadId) {
+          try {
+            const res = await fetchJson<{ thread: SparkThread }>("/api/spark/threads", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ title: content.slice(0, 30), platform: agent?.defaultPlatform ?? "instagram", agentType: agentType ?? "copywriting" }),
+            });
+            threadId = res.thread.id;
+            setThreads((current) => [res.thread, ...current]);
+            setSelectedThreadId(threadId);
+            setMessagesByThread((current) => ({ ...current, [threadId]: [] }));
+          } catch (err) {
+            setError(err instanceof Error ? err.message : `No se pudo crear el chat.`);
+            return;
+          }
+        }
+
+        const optimisticUserMessage: SparkMessage = {
+          id: "local-user-" + crypto.randomUUID(),
+          threadId,
+          role: "user",
+          content,
+          model: null,
+          metadata: { optimistic: true },
+          createdAt: new Date().toISOString(),
+        };
+        const optimisticAssistantMessage: SparkMessage = {
+          id: "pending-assistant-" + crypto.randomUUID(),
+          threadId,
+          role: "assistant",
+          content: "",
+          model: null,
+          metadata: { typing: true },
+          createdAt: new Date().toISOString(),
+        };
+
+        setMessagesByThread((current) => ({
+          ...current,
+          [threadId]: [...(current[threadId] ?? []), optimisticUserMessage, optimisticAssistantMessage],
+        }));
+
+        try {
+          const payload = await fetchJson<{ messages: SparkMessage[]; thread?: SparkThread }>("/api/spark/threads/" + threadId + "/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content, provider, model: provider === "gemini" ? "gemini-2.5-flash" : provider === "openai" ? "gpt-5-mini" : null }),
+          });
           setMessagesByThread((current) => ({ ...current, [threadId]: payload.messages }));
           if (payload.thread) { setThreads((current) => [payload.thread!, ...current.filter((item) => item.id !== payload.thread!.id)]); }
-        })
-        .catch((currentError) => {
+        } catch (currentError) {
           setMessagesByThread((current) => ({
             ...current,
             [threadId]: (current[threadId] ?? []).filter((message) => message.id !== optimisticAssistantMessage.id),
           }));
           setError(currentError instanceof Error ? currentError.message : `No se pudo responder en ${agent?.name ?? "este agente"}.`);
-        });
+        }
+      };
+
+      void runSubmit();
     });
   }
   if (!agentType || !agent) {
@@ -286,7 +311,7 @@ export default function AgentPage() {
         <header className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-6 lg:px-8">
           <button type="button" onClick={() => setSidebarCollapsed((current) => !current)} className="flex size-9 items-center justify-center rounded-[12px] text-muted transition hover:bg-accent-soft hover:text-foreground" aria-label={sidebarCollapsed ? "Mostrar chats" : "Ocultar chats"}>{sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}</button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[1.15rem] font-semibold text-foreground sm:text-[1.3rem]">{selectedThread?.title ?? agent.name}</h1>
+            <h1 className="truncate text-[1.15rem] font-semibold text-foreground sm:text-[1.3rem]">{selectedThread?.title ?? "Nuevo chat"}</h1>
           </div>
         </header>
 
@@ -304,7 +329,7 @@ export default function AgentPage() {
               <div className="flex size-14 items-center justify-center rounded-full border border-line bg-surface-elevated text-foreground"><Sparkles className="size-6" /></div>
               <h2 className="mt-6 text-[2rem] font-semibold text-foreground">{agent.name}</h2>
               <p className="mt-3 max-w-[620px] text-[15px] leading-7 text-muted">{agent.description}</p>
-              <button type="button" onClick={handleCreateThread} className="mt-8 rounded-full border border-line px-5 py-3 text-[14px] font-medium text-foreground transition hover:border-line-strong hover:bg-accent-soft">Crear nuevo chat</button>
+              <p className="mt-3 max-w-[620px] text-[15px] leading-7 text-muted">{agent.description}</p>
             </div>
           ) : (
             <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col px-5 pb-24 pt-10 sm:px-8">
@@ -348,10 +373,10 @@ export default function AgentPage() {
           <form onSubmit={handleSubmit} className="mx-auto w-full max-w-[980px]">
             <div className="relative rounded-[24px] border border-line-strong bg-surface px-3.5 pb-2 pt-3 shadow-[0_20px_72px_-56px_rgba(0,0,0,0.65)]">
               {isComposerFocused && slashOptions.length > 0 ? <div className="absolute bottom-full left-0 mb-3 w-[240px] rounded-[18px] border border-line bg-surface-elevated p-2 shadow-[0_24px_80px_-56px_rgba(0,0,0,0.75)]">{slashOptions.map((option) => <button key={option.command} type="button" onMouseDown={(event) => { event.preventDefault(); handleInsertCommand(option.command); }} className="flex w-full items-center justify-between rounded-[12px] px-3 py-2 text-left transition hover:bg-accent-soft hover:text-foreground"><span className="text-[13px] font-medium text-foreground">{option.command}</span><span className="text-[12px] text-muted">{option.label}</span></button>)}</div> : null}
-              <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onFocus={() => setIsComposerFocused(true)} onBlur={() => setTimeout(() => setIsComposerFocused(false), 120)} placeholder={selectedThreadId ? `Escribile a ${agent.name}...` : "Crea un chat para empezar a escribir."} className="min-h-[24px] max-h-[120px] w-full resize-none bg-transparent text-[14px] leading-6 text-foreground outline-none placeholder:text-muted" />
+              <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onFocus={() => setIsComposerFocused(true)} onBlur={() => setTimeout(() => setIsComposerFocused(false), 120)} placeholder={selectedThreadId ? `Escribile a ${agent.name}...` : "Escribi tu primer mensaje para empezar el chat."} className="min-h-[24px] max-h-[120px] w-full resize-none bg-transparent text-[14px] leading-6 text-foreground outline-none placeholder:text-muted" />
               <div className="mt-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-1 rounded-full border border-line bg-background p-1">{(["gemini", "openai", "lmstudio"] as SparkProvider[]).map((option) => (<button key={option} type="button" onClick={() => setProvider(option)} className={`rounded-full px-3 py-1.5 text-[12px] font-medium transition ${provider === option ? "bg-accent-soft text-foreground" : "text-muted hover:text-foreground"}`}>{MODEL_LABELS[option]}</button>))}</div>
-                <button type="submit" disabled={!selectedThreadId || !draft.trim() || isPending} className="rounded-full bg-foreground px-4 py-2 text-[12px] font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">{isPending ? "Pensando..." : "Enviar"}</button>
+                <button type="submit" disabled={!draft.trim() || isPending} className="rounded-full bg-foreground px-4 py-2 text-[12px] font-medium text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">{isPending ? "Pensando..." : "Enviar"}</button>
               </div>
             </div>
           </form>

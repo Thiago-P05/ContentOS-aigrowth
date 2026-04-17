@@ -30,8 +30,8 @@ export function MetricCard({
         {/* Header: label + icon */}
         <div className="mb-3 flex min-h-[30px] items-center justify-between">
           <p
-            className="text-[10px] font-semibold uppercase tracking-wider"
-            style={{ color: "#52525B", letterSpacing: "0.10em" }}
+            className="text-[10px] font-semibold uppercase tracking-wider text-secondary"
+            style={{ letterSpacing: "0.10em" }}
           >
             {label}
           </p>
@@ -60,11 +60,11 @@ export function MetricCard({
 
         {/* Big number */}
         <p
-          className="font-sans leading-none text-white"
+          className="font-sans leading-none text-foreground"
           style={{
-            fontSize: "2.4rem",
-            fontWeight: 700,
-            letterSpacing: "-0.03em",
+            fontSize: "2rem",
+            fontWeight: 500,
+            letterSpacing: "-0.04em",
             lineHeight: 1,
           }}
         >
@@ -85,13 +85,13 @@ export function MetricCard({
               {compLabel}
             </span>
             {comparison?.label && (
-              <span className="text-[11px]" style={{ color: "#52525B" }}>
+              <span className="text-[11px] text-secondary">
                 {comparison.label}
               </span>
             )}
           </div>
         ) : hint ? (
-          <p className="mt-2.5 min-h-[20px] text-[11px] leading-relaxed" style={{ color: "#52525B" }}>
+          <p className="mt-2.5 min-h-[20px] text-[11px] leading-relaxed text-secondary">
             {hint}
           </p>
         ) : null}

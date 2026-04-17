@@ -5,7 +5,6 @@ import {
   ChartNoAxesColumn,
   FolderKanban,
   GitCompareArrows,
-  Lightbulb,
   LogOut,
   MessageSquareText,
   Search,
@@ -63,12 +62,6 @@ const navigation = [
       pathname.startsWith("/agents") || pathname.startsWith("/spark"),
   },
   {
-    href: "/patterns",
-    label: "Hooks e ideas",
-    icon: Lightbulb,
-    isActive: (pathname: string) => pathname.startsWith("/patterns"),
-  },
-  {
     href: "/account",
     label: "Account",
     icon: Settings2,
@@ -85,27 +78,44 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen w-full bg-background">
+      {/* ── Collapsible Sidebar ── */}
       <aside
-        className="hidden w-[220px] shrink-0 border-r lg:flex lg:min-h-screen lg:flex-col"
-        style={{ background: "#141515", borderColor: "#222323" }}
+        className={cn(
+          // base
+          "group/sidebar",
+          // sizing & collapse
+          "hidden w-[54px] shrink-0 overflow-hidden",
+          "transition-[width] duration-[240ms] ease-[cubic-bezier(0.32,0,0.16,1)]",
+          "hover:w-[210px]",
+          // layout
+          "border-r border-line bg-surface lg:flex lg:min-h-screen lg:flex-col",
+        )}
       >
-        <div className="px-5 pb-5 pt-6" style={{ borderBottom: "1px solid #222323" }}>
-          <div className="flex items-center">
-            <div>
-              <p className="text-[13px] font-bold leading-tight tracking-tight text-white">
-                AI Growth
-              </p>
-              <p
-                className="mt-0.5 text-[9px] uppercase leading-tight"
-                style={{ color: "#52525B", letterSpacing: "0.18em" }}
-              >
-                Content OS
-              </p>
-            </div>
+        {/* Logo */}
+        <div className="flex h-[52px] shrink-0 items-center gap-[10px] overflow-hidden border-b border-line px-[15px]">
+          {/* Mark — always visible */}
+          <div className="flex size-[22px] shrink-0 items-center justify-center rounded-[5px] border border-line bg-surface-elevated">
+            <ChartNoAxesColumn size={11} style={{ color: "#3DD68C" }} />
+          </div>
+          {/* Text — fades in on hover */}
+          <div
+            className={cn(
+              "whitespace-nowrap",
+              "opacity-0 transition-opacity duration-[180ms] delay-[60ms]",
+              "group-hover/sidebar:opacity-100",
+            )}
+          >
+            <p className="text-[12.5px] font-semibold leading-tight tracking-[-0.015em] text-foreground">
+              AI Growth
+            </p>
+            <p className="mt-0.5 text-[9px] uppercase leading-tight text-secondary" style={{ letterSpacing: "0.12em" }}>
+              Content OS
+            </p>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-[2px] px-2 py-4">
+        {/* Nav */}
+        <nav className="flex-1 space-y-[1px] px-[7px] py-2">
           {navigation.map((item, index) => {
             const Icon = item.icon;
             const active = item.isActive(pathname);
@@ -114,76 +124,87 @@ export function AppShell({ children }: { children: ReactNode }) {
             return (
               <div key={item.href}>
                 {showSeparator ? (
-                  <div className="my-3" style={{ borderTop: "1px solid #222323" }} />
+                  <div className="my-2 border-t border-line" />
                 ) : null}
                 <Link
                   href={item.href}
                   className={cn(
-                    "group relative flex items-center gap-2.5 rounded-[8px] px-3 py-[9px] text-[13px] font-medium transition-all duration-150",
-                    active ? "text-white" : "hover:text-white",
+                    "relative flex items-center gap-[10px] overflow-hidden whitespace-nowrap",
+                    "rounded-[7px] px-[9px] py-[7px]",
+                    "text-[12.5px] font-medium",
+                    "transition-[background,color] duration-[140ms]",
+                    active ? "text-foreground" : "text-secondary hover:text-foreground hover:bg-surface-elevated",
                   )}
                   style={{
-                    background: active ? "rgba(32, 232, 200, 0.08)" : "transparent",
-                    color: active ? "#fff" : "#71717A",
-                  }}
-                  onMouseEnter={(event) => {
-                    if (!active) {
-                      event.currentTarget.style.background = "#1E1F1F";
-                    }
-                  }}
-                  onMouseLeave={(event) => {
-                    if (!active) {
-                      event.currentTarget.style.background = "transparent";
-                    }
+                    background: active ? "rgba(61,214,140,0.07)" : undefined,
                   }}
                 >
+                  {/* Active indicator */}
                   <span
-                    className="absolute left-0 top-1/2 w-[2.5px] -translate-y-1/2 rounded-r-full transition-all duration-200"
+                    className="absolute left-0 top-1/2 w-[2px] -translate-y-1/2 rounded-r-full transition-all duration-200"
                     style={{
-                      height: active ? "20px" : "0px",
+                      height: active ? "12px" : "0px",
                       opacity: active ? 1 : 0,
-                      backgroundColor: "#20E8C8",
+                      backgroundColor: "#3DD68C",
                     }}
                   />
 
+                  {/* Icon — always visible */}
                   <Icon
-                    className="size-[15px] shrink-0 transition-colors"
-                    style={{ color: active ? "#20E8C8" : "inherit" }}
+                    className="size-[15px] shrink-0"
+                    style={{ color: active ? "#3DD68C" : "inherit" }}
                   />
-                  <span>{item.label}</span>
+
+                  {/* Label — fades in when sidebar expands */}
+                  <span
+                    className={cn(
+                      "opacity-0 transition-opacity duration-[180ms] delay-[60ms]",
+                      "group-hover/sidebar:opacity-100",
+                    )}
+                  >
+                    {item.label}
+                  </span>
                 </Link>
               </div>
             );
           })}
         </nav>
 
-        <div className="space-y-[2px] px-2 pb-5">
+        {/* Footer */}
+        <div className="space-y-[1px] px-[7px] pb-4">
+          <div className="mb-2 border-t border-line" />
           <ThemeToggle />
           <form action="/api/auth/logout" method="post">
             <button
               type="submit"
-              className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-[9px] text-left text-[13px] font-medium transition-all duration-150"
-              style={{ color: "#71717A" }}
-              onMouseEnter={(event) => {
-                event.currentTarget.style.background = "#1E1F1F";
-                event.currentTarget.style.color = "#fff";
-              }}
-              onMouseLeave={(event) => {
-                event.currentTarget.style.background = "transparent";
-                event.currentTarget.style.color = "#71717A";
-              }}
+              className={cn(
+                "relative flex w-full items-center gap-[10px] overflow-hidden whitespace-nowrap",
+                "rounded-[7px] px-[9px] py-[7px]",
+                "text-left text-[12.5px] font-medium text-secondary",
+                "transition-[background,color] duration-[140ms]",
+                "hover:text-foreground hover:bg-surface-elevated",
+              )}
             >
-              <LogOut className="size-[15px]" />
-              Salir
+              <LogOut className="size-[15px] shrink-0" />
+              <span
+                className={cn(
+                  "opacity-0 transition-opacity duration-[180ms] delay-[60ms]",
+                  "group-hover/sidebar:opacity-100",
+                )}
+              >
+                Salir
+              </span>
             </button>
           </form>
         </div>
       </aside>
 
+      {/* ── Main content ── */}
       <div className="flex min-h-screen min-w-0 flex-1 flex-col px-6 py-6 xl:px-8 xl:py-7">
         <main className="min-w-0 flex-1">{children}</main>
       </div>
 
+      {/* ── Mobile bottom nav ── */}
       <nav className="fixed bottom-0 left-0 right-0 z-50 flex border-t border-line bg-background/90 backdrop-blur-xl lg:hidden">
         {navigation.map((item) => {
           const Icon = item.icon;

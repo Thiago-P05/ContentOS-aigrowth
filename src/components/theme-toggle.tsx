@@ -22,9 +22,12 @@ export function ThemeToggle() {
   useEffect(() => { applyTheme(theme); }, [theme]);
 
   return (
-    <button type="button" onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))} className="flex w-full items-center justify-between rounded-[var(--r-sm)] border border-line px-3 py-2.5 text-left text-[13px] font-medium text-muted transition hover:border-line-strong hover:text-foreground">
-      <span>{theme === "dark" ? "Modo claro" : "Modo oscuro"}</span>
-      {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    <button
+      type="button"
+      onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
+      className="flex w-full items-center justify-center rounded-[7px] p-[7px] text-[#6b6b6b] transition hover:bg-[#18181b] hover:text-white"
+    >
+      {theme === "dark" ? <Sun className="size-[15px]" /> : <Moon className="size-[15px]" />}
     </button>
   );
 }

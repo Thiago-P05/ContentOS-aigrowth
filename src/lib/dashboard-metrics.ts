@@ -78,7 +78,7 @@ export const DASHBOARD_METRIC_REGISTRY: Record<
   },
   followerCount: {
     key: "followerCount",
-    label: "Seguidores totales",
+    label: "Seguidores",
     shortLabel: "Segs.",
     color: "#f97316",
     aggregation: "avg",
@@ -166,8 +166,8 @@ export const DASHBOARD_METRIC_REGISTRY: Record<
   },
   engagementRate: {
     key: "engagementRate",
-    label: "Engagement rate",
-    shortLabel: "Eng. rate",
+    label: "Engagement",
+    shortLabel: "Eng.",
     color: "#22c55e",
     aggregation: "derived",
     format: "percent",
@@ -301,7 +301,7 @@ export const PLATFORM_CARD_CONFIG: Record<
     { key: "likes", label: "Likes", hint: "Likes agregados de las piezas del periodo." },
     { key: "comments", label: "Comments", hint: "Comentarios agregados de las piezas del periodo." },
     { key: "shares", label: "Shares", hint: "Compartidos agregados de las piezas del periodo." },
-    { key: "engagementRate", label: "Engagement rate", hint: "Interacciones sobre views del periodo." },
+    { key: "engagementRate", label: "Engagement", hint: "Interacciones sobre views del periodo." },
   ],
 };
 

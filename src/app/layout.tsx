@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
-import { Baskervville, Cormorant_Garamond, IBM_Plex_Mono, Manrope } from "next/font/google";
+import { Baskervville, Cormorant_Garamond, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
-const manrope = Manrope({
+const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-manrope",
   subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+  display: "swap",
 });
 
 const cormorant = Cormorant_Garamond({
@@ -21,10 +23,10 @@ const baskervville = Baskervville({
   style: ["italic"],
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
+const jetbrainsMono = JetBrains_Mono({
   variable: "--font-ibm-plex-mono",
-  weight: ["400", "500"],
   subsets: ["latin"],
+  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
@@ -40,7 +42,7 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      className={`${manrope.variable} ${cormorant.variable} ${ibmPlexMono.variable} ${baskervville.variable} h-full antialiased`}
+      className={`${plusJakartaSans.variable} ${cormorant.variable} ${jetbrainsMono.variable} ${baskervville.variable} h-full antialiased`}
     >
       <body className="min-h-full">
         <AppShell>{children}</AppShell>

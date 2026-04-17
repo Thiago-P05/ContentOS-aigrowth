@@ -1,12 +1,8 @@
-import {
-  ContentMetricDualTrend,
-} from "@/components/content-metric-dual-trend";
 import { ContentPreview } from "@/components/content-preview";
 import {
   buildMainMetricCards,
   buildSecondaryMetricGroups,
 } from "@/lib/content-detail-metrics";
-import { buildContentDetailTrendPoints } from "@/lib/content-detail-trends";
 import { formatCompactNumber, formatDateTime } from "@/lib/format";
 import { getContentKind, getContentPreviewAssets } from "@/lib/content-media";
 import { getPlatformLabel } from "@/lib/platforms";
@@ -35,12 +31,6 @@ export default async function ContentDetailPage({ params }: PageProps) {
   const mergedMetrics = latestSnapshot?.metrics ?? {};
   const mainMetricCards = buildMainMetricCards(mergedMetrics);
   const secondaryMetricGroups = buildSecondaryMetricGroups(mergedMetrics);
-  const trendPoints = buildContentDetailTrendPoints(
-    detail.snapshots.map((snapshot) => ({
-      capturedAt: snapshot.capturedAt,
-      metrics: snapshot.metrics,
-    })),
-  );
   const previewAssets = getContentPreviewAssets(detail.item);
   const contentKind = getContentKind(detail.item.platform, detail.item.rawPayload);
   const displayTitle =
@@ -108,81 +98,74 @@ export default async function ContentDetailPage({ params }: PageProps) {
               {previewAssets.length} {previewAssets.length === 1 ? "asset" : "assets"}
             </span>
           </div>
-          <ContentPreview assets={previewAssets} title={displayTitle} variant="portrait" />
+          <ContentPreview assets={previewAssets} title={displayTitle} variant="portrait" layout={contentKind === "Carrusel" ? "carousel" : "grid"} />
         </article>
 
-        <div className="space-y-4">
-          <article className="glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
-              Metricas principales
-            </p>
-            <p className="mt-2 text-[1.1rem] font-semibold tracking-[-0.03em] text-foreground">
-              Metricas
-            </p>
-
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-2">
+        <div className="space-y-8">
+          <div>
+            <div className="mb-4 flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#3DD68C]" />
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+                Metricas principales
+              </p>
+            </div>
+            
+            <div className="grid gap-3 grid-cols-2">
               {mainMetricCards.map((metric) => (
                 <div
                   key={metric.key}
-                  className="rounded-[var(--r-md)] border border-line bg-surface-elevated px-4 py-4"
+                  className="glass-panel flex flex-col items-start rounded-[var(--r-md)] px-5 py-4"
                 >
-                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em]" style={{ color: "#71717A" }}>
                     {metric.label}
                   </p>
-                  <p className="mt-3 text-[1.55rem] font-semibold leading-none tracking-[-0.03em] text-foreground">
+                  <p className="mt-2 text-[1.6rem] font-medium leading-none tracking-[-0.03em] text-foreground">
                     {formatCompactNumber(metric.value)}
                   </p>
                 </div>
               ))}
             </div>
-          </article>
+          </div>
 
-          <ContentMetricDualTrend points={trendPoints} />
-        </div>
-      </section>
-
-      <section className="animate-in delay-2">
-        <article className="glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
-            Metricas secundarias
-          </p>
-          <p className="mt-2 text-[1.1rem] font-semibold tracking-[-0.03em] text-foreground">
-            Detalle complementario
-          </p>
-
-          {secondaryMetricGroups.length === 0 ? (
-            <p className="mt-5 text-[13px] text-muted">Sin metricas secundarias almacenadas.</p>
-          ) : (
-            <div className="mt-5 space-y-5">
-              {secondaryMetricGroups.map((group) => (
-                <section key={group.key} className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
-                      {group.label}
-                    </p>
-                    <div className="h-px flex-1 bg-line" />
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {group.cards.map((card) => (
-                      <div
-                        key={card.key}
-                        className="rounded-[var(--r-md)] border border-line bg-surface px-3 py-3"
-                      >
-                        <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-secondary">
-                          {card.label}
-                        </p>
-                        <p className="mt-2 text-[1rem] font-medium leading-none tracking-[-0.02em] text-foreground">
-                          {card.formattedValue}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
+          <div>
+            <div className="mb-4 flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+                Analisis secundario
+              </p>
             </div>
-          )}
-        </article>
+
+            {secondaryMetricGroups.length === 0 ? (
+              <p className="text-[13px] text-muted">Sin metricas almacenadas.</p>
+            ) : (
+              <div className="space-y-6">
+                {secondaryMetricGroups.map((group) => (
+                  <section key={group.key} className="space-y-3">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-secondary/60">
+                      // {group.label}
+                    </p>
+
+                    <div className="grid gap-3 grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
+                      {group.cards.map((card) => (
+                        <div
+                          key={card.key}
+                          className="glass-panel flex flex-col items-start rounded-[var(--r-md)] px-5 py-3.5"
+                        >
+                          <p className="font-mono text-[9px] uppercase tracking-[0.16em]" style={{ color: "#71717A" }}>
+                            {card.label}
+                          </p>
+                          <p className="mt-1.5 text-[1.2rem] font-medium leading-none tracking-[-0.02em] text-foreground">
+                            {card.formattedValue}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   );

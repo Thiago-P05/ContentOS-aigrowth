@@ -1,6 +1,7 @@
 import type { AgentDefinition, AgentType } from "@/lib/types";
 import { BRAINSTORMER_AGENT_PROMPT } from "@/lib/ai/prompts/agent-brainstormer";
 import { COPYWRITING_AGENT_PROMPT } from "@/lib/ai/prompts/agent-copywriting";
+import { DESIGNER_AGENT_PROMPT } from "@/lib/ai/prompts/agent-designer";
 
 export const AGENT_DEFINITIONS: AgentDefinition[] = [
   {
@@ -23,9 +24,9 @@ export const AGENT_DEFINITIONS: AgentDefinition[] = [
     id: "designer",
     name: "Designer",
     description: "Creador de carruseles y estructuras visuales.",
-    enabled: false,
+    enabled: true,
     defaultPlatform: "instagram",
-    simpleSystemPrompt: "Sos Designer.",
+    simpleSystemPrompt: DESIGNER_AGENT_PROMPT,
   },
   {
     id: "video_editor",

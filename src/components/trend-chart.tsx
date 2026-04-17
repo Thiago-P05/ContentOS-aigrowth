@@ -82,26 +82,9 @@ function buildCurvedLine(points: CoordinatePoint[]) {
 }
 
 function splitObservedSegments(points: CoordinatePoint[]) {
-  const segments: CoordinatePoint[][] = [];
-  let currentSegment: CoordinatePoint[] = [];
+  const observedPoints = points.filter((point) => point.observed);
 
-  for (const point of points) {
-    if (point.observed) {
-      currentSegment.push(point);
-      continue;
-    }
-
-    if (currentSegment.length > 0) {
-      segments.push(currentSegment);
-      currentSegment = [];
-    }
-  }
-
-  if (currentSegment.length > 0) {
-    segments.push(currentSegment);
-  }
-
-  return segments;
+  return observedPoints.length > 0 ? [observedPoints] : [];
 }
 
 function formatMetricValue(metricKey: DashboardTrendMetricKey, value: number) {
@@ -221,7 +204,7 @@ export function TrendChart({
   const chartLeft = 1.5;
   const chartTop = 2;
   const chartBottom = 30;
-  const chartRight = 90.5;
+  const chartRight = 98.5;
   const chartAxisLabelX = 98.8;
   const chartWidth = chartRight - chartLeft;
   const chartHeight = chartBottom - chartTop;
@@ -302,7 +285,7 @@ export function TrendChart({
           <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-secondary mb-1">
             Alcance & Visibilidad
           </p>
-          <p className="mt-1 text-[1.4rem] font-bold tracking-tight text-foreground">
+          <p className="mt-1 text-[1.25rem] font-semibold tracking-tight text-foreground">
             Evolucion del rendimiento
           </p>
           <p className="mt-2 text-[12px] text-muted">{description}</p>
@@ -334,17 +317,15 @@ export function TrendChart({
         </div>
       </div>
 
-      <div className="mt-5 rounded-[var(--r-md)] border border-line bg-surface px-0 pb-2 pt-2 sm:px-0 sm:pb-3 sm:pt-3">
+      <div className="mt-5 px-0 pb-0 pt-2">
         <div className="relative">
           {hoveredPoint && hoveredCoordinate ? (
             <div
-              className="pointer-events-none absolute z-10 rounded-[12px] border px-3 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.5)]"
+              className="pointer-events-none absolute z-10 rounded-[12px] border border-line bg-surface-elevated px-3 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.5)]"
               style={{
                 left: String(hoveredCoordinate.x) + "%",
                 top: "6%",
                 transform: "translate(-50%, 0)",
-                background: "#1A1A1A",
-                borderColor: "rgba(255,255,255,0.08)",
               }}
             >
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-secondary/70">
@@ -384,8 +365,8 @@ export function TrendChart({
                 x2={chartRight}
                 y1={tick.y}
                 y2={tick.y}
-                stroke="rgba(255,255,255,0.03)"
-                strokeWidth={index === Y_TICK_STEPS ? "0.2" : "0.16"}
+                stroke="rgba(255,255,255,0.045)"
+                strokeWidth={index === Y_TICK_STEPS ? "0.2" : "0.18"}
               />
             ))}
 
@@ -398,18 +379,7 @@ export function TrendChart({
               strokeWidth="0.16"
             />
 
-            {yTicks.map((tick, index) => (
-              <text
-                key={`y-label-${index}`}
-                x={chartAxisLabelX}
-                y={tick.y + 0.35}
-                textAnchor="end"
-                className="fill-muted"
-                fontSize="1.35"
-              >
-                {formatAxisTick(selectedOption.key, tick.value)}
-              </text>
-            ))}
+
 
             {pendingStartX !== null ? (
               <>
@@ -474,7 +444,8 @@ export function TrendChart({
             })}
 
             {coordinates.map((point, index) => {
-              if (!point.observed) {
+              // Only show dot when this point is hovered
+              if (!point.observed || hoveredIndex !== index) {
                 return null;
               }
 
@@ -483,10 +454,10 @@ export function TrendChart({
                   key={selectedOption.key + "-point-" + index}
                   cx={point.x}
                   cy={point.y}
-                  r={hoveredIndex === index ? "0.42" : "0.3"}
+                  r="0.5"
                   fill={selectedOption.color}
-                  stroke="rgba(0,0,0,0.35)"
-                  strokeWidth="0.08"
+                  stroke="rgba(0,0,0,0.5)"
+                  strokeWidth="0.1"
                 />
               );
             })}

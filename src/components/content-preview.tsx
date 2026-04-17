@@ -1,11 +1,14 @@
-/* eslint-disable @next/next/no-img-element */
+"use client";
 
+import { useRef } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ContentPreviewAsset } from "@/lib/content-media";
 
 type ContentPreviewProps = {
   assets: ContentPreviewAsset[];
   title: string;
   variant?: "default" | "portrait";
+  layout?: "grid" | "carousel";
 };
 
 function isVideoAsset(asset: ContentPreviewAsset) {
@@ -93,6 +96,7 @@ export function ContentPreview({
   assets,
   title,
   variant = "default",
+  layout = "grid",
 }: ContentPreviewProps) {
   if (assets.length === 0) {
     return (
@@ -103,20 +107,53 @@ export function ContentPreview({
   }
 
   const isSingleAsset = assets.length === 1;
-  const portrait = variant === "portrait" && isSingleAsset;
+  const isCarousel = layout === "carousel" && assets.length > 1;
+  const portrait = variant === "portrait" && (isSingleAsset || isCarousel);
+  const containerClass = isCarousel
+    ? "flex snap-x snap-mandatory gap-3 overflow-x-auto pb-4 scroll-smooth scrollbar-thin scrollbar-thumb-line-strong scrollbar-track-transparent"
+    : isSingleAsset
+      ? "grid grid-cols-1"
+      : "grid gap-3 md:grid-cols-2 xl:grid-cols-2";
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollBy = (offset: number) => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollBy({ left: offset, behavior: "smooth" });
+    }
+  };
 
   return (
-    <div className="space-y-3">
-      <div className={isSingleAsset ? "grid grid-cols-1" : "grid gap-3 md:grid-cols-2 xl:grid-cols-2"}>
+    <div className="space-y-3 relative group">
+      {isCarousel && (
+        <div className="absolute inset-y-0 left-0 right-0 pointer-events-none z-10 flex items-center justify-between px-2">
+          <button
+            type="button"
+            onClick={() => scrollBy(-320)}
+            className="pointer-events-auto rounded-full bg-surface-elevated/90 border border-line p-2 text-white shadow-lg backdrop-blur opacity-0 transition group-hover:opacity-100 hover:bg-surface-hover"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollBy(320)}
+            className="pointer-events-auto rounded-full bg-surface-elevated/90 border border-line p-2 text-white shadow-lg backdrop-blur opacity-0 transition group-hover:opacity-100 hover:bg-surface-hover"
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      )}
+      <div className={containerClass} ref={scrollRef}>
         {assets.map((asset, index) => (
+          <div key={asset.id} className={isCarousel ? "min-w-full snap-center" : undefined}>
           <PreviewCard
-            key={asset.id}
             asset={asset}
             alt={`${title} - vista previa ${index + 1}`}
             index={index}
-            expanded={isSingleAsset}
+            expanded={isSingleAsset || isCarousel}
             portrait={portrait}
           />
+          </div>
         ))}
       </div>
 

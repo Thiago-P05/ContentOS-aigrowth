@@ -55,3 +55,5 @@ tmp_*.js
 tmp_*.ps1
 # scratch test files
 test_write.txt
+
+certificates

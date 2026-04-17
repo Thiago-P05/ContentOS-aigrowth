@@ -59,7 +59,7 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
     query = query.in("platform", [...SUPPORTED_PLATFORMS]);
   }
 
-  if (filters?.connectionId) {
+  if (filters?.connectionId && filters.connectionId !== "all") {
     query = query.eq("connection_id", filters.connectionId);
   }
 
@@ -240,6 +240,8 @@ export async function fetchConnectionBriefRow(connectionId: string) {
 export async function fetchPlatformDailyInsightRows(filters?: {
   platform?: PlatformFilter;
   connectionId?: string | null;
+  since?: string | null;
+  until?: string | null;
 }) {
   const supabase = getSupabaseAdmin();
   let query = supabase
@@ -253,8 +255,16 @@ export async function fetchPlatformDailyInsightRows(filters?: {
     query = query.in("platform", [...SUPPORTED_PLATFORMS]);
   }
 
-  if (filters?.connectionId) {
+  if (filters?.connectionId && filters.connectionId !== "all") {
     query = query.eq("connection_id", filters.connectionId);
+  }
+
+  if (filters?.since) {
+    query = query.gte("insight_date", filters.since);
+  }
+
+  if (filters?.until) {
+    query = query.lte("insight_date", filters.until);
   }
 
   const { data, error } = await query;
@@ -296,7 +306,7 @@ export async function fetchSyncRunRows(
     query = query.in("platform", [...SUPPORTED_PLATFORMS]);
   }
 
-  if (filters?.connectionId) {
+  if (filters?.connectionId && filters.connectionId !== "all") {
     query = query.eq("connection_id", filters.connectionId);
   }
 
@@ -373,7 +383,7 @@ export async function fetchPlatformCommentRows(filters?: {
     query = query.in("platform", [...SUPPORTED_PLATFORMS]);
   }
 
-  if (filters?.connectionId) {
+  if (filters?.connectionId && filters.connectionId !== "all") {
     query = query.eq("connection_id", filters.connectionId);
   }
 

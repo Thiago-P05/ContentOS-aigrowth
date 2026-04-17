@@ -309,7 +309,7 @@ function toDailyPerformanceInput(
         linkClicks:
           row.link_clicks ??
           rawPayloadMetricValue(rawPayload, ["website_clicks", "profile_links_taps"]),
-        follows: followsFromApi,
+        follows: followerCount ?? followsFromApi,
         followerCount: followerCount,
         watchTimeMinutes:
           (row as { watch_time_minutes?: number | null }).watch_time_minutes ??
@@ -483,7 +483,7 @@ function buildDerivedFollowerGainsByDate(
       if (previousFollowerCount !== null) {
         gainsByDate.set(
           `${row.platform}:${row.connectionId}:${row.insightDate}`,
-          Math.max(row.followerCount - previousFollowerCount, 0),
+          row.followerCount - previousFollowerCount,
         );
       }
 
@@ -507,12 +507,7 @@ function applyDerivedFollowerGains(
     const existingInput = keyedInputs.get(key);
 
     if (existingInput) {
-      if (
-        typeof existingInput.metrics.follows !== "number" ||
-        !Number.isFinite(existingInput.metrics.follows)
-      ) {
-        existingInput.metrics.follows = follows;
-      }
+      existingInput.metrics.follows = follows;
       continue;
     }
 
@@ -873,6 +868,11 @@ export async function getDashboardOverview(
       ? watchTimes.reduce((sum, value) => sum + value, 0) / watchTimes.length
       : null;
 
+  // Calcular el rango de fechas del periodo seleccionado
+  const rangeBounds = getDashboardRangeBounds(range, anchor);
+  const rangeStartIso = rangeBounds.start ? rangeBounds.start.toISOString().slice(0, 10) : null;
+  const rangeEndIso = rangeBounds.end ? rangeBounds.end.toISOString().slice(0, 10) : null;
+
   let dailyInsightRows = [] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>;
   let commentRows = [] as Awaited<ReturnType<typeof fetchPlatformCommentRows>>;
 
@@ -881,6 +881,8 @@ export async function getDashboardOverview(
       fetchPlatformDailyInsightRows({
         platform,
         connectionId: selectedConnectionId,
+        since: rangeStartIso,
+        until: rangeEndIso,
       }),
       fetchPlatformCommentRows({
         platform,
@@ -913,11 +915,6 @@ export async function getDashboardOverview(
       : toDailyPerformanceInput(dailyInsightRows);
   const suspiciousFollowerCountKeys = buildSuspiciousFollowerCountKeySet(dailyInsightRows);
   if (platform !== "tiktok") {
-    remapFollowerCountToEndDate(performanceInputs, dailyInsightRows);
-    applyDerivedFollowerGains(
-      performanceInputs,
-      buildDerivedFollowerGainsByDate(dailyInsightRows, suspiciousFollowerCountKeys),
-    );
     performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
   }
 
@@ -1014,9 +1011,41 @@ export async function getDashboardOverview(
         continue;
       }
       const key = metricKey as keyof typeof next;
-      if (next[key] === null) {
+      if (next[key] === null || next[key] === 0) {
         next[key] = value;
       }
+    }
+
+    // --- Sobrescribir con totales directos de platform_daily_insights (fuente de verdad) ---
+    // Sumar columnas del periodo ya filtrado por rango y conexión
+    const insightSums = dailyInsightRows.reduce(
+      (acc, row) => ({
+        saves:               acc.saves               + (row.saves                ?? 0),
+        likes:               acc.likes               + (row.likes                ?? 0),
+        comments:            acc.comments            + (row.comments             ?? 0),
+        shares:              acc.shares              + (row.shares               ?? 0),
+        follows:             acc.follows             + (row.follows              ?? 0),
+        contentInteractions: acc.contentInteractions + (row.content_interactions ?? 0),
+      }),
+      { saves: 0, likes: 0, comments: 0, shares: 0, follows: 0, contentInteractions: 0 },
+    );
+
+    if (insightSums.saves               > 0) next.saves               = insightSums.saves;
+    if (insightSums.likes               > 0) next.likes               = insightSums.likes;
+    if (insightSums.comments            > 0) next.comments            = insightSums.comments;
+    if (insightSums.shares              > 0) next.shares              = insightSums.shares;
+    if (insightSums.follows             > 0) next.follows             = insightSums.follows;
+    if (insightSums.contentInteractions > 0) next.contentInteractions = insightSums.contentInteractions;
+
+    // Nuevos seguidores: diferencia entre el último y primer follower_count del rango
+    const followerRows = dailyInsightRows
+      .filter((r) => r.follower_count !== null)
+      .sort((a, b) => a.insight_date.localeCompare(b.insight_date));
+    if (followerRows.length >= 2) {
+      const firstCount = followerRows[0]!.follower_count!;
+      const lastCount  = followerRows[followerRows.length - 1]!.follower_count!;
+      const diff = lastCount - firstCount;
+      next.follows = diff > 0 ? diff : (insightSums.follows > 0 ? insightSums.follows : next.follows);
     }
 
     const derived = computeDerivedMetrics(next, { publishedItems: filteredCatalog.length });
@@ -1063,17 +1092,30 @@ export async function getDashboardOverview(
         continue;
       }
 
-      if (!observedMetrics.has(metricKey as keyof typeof metrics)) {
-        metrics[metricKey as keyof typeof metrics] = value as never;
-        observedMetrics.add(metricKey as keyof typeof metrics);
+      const mKey = metricKey as keyof typeof metrics;
+      if (!observedMetrics.has(mKey)) {
+        metrics[mKey] = value as never;
+        observedMetrics.add(mKey);
+      } else {
+        const existing = metrics[mKey] as number;
+        if (value > existing) {
+          metrics[mKey] = value as never;
+        }
       }
     }
 
-    // Para evitar cortes visuales en la serie de comentarios, los dias no pendientes
-    // sin observacion explicita se representan como 0 observado.
-    if (!point.isPending && !observedMetrics.has("comments")) {
-      metrics.comments = 0;
-      observedMetrics.add("comments");
+    // Para evitar cortes visuales en la serie, los dias no pendientes
+    // sin observacion explicita de una metrica se representan como 0 observado.
+    if (!point.isPending) {
+      const metricsToZeroFill: (keyof typeof metrics)[] = [
+        "views", "reach", "likes", "comments", "shares", "saves", "contentInteractions", "profileVisits", "linkClicks", "follows"
+      ];
+      for (const key of metricsToZeroFill) {
+        if (!observedMetrics.has(key)) {
+          metrics[key] = 0 as never;
+          observedMetrics.add(key);
+        }
+      }
     }
 
     const latestFollowerCountByConnection = new Map<
