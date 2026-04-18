@@ -1,158 +1,168 @@
-import { BarChart2, CalendarDays, Sparkles, CheckCircle } from "lucide-react";
-
-const pillars = [
-  {
-    icon: BarChart2,
-    color: "#00d4ff",
-    bg: "rgba(0,212,255,0.08)",
-    border: "rgba(0,212,255,0.2)",
-    label: "01 — Analiza",
-    title: "Métricas reales en tiempo real",
-    description:
-      "Conectamos tus cuentas de Instagram y TikTok y centralizamos todas tus métricas: views, alcance, engagement, audiencia, retención y más.",
-    points: ["Sincronización automática", "Histórico desde el primer Reel", "Comparativas entre contenidos"],
-  },
-  {
-    icon: CalendarDays,
-    color: "#4ade80",
-    bg: "rgba(74,222,128,0.08)",
-    border: "rgba(74,222,128,0.2)",
-    label: "02 — Planifica",
-    title: "Calendario editorial inteligente",
-    description:
-      "Organizá tu contenido en un calendario que entiende tus patrones. Schedulá publicaciones y visualizá tu estrategia de un vistazo.",
-    points: ["Vista mensual y semanal", "Detección de patrones y hooks", "Planificación basada en datos"],
-  },
-  {
-    icon: Sparkles,
-    color: "#a78bfa",
-    bg: "rgba(167,139,250,0.08)",
-    border: "rgba(167,139,250,0.2)",
-    label: "03 — Crea",
-    title: "Agentes de IA especializados",
-    description:
-      "Tres agentes de IA entrenados específicamente para el contenido: generan ideas, estructuran carruseles y escriben guiones de Reels.",
-    points: ["Brainstormer con contexto de tus métricas", "Guionizador para Reels y TikToks", "Diseñador de carruseles"],
-  },
-];
-
 export default function ProductOverview() {
   return (
     <section className="section" id="features">
       <div className="container">
-        {/* Header */}
-        <div className="text-center mb-16 max-w-2xl mx-auto">
-          <div className="pill pill-purple inline-flex mb-4">
-            <span>La solución</span>
-          </div>
-          <h2
-            className="font-display font-bold mb-4"
-            style={{ fontSize: "clamp(1.8rem, 4vw, 2.75rem)", letterSpacing: "-0.02em" }}
-          >
-            Content OS:{" "}
-            <span className="gradient-text">el sistema que conecta todo</span>
+        {/* Heading */}
+        <div className="text-center mb-20">
+          <h2 className="heading-lg mb-6">
+            <span className="serif">Analizá,</span> planificá
+            <br />y creá. En un solo lugar.
           </h2>
-          <p style={{ color: "var(--text-secondary)", fontSize: "1.05rem", lineHeight: 1.7 }}>
-            No es otra herramienta de analytics. Es un sistema operativo completo
-            para gestionar tu contenido — implementado y configurado a medida para
-            tu marca o agencia.
+          <p style={{ color: "var(--text-secondary)", maxWidth: "440px", margin: "0 auto", lineHeight: 1.7 }}>
+            No es otra herramienta de analytics. Es el sistema operativo
+            completo de tu contenido, implementado a medida.
           </p>
         </div>
 
-        {/* Pillars */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {pillars.map((pillar) => {
-            const Icon = pillar.icon;
-            return (
-              <div
-                key={pillar.label}
-                className="glass-card p-7 flex flex-col gap-5 group"
-                style={{ transition: "box-shadow 0.3s ease" }}
-              >
-                {/* Icon */}
-                <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center"
-                  style={{ background: pillar.bg, border: `1px solid ${pillar.border}` }}
-                >
-                  <Icon size={22} style={{ color: pillar.color }} />
-                </div>
-
-                {/* Label */}
-                <span
-                  className="font-mono text-xs uppercase tracking-widest"
-                  style={{ color: pillar.color }}
-                >
-                  {pillar.label}
-                </span>
-
-                {/* Title */}
-                <div>
-                  <h3
-                    className="font-display font-bold mb-2"
-                    style={{ fontSize: "1.2rem", letterSpacing: "-0.01em" }}
-                  >
-                    {pillar.title}
-                  </h3>
-                  <p
-                    className="text-sm leading-relaxed"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    {pillar.description}
-                  </p>
-                </div>
-
-                {/* Checklist */}
-                <ul className="space-y-2 mt-auto">
-                  {pillar.points.map((point) => (
-                    <li key={point} className="flex items-start gap-2">
-                      <CheckCircle
-                        size={14}
-                        className="flex-shrink-0 mt-0.5"
-                        style={{ color: pillar.color }}
-                      />
-                      <span
-                        className="text-xs leading-relaxed"
-                        style={{ color: "var(--text-secondary)" }}
+        {/* Three pillars */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            {
+              num: "01",
+              title: "Analiza",
+              desc: "Métricas reales de Instagram y TikTok centralizadas. Views, alcance, retención, audiencia — todo en un dashboard.",
+              visual: (
+                /* Mini metric display */
+                <div style={{ padding: "20px" }}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    {[
+                      { label: "Views", value: "+127%", color: "#4ade80" },
+                      { label: "Alcance", value: "48.2K", color: "#60a5fa" },
+                      { label: "Eng. Rate", value: "8.4%", color: "#c084fc" },
+                    ].map(m => (
+                      <div
+                        key={m.label}
+                        style={{
+                          background: "rgba(255,255,255,0.04)",
+                          border: "1px solid var(--border)",
+                          borderRadius: "8px",
+                          padding: "10px 14px",
+                          flex: 1,
+                          minWidth: "80px",
+                        }}
                       >
-                        {point}
-                      </span>
-                    </li>
+                        <div style={{ fontSize: "0.65rem", color: "var(--text-muted)", marginBottom: "4px" }}>{m.label}</div>
+                        <div style={{ fontSize: "1rem", fontFamily: "IBM Plex Mono, monospace", color: m.color, fontWeight: 500 }}>{m.value}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {/* Fake sparkline */}
+                  <div style={{ marginTop: "12px" }}>
+                    <svg viewBox="0 0 240 40" style={{ width: "100%", height: "40px" }}>
+                      <defs>
+                        <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#4ade80" stopOpacity="0.3" />
+                          <stop offset="100%" stopColor="#4ade80" stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M0,35 C30,30 50,20 80,18 C110,16 130,28 160,14 C185,4 210,8 240,2" fill="none" stroke="#4ade80" strokeWidth="1.5" />
+                      <path d="M0,35 C30,30 50,20 80,18 C110,16 130,28 160,14 C185,4 210,8 240,2 L240,40 L0,40Z" fill="url(#g1)" />
+                    </svg>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              num: "02",
+              title: "Planifica",
+              desc: "Calendario editorial inteligente. Visualizá tu estrategia, identificá patrones y schedulá con contexto de datos.",
+              visual: (
+                <div style={{ padding: "20px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px" }}>
+                    {["L","M","X","J","V","S","D"].map(d => (
+                      <div key={d} style={{ textAlign: "center", fontSize: "0.6rem", color: "var(--text-muted)", paddingBottom: "4px" }}>{d}</div>
+                    ))}
+                    {Array.from({ length: 28 }, (_, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          aspectRatio: "1",
+                          borderRadius: "4px",
+                          background: [3,7,10,14,17,21,24].includes(i) ? "rgba(200,245,66,0.15)" : "rgba(255,255,255,0.03)",
+                          border: i === 14 ? "1px solid rgba(200,245,66,0.5)" : "1px solid transparent",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: "0.6rem",
+                          color: [3,7,10,14,17,21,24].includes(i) ? "#c8f542" : "var(--text-muted)",
+                        }}
+                      >
+                        {i + 1}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              num: "03",
+              title: "Crea",
+              desc: "Agentes de IA entrenados para tu marca. Generan ideas, estructuran carruseles y escriben guiones de Reels.",
+              visual: (
+                <div style={{ padding: "20px" }}>
+                  {[
+                    { name: "Brainstormer", status: "Activo" },
+                    { name: "Guionizador", status: "Activo" },
+                    { name: "Carruseles", status: "Activo" },
+                  ].map((a, i) => (
+                    <div
+                      key={a.name}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        background: "rgba(255,255,255,0.03)",
+                        border: "1px solid var(--border)",
+                        marginBottom: i < 2 ? "6px" : 0,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                        <div style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#c8f542" }} />
+                        <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{a.name}</span>
+                      </div>
+                      <span style={{ fontSize: "0.65rem", color: "#c8f542", fontFamily: "IBM Plex Mono, monospace" }}>{a.status}</span>
+                    </div>
                   ))}
-                </ul>
+                </div>
+              ),
+            },
+          ].map(pillar => (
+            <div key={pillar.num} className="card flex flex-col">
+              {/* Visual area */}
+              <div style={{ borderBottom: "1px solid var(--border)" }}>
+                {pillar.visual}
               </div>
-            );
-          })}
-        </div>
-
-        {/* Banner */}
-        <div
-          className="mt-8 rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4"
-          style={{
-            background: "rgba(108,71,255,0.06)",
-            border: "1px solid rgba(108,71,255,0.2)",
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-              style={{ background: "rgba(108,71,255,0.15)" }}
-            >
-              <CheckCircle size={16} style={{ color: "#a78bfa" }} />
+              {/* Text */}
+              <div style={{ padding: "24px" }}>
+                <div
+                  style={{
+                    fontFamily: "IBM Plex Mono, monospace",
+                    fontSize: "0.65rem",
+                    color: "var(--text-muted)",
+                    letterSpacing: "0.08em",
+                    marginBottom: "8px",
+                  }}
+                >
+                  {pillar.num}
+                </div>
+                <h3
+                  style={{
+                    fontSize: "1.15rem",
+                    fontWeight: 500,
+                    marginBottom: "6px",
+                    letterSpacing: "-0.01em",
+                  }}
+                >
+                  {pillar.title}
+                </h3>
+                <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>
+                  {pillar.desc}
+                </p>
+              </div>
             </div>
-            <span className="text-sm font-medium">
-              Implementación personalizada para tu empresa o agencia —{" "}
-              <span style={{ color: "var(--text-muted)" }}>
-                no es un SaaS genérico, es tu propio sistema
-              </span>
-            </span>
-          </div>
-          <a
-            href="#how-it-works"
-            className="text-sm font-semibold whitespace-nowrap"
-            style={{ color: "#a78bfa" }}
-          >
-            Ver cómo funciona →
-          </a>
+          ))}
         </div>
       </div>
     </section>
