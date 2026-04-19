@@ -6,109 +6,128 @@ import { Plus, Minus } from "lucide-react";
 const faqs = [
   {
     q: "¿Qué es Content OS exactamente?",
-    a: "Un sistema operativo para tu contenido de redes sociales. Analytics de Instagram y TikTok, agentes de IA especializados y calendario editorial — todo en un dashboard implementado a medida para tu marca.",
+    a: "Content OS es un sistema operativo para la gestión de contenido de redes sociales. Centraliza analytics de Instagram y TikTok, agentes de IA especializados en creación de contenido y un calendario editorial en un solo dashboard. Lo implementamos de manera personalizada para cada marca o agencia.",
   },
   {
-    q: "¿En qué se diferencia de Metricool, Later o Buffer?",
-    a: "Esas herramientas son genéricas y self-service. Content OS es un sistema implementado y configurado para vos, con IA entrenada en el contexto de tu marca y métricas derivadas que van mucho más allá de lo estándar.",
+    q: "¿No es lo mismo que Buffer, Later o Metricool?",
+    a: "No. Esas herramientas son genéricas y cubren necesidades básicas. Content OS es un sistema a medida, con IA entrenada en el contexto de tu marca, métricas derivadas que van más allá de lo estándar y agentes especializados para la creación. No es self-service: lo implementamos y configuramos nosotros.",
   },
   {
     q: "¿Con qué plataformas funciona?",
-    a: "Instagram Business y TikTok. Más plataformas en el roadmap según demanda de los early adopters.",
+    a: "Actualmente soporta Instagram Business y TikTok. Próximamente se añadirán más plataformas según la demanda de los early adopters. YouTube está en el radar.",
+  },
+  {
+    q: "¿Cómo es el proceso de implementación?",
+    a: "Agendás una llamada, analizamos tu caso y diseñamos la implementación. Una vez confirmado, el proceso tarda 3-7 días hábiles e incluye: conexión de cuentas, procesamiento del histórico, configuración de agentes IA con el brief de tu marca y onboarding completo.",
   },
   {
     q: "¿Cuánto cuesta?",
-    a: "El precio es personalizado. No hay planes fijos porque cada implementación es diferente. Lo hablamos en la llamada de diagnóstico, que es gratuita.",
+    a: "El precio es personalizado según el perfil (agencia, marca, creador o freelancer) y las necesidades específicas. No hay planes fijos publicados porque cada implementación es única. Lo hablamos en la llamada de diagnóstico, que es gratuita.",
   },
   {
-    q: "¿Cuánto tarda la implementación?",
-    a: "Entre 3 y 7 días hábiles. Incluye conexión de cuentas, procesamiento del historial, configuración de agentes con el brief de tu marca y onboarding.",
+    q: "¿Qué pasa con la seguridad de mis datos?",
+    a: "La conexión se hace mediante OAuth oficial de Instagram y TikTok — nunca manejamos contraseñas. Los datos se almacenan en una base de datos privada (Supabase con pgvector) asociada a tu implementación. No compartimos datos con terceros.",
   },
   {
-    q: "¿Necesito un equipo técnico?",
-    a: "No. El dashboard es completamente no-técnico. Nosotros nos encargamos de todo el setup y mantenimiento.",
+    q: "¿Necesito un equipo técnico para usarlo?",
+    a: "No. El sistema es completamente no-técnico para el usuario final. El dashboard es intuitivo y los agentes de IA funcionan en lenguaje natural. Nosotros nos encargamos de toda la parte técnica de la implementación y el mantenimiento.",
+  },
+  {
+    q: "¿Qué son exactamente los Agentes de IA?",
+    a: "Son asistentes especializados integrados en el dashboard que tienen acceso al contexto de tu marca y tus métricas. El Brainstormer genera ideas basadas en tu historial, el Diseñador de Carruseles estructura el contenido visual y el Guionizador escribe guiones de Reels y TikToks. Cada uno puede ser customizado con el tono y estilo de tu marca.",
   },
 ];
 
+function FaqItem({
+  q,
+  a,
+  isOpen,
+  onToggle,
+}: {
+  q: string;
+  a: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div
+      className="rounded-xl overflow-hidden transition-colors"
+      style={{
+        background: isOpen ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.02)",
+        border: `1px solid ${isOpen ? "rgba(108,71,255,0.25)" : "var(--border)"}`,
+      }}
+    >
+      <button
+        className="w-full flex items-center justify-between gap-4 p-5 text-left"
+        onClick={onToggle}
+      >
+        <span
+          className="font-display font-semibold text-sm leading-snug"
+          style={{ color: isOpen ? "white" : "var(--text-secondary)" }}
+        >
+          {q}
+        </span>
+        <div
+          className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center"
+          style={{
+            background: isOpen ? "rgba(108,71,255,0.2)" : "rgba(255,255,255,0.05)",
+            border: `1px solid ${isOpen ? "rgba(108,71,255,0.4)" : "var(--border)"}`,
+          }}
+        >
+          {isOpen ? (
+            <Minus size={12} style={{ color: "#a78bfa" }} />
+          ) : (
+            <Plus size={12} style={{ color: "var(--text-muted)" }} />
+          )}
+        </div>
+      </button>
+      {isOpen && (
+        <div className="px-5 pb-5">
+          <p
+            className="text-sm leading-relaxed"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            {a}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Faq() {
-  const [open, setOpen] = useState<number | null>(null);
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <section className="section" id="faq" style={{ borderTop: "1px solid var(--border)" }}>
+    <section className="section" id="faq">
       <div className="container">
-        <div className="flex flex-col md:flex-row gap-16">
-          {/* Left */}
-          <div style={{ flex: "0 0 280px" }}>
-            <p
-              style={{
-                fontSize: "0.75rem",
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-                color: "var(--text-muted)",
-                marginBottom: "16px",
-              }}
-            >
-              FAQ
-            </p>
+        <div className="max-w-2xl mx-auto">
+          {/* Header */}
+          <div className="text-center mb-10">
+            <div className="pill pill-purple inline-flex mb-4">
+              <span>FAQ</span>
+            </div>
             <h2
-              style={{
-                fontSize: "1.8rem",
-                fontWeight: 400,
-                letterSpacing: "-0.02em",
-                lineHeight: 1.1,
-              }}
+              className="font-display font-bold mb-3"
+              style={{ fontSize: "clamp(1.6rem, 3.5vw, 2.25rem)", letterSpacing: "-0.02em" }}
             >
-              Preguntas
-              <br />
-              <span className="serif">frecuentes.</span>
+              Preguntas frecuentes
             </h2>
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem" }}>
+              Si no encontrás tu respuesta acá, te la damos en la llamada.
+            </p>
           </div>
 
-          {/* Right */}
-          <div style={{ flex: 1 }}>
+          {/* FAQ list */}
+          <div className="space-y-2.5">
             {faqs.map((faq, i) => (
-              <div
+              <FaqItem
                 key={i}
-                style={{ borderBottom: "1px solid var(--border)" }}
-              >
-                <button
-                  onClick={() => setOpen(open === i ? null : i)}
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "16px",
-                    padding: "20px 0",
-                    background: "none",
-                    border: "none",
-                    cursor: "pointer",
-                    textAlign: "left",
-                    color: open === i ? "var(--text)" : "var(--text-secondary)",
-                    transition: "color 0.15s",
-                  }}
-                >
-                  <span style={{ fontSize: "0.95rem", fontWeight: 400, lineHeight: 1.4 }}>
-                    {faq.q}
-                  </span>
-                  {open === i
-                    ? <Minus size={14} style={{ flexShrink: 0, color: "var(--text-muted)" }} />
-                    : <Plus size={14} style={{ flexShrink: 0, color: "var(--text-muted)" }} />
-                  }
-                </button>
-                {open === i && (
-                  <p
-                    style={{
-                      fontSize: "0.875rem",
-                      color: "var(--text-secondary)",
-                      lineHeight: 1.7,
-                      paddingBottom: "20px",
-                    }}
-                  >
-                    {faq.a}
-                  </p>
-                )}
-              </div>
+                q={faq.q}
+                a={faq.a}
+                isOpen={openIndex === i}
+                onToggle={() => setOpenIndex(openIndex === i ? null : i)}
+              />
             ))}
           </div>
         </div>

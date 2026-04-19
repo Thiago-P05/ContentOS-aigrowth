@@ -1,310 +1,305 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { ArrowRight, Star } from "lucide-react";
+import { ArrowRight, Play, TrendingUp, Users, BarChart2, Zap } from "lucide-react";
 
 const CALENDLY_URL = "https://calendly.com/tu-usuario/30min";
 
-const AVATARS = [
-  { bg: "#6c47ff", initials: "MR" },
-  { bg: "#00d4ff", initials: "AL" },
-  { bg: "#c8f542", initials: "JP", color: "#000" },
-  { bg: "#f472b6", initials: "SK" },
-  { bg: "#fb923c", initials: "VC" },
+const floatingMetrics = [
+  { label: "Views", value: "+127%", color: "#4ade80", icon: TrendingUp },
+  { label: "Alcance", value: "48.2K", color: "#00d4ff", icon: Users },
+  { label: "Engagement", value: "8.4%", color: "#a78bfa", icon: BarChart2 },
+  { label: "IA activa", value: "3 agents", color: "#f472b6", icon: Zap },
 ];
 
-const stagger = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.1 } },
-};
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 28 },
-  show:   { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] } },
-};
+const platforms = [
+  {
+    name: "Instagram",
+    color: "#e1306c",
+    bg: "rgba(225,48,108,0.1)",
+    svg: (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
+        <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+      </svg>
+    ),
+  },
+  {
+    name: "TikTok",
+    color: "#00f2ea",
+    bg: "rgba(0,242,234,0.08)",
+    svg: (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
+        <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.69a8.19 8.19 0 004.79 1.53V6.77a4.85 4.85 0 01-1.02-.08z" />
+      </svg>
+    ),
+  },
+];
 
 export default function Hero() {
   return (
-    <section className="hero-bg relative min-h-screen flex flex-col overflow-hidden">
-      {/* ── Animated gradient bar ── */}
-      <div className="gradient-bar w-full" />
-
-      {/* ── Grid overlay ── */}
+    <section
+      className="relative min-h-screen flex flex-col justify-center overflow-hidden"
+      style={{ paddingTop: "80px" }}
+    >
+      {/* Background glow */}
       <div
         className="absolute inset-0 pointer-events-none"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px)",
-          backgroundSize: "80px 80px",
-          maskImage: "radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 70%)",
-        }}
+        style={{ background: "var(--gradient-glow)" }}
+      />
+      {/* Grid background */}
+      <div
+        className="absolute inset-0 grid-bg opacity-40 pointer-events-none"
       />
 
-      {/* ── Radial glow center ── */}
-      <div
-        className="absolute pointer-events-none"
-        style={{
-          top: "10%",
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: "600px",
-          height: "400px",
-          background: "radial-gradient(ellipse, rgba(108,71,255,0.15) 0%, rgba(0,212,255,0.06) 40%, transparent 70%)",
-          filter: "blur(40px)",
-        }}
-      />
-
-      {/* ── Bottom fade ── */}
-      <div
-        className="absolute bottom-0 left-0 right-0 pointer-events-none"
-        style={{ height: "35%", background: "linear-gradient(to bottom, transparent, #060608)" }}
-      />
-
-      {/* ── Content ── */}
-      <div
-        className="container-narrow relative z-10 flex flex-col items-center text-center"
-        style={{ paddingTop: "140px", paddingBottom: "100px" }}
-      >
-        <motion.div
-          variants={stagger}
-          initial="hidden"
-          animate="show"
-          className="flex flex-col items-center gap-6"
-        >
-          {/* Badge */}
-          <motion.div variants={fadeUp}>
-            <div className="pill pill-accent">
-              <span className="dot" />
-              Early Access — Implementación personalizada
+      <div className="container relative z-10">
+        <div className="flex flex-col lg:flex-row items-center gap-16 py-20">
+          {/* Left: Copy */}
+          <div className="flex-1 text-center lg:text-left max-w-2xl mx-auto lg:mx-0">
+            {/* Badge */}
+            <div className="inline-flex items-center gap-2 pill pill-purple mb-6">
+              <span>✦</span>
+              <span>Sistema Operativo para Contenido</span>
             </div>
-          </motion.div>
 
-          {/* Headline */}
-          <motion.h1 variants={fadeUp} className="heading-xl">
-            <span className="serif">Controlá</span> todo tu
-            <br />
-            contenido.
-          </motion.h1>
-
-          {/* Sub */}
-          <motion.p
-            variants={fadeUp}
-            style={{
-              color: "var(--text-secondary)",
-              fontSize: "1.05rem",
-              lineHeight: 1.7,
-              maxWidth: "480px",
-            }}
-          >
-            Instagram, TikTok y agentes de IA — un sistema operativo
-            a medida para tu marca que analiza, planifica y crea.
-          </motion.p>
-
-          {/* CTA buttons */}
-          <motion.div variants={fadeUp} className="flex items-center gap-3 flex-wrap justify-center">
-            <a
-              href={CALENDLY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary"
-              style={{ padding: "14px 28px", fontSize: "0.9rem" }}
+            {/* Headline */}
+            <h1
+              className="font-display font-extrabold leading-tight mb-6"
+              style={{ fontSize: "clamp(2.5rem, 5vw, 3.75rem)", letterSpacing: "-0.02em" }}
             >
-              Agendar llamada gratis
-              <ArrowRight size={16} />
-            </a>
-            <a href="#features" className="btn btn-ghost">
-              Ver el sistema
-            </a>
-          </motion.div>
+              Gestioná todo tu{" "}
+              <span className="gradient-text">contenido de redes</span>{" "}
+              en un solo sistema
+            </h1>
 
-          {/* Social proof */}
-          <motion.div
-            variants={fadeUp}
-            className="flex items-center gap-3 flex-wrap justify-center"
-            style={{ marginTop: "8px" }}
-          >
-            {/* Overlapping avatars */}
-            <div className="avatars">
-              {AVATARS.map((a) => (
+            {/* Subheadline */}
+            <p
+              className="text-lg leading-relaxed mb-8"
+              style={{ color: "var(--text-secondary)", maxWidth: "520px" }}
+            >
+              Instagram, TikTok, IA y planificación editorial — todo conectado.
+              Un sistema a medida para tu marca o agencia que analiza, organiza
+              y crea con vos.
+            </p>
+
+            {/* Platform badges */}
+            <div className="flex items-center gap-3 mb-8 justify-center lg:justify-start flex-wrap">
+              {platforms.map((p) => (
                 <div
-                  key={a.initials}
-                  className="avatar"
-                  style={{ background: a.bg, color: a.color ?? "#fff" }}
-                >
-                  {a.initials}
-                </div>
-              ))}
-            </div>
-
-            {/* Stars + text */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}>
-              <div style={{ display: "flex", gap: "2px" }}>
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} size={11} fill="#c8f542" style={{ color: "#c8f542" }} />
-                ))}
-              </div>
-              <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                Primeras marcas ya operando con el sistema
-              </span>
-            </div>
-          </motion.div>
-
-          {/* Platform tags */}
-          <motion.div
-            variants={fadeUp}
-            className="flex items-center gap-2 flex-wrap justify-center"
-            style={{ marginTop: "12px" }}
-          >
-            {["Instagram", "TikTok", "Agentes IA", "Calendario editorial"].map((tag) => (
-              <span
-                key={tag}
-                style={{
-                  fontSize: "0.7rem",
-                  padding: "4px 12px",
-                  borderRadius: "999px",
-                  border: "1px solid var(--border-mid)",
-                  color: "var(--text-muted)",
-                  letterSpacing: "0.04em",
-                }}
-              >
-                {tag}
-              </span>
-            ))}
-          </motion.div>
-        </motion.div>
-      </div>
-
-      {/* ── Dashboard preview strip ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.8, duration: 1, ease: [0.22, 1, 0.36, 1] }}
-        className="container relative z-10"
-        style={{ paddingBottom: "60px" }}
-      >
-        <div
-          className="screen-wrap"
-          style={{
-            maxWidth: "860px",
-            margin: "0 auto",
-            boxShadow: "0 0 0 1px rgba(108,71,255,0.15), 0 32px 80px rgba(0,0,0,0.6), 0 0 80px rgba(108,71,255,0.08)",
-          }}
-        >
-          {/* Window bar */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "12px 16px",
-              borderBottom: "1px solid var(--border)",
-              background: "rgba(255,255,255,0.02)",
-            }}
-          >
-            {["#ff5f57","#febc2e","#28c840"].map(c => (
-              <div key={c} style={{ width: "10px", height: "10px", borderRadius: "50%", background: c }} />
-            ))}
-            <div
-              style={{
-                marginLeft: "12px",
-                padding: "2px 14px",
-                borderRadius: "4px",
-                background: "rgba(255,255,255,0.04)",
-                color: "var(--text-muted)",
-                fontSize: "0.7rem",
-                fontFamily: "IBM Plex Mono, monospace",
-              }}
-            >
-              contentos.app/dashboard
-            </div>
-          </div>
-
-          {/* Dashboard interior */}
-          <div style={{ padding: "20px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "12px" }}>
-            {[
-              { label: "Views totales", value: "248.4K", delta: "+127%", color: "#4ade80" },
-              { label: "Alcance", value: "89.2K", delta: "+44%", color: "#00d4ff" },
-              { label: "Engagement", value: "8.4%", delta: "+2.1%", color: "#a78bfa" },
-              { label: "Nuevos seguidores", value: "1,840", delta: "+89%", color: "#c8f542" },
-            ].map(m => (
-              <div
-                key={m.label}
-                style={{
-                  background: "rgba(255,255,255,0.03)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "10px",
-                  padding: "14px",
-                }}
-              >
-                <div style={{ fontSize: "0.65rem", color: "var(--text-muted)", marginBottom: "6px" }}>{m.label}</div>
-                <div style={{ fontSize: "1.2rem", fontFamily: "IBM Plex Mono, monospace", fontWeight: 500, color: m.color, marginBottom: "4px" }}>{m.value}</div>
-                <div style={{ fontSize: "0.65rem", color: m.color, opacity: 0.7 }}>{m.delta}</div>
-              </div>
-            ))}
-
-            {/* Chart — spans 3 columns */}
-            <div
-              style={{
-                gridColumn: "1 / 4",
-                background: "rgba(255,255,255,0.02)",
-                border: "1px solid var(--border)",
-                borderRadius: "10px",
-                padding: "16px",
-              }}
-            >
-              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginBottom: "12px" }}>
-                Rendimiento — últimos 30 días
-              </div>
-              <svg viewBox="0 0 400 60" style={{ width: "100%", height: "56px" }}>
-                <defs>
-                  <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6c47ff" stopOpacity="0.35" />
-                    <stop offset="100%" stopColor="#6c47ff" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id="lg" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stopColor="#6c47ff" />
-                    <stop offset="50%" stopColor="#00d4ff" />
-                    <stop offset="100%" stopColor="#c8f542" />
-                  </linearGradient>
-                </defs>
-                <path d="M0,52 C30,48 55,38 90,30 C125,22 145,40 180,20 C210,4 235,16 270,10 C300,4 340,7 400,3" fill="none" stroke="url(#lg)" strokeWidth="2" />
-                <path d="M0,52 C30,48 55,38 90,30 C125,22 145,40 180,20 C210,4 235,16 270,10 C300,4 340,7 400,3 L400,60 L0,60Z" fill="url(#hg)" />
-              </svg>
-            </div>
-
-            {/* Content list */}
-            <div
-              style={{
-                background: "rgba(255,255,255,0.02)",
-                border: "1px solid var(--border)",
-                borderRadius: "10px",
-                padding: "16px",
-              }}
-            >
-              <div style={{ fontSize: "0.65rem", color: "var(--text-muted)", marginBottom: "10px" }}>Top contenido</div>
-              {[
-                { t: "Tutorial de producto", v: "24.8K" },
-                { t: "Behind the scenes", v: "18.3K" },
-                { t: "Tip rápido", v: "12.1K" },
-              ].map(c => (
-                <div
-                  key={c.t}
+                  key={p.name}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium"
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "8px",
-                    gap: "8px",
+                    background: p.bg,
+                    border: `1px solid ${p.color}40`,
+                    color: p.color,
                   }}
                 >
-                  <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.t}</span>
-                  <span style={{ fontSize: "0.68rem", fontFamily: "IBM Plex Mono, monospace", color: "#4ade80" }}>{c.v}</span>
+                  {p.svg}
+                  {p.name}
                 </div>
               ))}
+              <div
+                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium"
+                style={{
+                  background: "rgba(139,92,246,0.1)",
+                  border: "1px solid rgba(139,92,246,0.3)",
+                  color: "#a78bfa",
+                }}
+              >
+                <Zap size={14} />
+                Agentes IA
+              </div>
+            </div>
+
+            {/* CTAs */}
+            <div className="flex items-center gap-4 flex-wrap justify-center lg:justify-start">
+              <a
+                href={CALENDLY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+                style={{ fontSize: "0.95rem", padding: "13px 28px" }}
+              >
+                Agendar llamada gratis
+                <ArrowRight size={16} />
+              </a>
+              <a
+                href="#how-it-works"
+                className="btn-secondary"
+                style={{ fontSize: "0.95rem", padding: "13px 24px" }}
+              >
+                <Play size={14} />
+                Ver cómo funciona
+              </a>
+            </div>
+
+            <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
+              Sin costo. Sin compromiso. Implementación personalizada.
+            </p>
+          </div>
+
+          {/* Right: Dashboard mock */}
+          <div className="flex-1 relative w-full max-w-xl lg:max-w-none">
+            {/* Floating metrics */}
+            <div
+              className="absolute -top-6 -left-4 z-20 hidden sm:block"
+              style={{ animation: "fadeUp 0.8s ease 0.2s both" }}
+            >
+              <div
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl"
+                style={{
+                  background: "rgba(14,14,22,0.9)",
+                  border: "1px solid rgba(74,222,128,0.25)",
+                  backdropFilter: "blur(8px)",
+                }}
+              >
+                <TrendingUp size={14} style={{ color: "#4ade80" }} />
+                <span className="font-mono text-xs font-medium" style={{ color: "#4ade80" }}>
+                  Views +127%
+                </span>
+              </div>
+            </div>
+
+            <div
+              className="absolute -bottom-4 -right-2 z-20 hidden sm:block"
+              style={{ animation: "fadeUp 0.8s ease 0.4s both" }}
+            >
+              <div
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl"
+                style={{
+                  background: "rgba(14,14,22,0.9)",
+                  border: "1px solid rgba(139,92,246,0.25)",
+                  backdropFilter: "blur(8px)",
+                }}
+              >
+                <Zap size={14} style={{ color: "#a78bfa" }} />
+                <span className="font-mono text-xs font-medium" style={{ color: "#a78bfa" }}>
+                  Brainstormer activo
+                </span>
+              </div>
+            </div>
+
+            {/* Main dashboard card */}
+            <div
+              className="dashboard-mock relative"
+              style={{
+                boxShadow: "0 0 80px rgba(108,71,255,0.12), 0 0 160px rgba(0,212,255,0.05)",
+              }}
+            >
+              {/* Window chrome */}
+              <div
+                className="flex items-center gap-1.5 px-4 py-3"
+                style={{ borderBottom: "1px solid var(--border)" }}
+              >
+                <div className="w-3 h-3 rounded-full" style={{ background: "#ff5f57" }} />
+                <div className="w-3 h-3 rounded-full" style={{ background: "#febc2e" }} />
+                <div className="w-3 h-3 rounded-full" style={{ background: "#28c840" }} />
+                <div
+                  className="ml-3 font-mono text-xs px-3 py-0.5 rounded"
+                  style={{
+                    background: "rgba(255,255,255,0.05)",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  dashboard.contentos.app
+                </div>
+              </div>
+
+              {/* Dashboard content */}
+              <div className="p-5">
+                {/* Top metrics row */}
+                <div className="grid grid-cols-2 gap-2.5 mb-4">
+                  {floatingMetrics.map((m) => (
+                    <div key={m.label} className="metric-bubble">
+                      <div
+                        className="text-xs mb-1"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {m.label}
+                      </div>
+                      <div
+                        className="font-mono font-semibold text-base"
+                        style={{ color: m.color }}
+                      >
+                        {m.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Fake chart area */}
+                <div
+                  className="rounded-xl p-4 mb-3"
+                  style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)" }}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                      Rendimiento — últimos 30 días
+                    </span>
+                    <span className="pill pill-green" style={{ fontSize: "0.65rem", padding: "2px 8px" }}>
+                      ↑ 34%
+                    </span>
+                  </div>
+                  {/* SVG chart */}
+                  <svg viewBox="0 0 300 60" className="w-full" style={{ height: "60px" }}>
+                    <defs>
+                      <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#6c47ff" stopOpacity="0.4" />
+                        <stop offset="100%" stopColor="#6c47ff" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M0,50 C20,45 40,30 70,28 C100,26 120,40 150,22 C180,8 200,18 230,12 C250,8 270,5 300,2"
+                      fill="none"
+                      stroke="url(#lineGrad)"
+                      strokeWidth="2"
+                      style={{ stroke: "#6c47ff" }}
+                    />
+                    <path
+                      d="M0,50 C20,45 40,30 70,28 C100,26 120,40 150,22 C180,8 200,18 230,12 C250,8 270,5 300,2 L300,60 L0,60 Z"
+                      fill="url(#chartGrad)"
+                    />
+                  </svg>
+                </div>
+
+                {/* Content list */}
+                <div className="space-y-2">
+                  {[
+                    { title: "Tutorial de producto", views: "24.8K", trend: "+89%" },
+                    { title: "Behind the scenes", views: "18.3K", trend: "+42%" },
+                  ].map((item) => (
+                    <div
+                      key={item.title}
+                      className="flex items-center justify-between px-3 py-2 rounded-lg"
+                      style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)" }}
+                    >
+                      <div
+                        className="w-8 h-8 rounded-lg flex-shrink-0"
+                        style={{ background: "rgba(108,71,255,0.2)" }}
+                      />
+                      <span
+                        className="flex-1 ml-2.5 text-xs truncate"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {item.title}
+                      </span>
+                      <div className="flex items-center gap-2 ml-2">
+                        <span className="font-mono text-xs" style={{ color: "var(--text-muted)" }}>
+                          {item.views}
+                        </span>
+                        <span
+                          className="font-mono text-xs"
+                          style={{ color: "#4ade80" }}
+                        >
+                          {item.trend}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </motion.div>
+      </div>
     </section>
   );
 }

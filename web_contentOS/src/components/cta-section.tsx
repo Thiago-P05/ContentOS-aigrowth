@@ -1,67 +1,102 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Calendar } from "lucide-react";
 
 const CALENDLY_URL = "https://calendly.com/tu-usuario/30min";
 
 export default function CtaSection() {
   return (
-    <section style={{ padding: "120px 0", borderTop: "1px solid var(--border)" }}>
-      <div className="container-narrow text-center">
-        {/* Gradient bar accent */}
-        <div className="gradient-bar" style={{ width: "60px", margin: "0 auto 32px", borderRadius: "999px" }} />
-
-        <motion.h2
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.7, ease: [0.22,1,0.36,1] }}
-          className="heading-lg"
-          style={{ marginBottom: "20px" }}
-        >
-          ¿Listo para tener un sistema
-          <br />operativo para tu{" "}
-          <span className="serif">contenido?</span>
-        </motion.h2>
-
-        <motion.p
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6, delay: 0.1, ease: [0.22,1,0.36,1] }}
+    <section className="section-sm">
+      <div className="container">
+        <div
+          className="rounded-3xl p-10 lg:p-16 text-center relative overflow-hidden"
           style={{
-            color: "var(--text-secondary)",
-            fontSize: "1rem",
-            lineHeight: 1.7,
-            marginBottom: "36px",
+            background: "var(--gradient-brand)",
           }}
         >
-          30 minutos. Sin costo. Sin compromiso.
-          <br />Analizamos tu caso y te mostramos cómo funciona.
-        </motion.p>
+          {/* Overlay noise */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                "radial-gradient(ellipse 60% 80% at 50% 50%, rgba(0,0,0,0.3), rgba(0,0,0,0.55))",
+            }}
+          />
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          whileInView={{ opacity: 1, scale: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5, delay: 0.2 }}
-        >
-          <a
-            href={CALENDLY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-primary"
-            style={{ fontSize: "0.95rem", padding: "15px 36px" }}
-          >
-            Agendar llamada gratis
-            <ArrowRight size={16} />
-          </a>
-        </motion.div>
+          {/* Background circles */}
+          <div
+            className="absolute -top-20 -left-20 w-80 h-80 rounded-full pointer-events-none opacity-20"
+            style={{ background: "rgba(255,255,255,0.15)", filter: "blur(60px)" }}
+          />
+          <div
+            className="absolute -bottom-20 -right-20 w-80 h-80 rounded-full pointer-events-none opacity-20"
+            style={{ background: "rgba(255,255,255,0.1)", filter: "blur(80px)" }}
+          />
 
-        <p style={{ marginTop: "16px", fontSize: "0.72rem", color: "var(--text-muted)" }}>
-          Respondemos en menos de 24hs · Implementación personalizada
-        </p>
+          <div className="relative z-10 max-w-2xl mx-auto">
+            <div
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium mb-6"
+              style={{
+                background: "rgba(255,255,255,0.15)",
+                border: "1px solid rgba(255,255,255,0.25)",
+                backdropFilter: "blur(8px)",
+              }}
+            >
+              <Calendar size={14} />
+              Llamada de 30 min · Sin compromiso
+            </div>
+
+            <h2
+              className="font-display font-extrabold text-white mb-4"
+              style={{ fontSize: "clamp(2rem, 5vw, 3.25rem)", letterSpacing: "-0.02em" }}
+            >
+              ¿Listo para tener un sistema operativo para tu contenido?
+            </h2>
+            <p
+              className="text-lg mb-8 leading-relaxed"
+              style={{ color: "rgba(255,255,255,0.75)" }}
+            >
+              Agendá una llamada gratuita de 30 minutos. Analizamos tu situación
+              actual y te mostramos cómo funcionaría Content OS para tu marca o agencia.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+              <a
+                href={CALENDLY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 font-display font-bold text-base rounded-xl"
+                style={{
+                  background: "white",
+                  color: "#08080c",
+                  padding: "14px 32px",
+                  transition: "transform 0.15s, box-shadow 0.2s",
+                  boxShadow: "0 4px 30px rgba(0,0,0,0.3)",
+                  textDecoration: "none",
+                  letterSpacing: "0.01em",
+                }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLElement).style.transform = "translateY(-2px)";
+                  (e.currentTarget as HTMLElement).style.boxShadow = "0 8px 40px rgba(0,0,0,0.4)";
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLElement).style.transform = "translateY(0)";
+                  (e.currentTarget as HTMLElement).style.boxShadow = "0 4px 30px rgba(0,0,0,0.3)";
+                }}
+              >
+                Agendar llamada gratis
+                <ArrowRight size={18} />
+              </a>
+            </div>
+
+            <p
+              className="mt-5 text-sm"
+              style={{ color: "rgba(255,255,255,0.5)" }}
+            >
+              Respondemos en menos de 24hs · Implementación personalizada · Sin costo inicial
+            </p>
+          </div>
+        </div>
       </div>
     </section>
   );

@@ -1,38 +1,70 @@
-import { ArrowRight } from "lucide-react";
+import { Lightbulb, Layout, Film, Clock, Video } from "lucide-react";
 
 const CALENDLY_URL = "https://calendly.com/tu-usuario/30min";
 
 const agents = [
   {
-    id: "01",
+    id: "brainstormer",
+    icon: Lightbulb,
+    color: "#fbbf24",
+    bg: "rgba(251,191,36,0.08)",
+    border: "rgba(251,191,36,0.2)",
+    gradient: "linear-gradient(135deg, rgba(251,191,36,0.1), rgba(251,191,36,0.02))",
     name: "Brainstormer",
-    role: "Ideación",
-    description: "Genera ideas basadas en tu historial de métricas. Sabe qué hooks y formatos funcionan en tu cuenta.",
-    sample: [
-      { role: "user", text: "Necesito ideas para esta semana" },
-      { role: "ai", text: "Tus tutoriales tienen +89% más views. Te propongo 5 variaciones para esta semana basadas en tu mejor contenido..." },
+    tagline: "Agente de Ideas",
+    description:
+      "Genera ideas de contenido basadas en tus métricas reales. Analiza qué temas, hooks y formatos funcionaron mejor en tu cuenta y propone el próximo contenido con contexto.",
+    capabilities: [
+      "Ideas basadas en tu rendimiento histórico",
+      "Detección de tendencias en tu nicho",
+      "Títulos y hooks para captar atención",
+      "Variaciones de contenidos exitosos",
     ],
+    sample: '"Tus últimos 3 tutoriales tuvieron +89% más views que el promedio. Acá van 5 ideas similares para esta semana..."',
   },
   {
-    id: "02",
+    id: "designer",
+    icon: Layout,
+    color: "#00d4ff",
+    bg: "rgba(0,212,255,0.08)",
+    border: "rgba(0,212,255,0.2)",
+    gradient: "linear-gradient(135deg, rgba(0,212,255,0.1), rgba(0,212,255,0.02))",
+    name: "Diseñador de Carruseles",
+    tagline: "Agente de Estructura",
+    description:
+      "Estructura y planifica tus carruseles de Instagram y TikTok. Define el flujo narrativo, los slides clave y los CTAs para maximizar el engagement y saves.",
+    capabilities: [
+      "Estructura slide a slide",
+      "Hook de apertura optimizado",
+      "Flujo narrativo con retención",
+      "CTA estratégico por tipo de objetivo",
+    ],
+    sample: '"Carrusel de 8 slides sobre [tema]: Slide 1 (hook), Slides 2-6 (contenido), Slide 7 (recapitulación), Slide 8 (CTA)..."',
+  },
+  {
+    id: "scriptwriter",
+    icon: Film,
+    color: "#a78bfa",
+    bg: "rgba(167,139,250,0.08)",
+    border: "rgba(167,139,250,0.2)",
+    gradient: "linear-gradient(135deg, rgba(167,139,250,0.1), rgba(167,139,250,0.02))",
     name: "Guionizador",
-    role: "Guiones",
-    description: "Escribe guiones completos para Reels y TikToks. Hook en 3 segundos, desarrollo y CTA incluidos.",
-    sample: [
-      { role: "user", text: "Guión de 60s sobre productividad" },
-      { role: "ai", text: "[0-3s] 'La mayoría falla en esto...' [3-50s] Desarrollo con 3 puntos clave [50-60s] CTA: 'Guardalo para cuando lo necesitás'" },
+    tagline: "Agente de Guiones",
+    description:
+      "Escribe guiones completos para Reels y TikToks. Desde el hook del segundo 0 hasta el CTA final, con timings y notas de presentación incluidas.",
+    capabilities: [
+      "Guiones de 30s, 60s y 90s",
+      "Hook en los primeros 3 segundos",
+      "Estructura de retención nativa",
+      "Notas de presentación y tone of voice",
     ],
+    sample: '"[0-3s] Hook: \'La mayoría falla en esto...\' [3-45s] Desarrollo: ... [45-60s] CTA: \'Guardalo para cuando lo necesités\'"',
   },
-  {
-    id: "03",
-    name: "Carruseles",
-    role: "Estructura",
-    description: "Estructura tus carruseles slide a slide. Hook, desarrollo, recapitulación y CTA optimizados para saves.",
-    sample: [
-      { role: "user", text: "Carrusel sobre mi servicio" },
-      { role: "ai", text: "Slide 1 (hook), 2-6 (valor concreto), 7 (síntesis), 8 (CTA con fricción baja). Apertura sugerida: '..." },
-    ],
-  },
+];
+
+const comingSoon = [
+  { icon: Clock, label: "Captions para clips", color: "#4ade80" },
+  { icon: Video, label: "Clonación de avatar IA", color: "#f472b6" },
 ];
 
 export default function Agents() {
@@ -40,140 +72,173 @@ export default function Agents() {
     <section className="section" id="agents">
       <div className="container">
         {/* Header */}
-        <div className="mb-16">
-          <p
-            style={{
-              fontSize: "0.75rem",
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
-              color: "var(--text-muted)",
-              marginBottom: "20px",
-            }}
+        <div className="text-center mb-16 max-w-2xl mx-auto">
+          <div className="pill pill-purple inline-flex mb-4">
+            <span>✦ Agentes de IA</span>
+          </div>
+          <h2
+            className="font-display font-bold mb-4"
+            style={{ fontSize: "clamp(1.8rem, 4vw, 2.75rem)", letterSpacing: "-0.02em" }}
           >
-            Agentes de IA
-          </p>
-          <h2 className="heading-lg" style={{ maxWidth: "600px" }}>
-            Tu equipo <span className="serif">creativo</span>
-            <br />siempre disponible.
+            Tu equipo de IA{" "}
+            <span className="gradient-text">especializado en contenido</span>
           </h2>
+          <p style={{ color: "var(--text-secondary)", fontSize: "1.05rem", lineHeight: 1.7 }}>
+            Tres agentes entrenados para las áreas clave del content marketing.
+            Cada uno con acceso al contexto de tu marca y tus métricas.
+          </p>
         </div>
 
-        {/* Agents */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
-          {agents.map((agent) => (
-            <div key={agent.id} className="card flex flex-col">
-              {/* Chat preview */}
-              <div style={{ padding: "20px", borderBottom: "1px solid var(--border)", flex: 1 }}>
-                {agent.sample.map((msg, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      display: "flex",
-                      justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
-                      marginBottom: i < agent.sample.length - 1 ? "8px" : 0,
-                    }}
-                  >
-                    <div
-                      style={{
-                        maxWidth: "85%",
-                        padding: "8px 12px",
-                        borderRadius: msg.role === "user" ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
-                        background: msg.role === "user" ? "rgba(255,255,255,0.07)" : "rgba(200,245,66,0.08)",
-                        border: `1px solid ${msg.role === "user" ? "var(--border)" : "rgba(200,245,66,0.15)"}`,
-                        fontSize: "0.75rem",
-                        lineHeight: 1.5,
-                        color: msg.role === "user" ? "var(--text-secondary)" : "rgba(200,245,66,0.9)",
-                      }}
-                    >
-                      {msg.text}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Info */}
-              <div style={{ padding: "20px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginBottom: "8px",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span
-                      style={{
-                        fontFamily: "IBM Plex Mono, monospace",
-                        fontSize: "0.65rem",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {agent.id}
-                    </span>
-                    <span style={{ fontSize: "0.95rem", fontWeight: 500 }}>{agent.name}</span>
-                  </div>
-                  <span
-                    style={{
-                      fontSize: "0.65rem",
-                      padding: "2px 8px",
-                      borderRadius: "999px",
-                      background: "rgba(200,245,66,0.08)",
-                      border: "1px solid rgba(200,245,66,0.15)",
-                      color: "#c8f542",
-                    }}
-                  >
-                    {agent.role}
-                  </span>
-                </div>
-                <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  {agent.description}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Coming soon strip */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "16px 20px",
-            borderRadius: "12px",
-            border: "1px solid var(--border)",
-            background: "rgba(255,255,255,0.02)",
-            flexWrap: "wrap",
-            gap: "12px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Próximamente →</span>
-            {["Captions para clips", "Clonación de avatar IA"].map(f => (
-              <span
-                key={f}
+        {/* Agents grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-8">
+          {agents.map((agent) => {
+            const Icon = agent.icon;
+            return (
+              <div
+                key={agent.id}
+                className="rounded-2xl p-6 flex flex-col gap-5 group"
                 style={{
-                  fontSize: "0.75rem",
-                  padding: "3px 10px",
-                  borderRadius: "999px",
-                  border: "1px solid var(--border)",
-                  color: "var(--text-secondary)",
+                  background: agent.gradient,
+                  border: `1px solid ${agent.border}`,
+                  transition: "transform 0.2s ease, box-shadow 0.2s ease",
+                  cursor: "default",
                 }}
               >
-                {f}
-              </span>
-            ))}
+                {/* Icon + label */}
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-11 h-11 rounded-2xl flex items-center justify-center"
+                    style={{ background: agent.bg, border: `1px solid ${agent.border}` }}
+                  >
+                    <Icon size={20} style={{ color: agent.color }} />
+                  </div>
+                  <div>
+                    <div
+                      className="font-display font-bold"
+                      style={{ fontSize: "1rem" }}
+                    >
+                      {agent.name}
+                    </div>
+                    <div
+                      className="font-mono text-xs"
+                      style={{ color: agent.color }}
+                    >
+                      {agent.tagline}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Description */}
+                <p
+                  className="text-sm leading-relaxed"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {agent.description}
+                </p>
+
+                {/* Capabilities */}
+                <ul className="space-y-1.5">
+                  {agent.capabilities.map((cap) => (
+                    <li key={cap} className="flex items-start gap-2">
+                      <span
+                        className="text-sm mt-0.5 flex-shrink-0"
+                        style={{ color: agent.color }}
+                      >
+                        ✓
+                      </span>
+                      <span
+                        className="text-xs leading-relaxed"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {cap}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Sample output */}
+                <div
+                  className="rounded-xl p-3 mt-auto"
+                  style={{
+                    background: "rgba(0,0,0,0.3)",
+                    border: "1px solid rgba(255,255,255,0.06)",
+                  }}
+                >
+                  <div
+                    className="font-mono text-xs mb-1"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Ejemplo de output
+                  </div>
+                  <p
+                    className="font-mono text-xs leading-relaxed italic"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {agent.sample}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Coming soon */}
+        <div
+          className="rounded-2xl p-6 flex flex-col sm:flex-row items-center gap-5 justify-between"
+          style={{
+            background: "rgba(255,255,255,0.02)",
+            border: "1px solid var(--border)",
+          }}
+        >
+          <div>
+            <div className="font-display font-semibold mb-1">
+              Próximamente en el roadmap
+            </div>
+            <p
+              className="text-sm"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              Como early adopter tenés influencia directa en qué se construye primero.
+            </p>
           </div>
-          <a
-            href={CALENDLY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-outline"
-            style={{ padding: "8px 16px", fontSize: "0.78rem" }}
-          >
-            Ser early adopter <ArrowRight size={13} />
-          </a>
+          <div className="flex items-center gap-3 flex-wrap">
+            {comingSoon.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.label}
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium"
+                  style={{
+                    background: "rgba(255,255,255,0.03)",
+                    border: "1px solid var(--border)",
+                    color: item.color,
+                  }}
+                >
+                  <Icon size={14} />
+                  {item.label}
+                  <span
+                    className="text-xs px-1.5 py-0.5 rounded-full"
+                    style={{
+                      background: "rgba(255,255,255,0.07)",
+                      color: "var(--text-muted)",
+                      fontSize: "0.65rem",
+                    }}
+                  >
+                    Soon
+                  </span>
+                </div>
+              );
+            })}
+            <a
+              href={CALENDLY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary"
+              style={{ padding: "9px 18px", fontSize: "0.85rem" }}
+            >
+              Unirme al early access
+            </a>
+          </div>
         </div>
       </div>
     </section>
