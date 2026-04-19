@@ -5,6 +5,9 @@ const CALENDLY_URL = "https://calendly.com/tu-usuario/30min";
 export default function Footer() {
   return (
     <footer style={{ borderTop: "1px solid var(--border)" }}>
+      {/* Gradient bar */}
+      <div className="gradient-bar" />
+
       <div className="container">
         <div
           style={{
@@ -16,56 +19,30 @@ export default function Footer() {
             gap: "16px",
           }}
         >
-          {/* Brand */}
-          <span
-            style={{
-              fontSize: "0.9rem",
-              fontWeight: 500,
-              letterSpacing: "0.01em",
-            }}
-          >
+          <span className="font-display" style={{ fontSize: "0.95rem", fontWeight: 800, letterSpacing: "-0.01em" }}>
             Content <span className="serif">OS</span>
           </span>
 
-          {/* Links */}
-          <div style={{ display: "flex", gap: "24px", alignItems: "center" }}>
-            {[
-              ["Producto", "#features"],
-              ["Agentes IA", "#agents"],
-              ["Para quién", "#for-who"],
-              ["FAQ", "#faq"],
-            ].map(([label, href]) => (
-              <a
-                key={href}
-                href={href}
-                style={{
-                  fontSize: "0.8rem",
-                  color: "var(--text-muted)",
-                  textDecoration: "none",
-                  transition: "color 0.15s",
-                }}
-              >
-                {label}
-              </a>
+          <div style={{ display: "flex", gap: "20px", alignItems: "center", flexWrap: "wrap" }}>
+            {[["Producto","#features"],["Agentes IA","#agents"],["Para quién","#for-who"],["FAQ","#faq"]].map(([l,h]) => (
+              <a key={h} href={h} style={{ fontSize: "0.8rem", color: "var(--text-muted)", textDecoration: "none" }}>{l}</a>
             ))}
           </div>
 
-          {/* CTA */}
           <a
             href={CALENDLY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn btn-outline"
-            style={{ padding: "8px 16px", fontSize: "0.78rem" }}
+            className="btn btn-primary"
+            style={{ padding: "9px 20px", fontSize: "0.8rem" }}
           >
-            Agendar llamada <ArrowRight size={13} />
+            Agendar <ArrowRight size={13} />
           </a>
         </div>
 
         <div
           style={{
             display: "flex",
-            alignItems: "center",
             justifyContent: "space-between",
             padding: "16px 0",
             borderTop: "1px solid var(--border)",
@@ -73,12 +50,8 @@ export default function Footer() {
             gap: "8px",
           }}
         >
-          <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-            © 2026 Content OS
-          </span>
-          <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontStyle: "italic" }}>
-            Hecho con IA. Implementado con propósito.
-          </span>
+          <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>© 2026 Content OS</span>
+          <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontStyle: "italic" }}>Hecho con IA. Implementado con propósito.</span>
         </div>
       </div>
     </footer>
