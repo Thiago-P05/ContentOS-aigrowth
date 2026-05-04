@@ -1,6 +1,12 @@
 import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
 import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
 import { fetchTikTokVideos } from "@/lib/clients/tiktok";
+import {
+  createContentAnalysisStats,
+  maybeAnalyzeContentItem,
+  updateContentAnalysisStats,
+} from "@/lib/content-analysis-agent";
+import { createReelTranscriptionStats, maybeTranscribeReel, updateReelTranscriptionStats } from "@/lib/reel-transcription";
 import { refreshPlatformConnectionTokens } from "@/lib/oauth";
 import {
   BACKFILL_START_ISO,
@@ -22,6 +28,7 @@ import {
   getLatestPlatformDailyInsightDate,
   upsertPlatformDailyInsights,
 } from "@/lib/supabase/platform-daily-insights";
+import { withLangfuseTrace } from "@/lib/observability/langfuse";
 import type {
   NormalizedContentInput,
   PlatformConnection,
@@ -85,6 +92,58 @@ async function persistItem(item: NormalizedContentInput) {
   }
 
   return persisted;
+}
+
+async function updateTranscriptionWithoutBlockingSync(
+  persisted: Awaited<ReturnType<typeof persistItem>>,
+  transcriptionStats: ReturnType<typeof createReelTranscriptionStats>,
+) {
+  try {
+    const transcriptionResult = await maybeTranscribeReel(persisted);
+    updateReelTranscriptionStats(transcriptionStats, persisted, transcriptionResult);
+  } catch (error) {
+    const message = getErrorMessage(error);
+    transcriptionStats.failed += 1;
+    if (transcriptionStats.errors.length < 5) {
+      transcriptionStats.errors.push({
+        contentItemId: persisted.id,
+        externalId: persisted.externalId,
+        error: message,
+      });
+    }
+    console.warn(
+      `No se pudo actualizar transcripcion para ${persisted.platform}:${persisted.externalId}: ${message}`,
+    );
+  }
+}
+
+async function updateAnalysisWithoutBlockingSync(
+  persisted: Awaited<ReturnType<typeof persistItem>>,
+  analysisStats: ReturnType<typeof createContentAnalysisStats>,
+) {
+  try {
+    const analysisResult = await maybeAnalyzeContentItem(persisted);
+    updateContentAnalysisStats(analysisStats, persisted, analysisResult);
+
+    if (analysisResult.outcome === "failed" && analysisResult.error) {
+      console.warn(
+        `No se pudo analizar contenido para ${persisted.platform}:${persisted.externalId}: ${analysisResult.error}`,
+      );
+    }
+  } catch (error) {
+    const message = getErrorMessage(error);
+    analysisStats.failed += 1;
+    if (analysisStats.errors.length < 5) {
+      analysisStats.errors.push({
+        contentItemId: persisted.id,
+        externalId: persisted.externalId,
+        error: message,
+      });
+    }
+    console.warn(
+      `No se pudo actualizar analisis para ${persisted.platform}:${persisted.externalId}: ${message}`,
+    );
+  }
 }
 
 async function getConnectionWithFreshTokens(connection: PlatformConnection) {
@@ -153,10 +212,15 @@ async function syncConnection(
     syncMode: options.mode,
   });
   let itemsSucceeded = 0;
+  const transcriptionStats = createReelTranscriptionStats();
+  const analysisStats = createContentAnalysisStats();
 
   try {
     for (const item of items) {
       const persisted = await persistItem(item);
+
+      await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
+      await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
 
       if (connection.platform === "instagram" && connection.id !== "legacy-instagram-env") {
         const commentCount = typeof item.metrics.comments === "number" ? item.metrics.comments : 0;
@@ -183,6 +247,8 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
+        transcription: transcriptionStats,
+        analysis: analysisStats,
       },
     });
 
@@ -205,6 +271,8 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
+        transcription: transcriptionStats,
+        analysis: analysisStats,
       },
     });
 
@@ -236,6 +304,34 @@ function getLegacyInstagramConnection() {
 }
 
 async function runSync(
+  filters: {
+    platform?: PlatformFilter;
+    connectionId?: string | null;
+  } | undefined,
+  options: SyncExecutionOptions,
+) {
+  return withLangfuseTrace(
+    {
+      name: options.mode === "dashboard" ? "content.dashboard_sync" : "content.full_sync",
+      input: { filters, mode: options.mode },
+      metadata: {
+        agentType: "content_analysis",
+        feature: "content_sync",
+        mode: options.mode,
+        platform: filters?.platform ?? "all",
+        connectionId: filters?.connectionId ?? "all",
+      },
+      tags: ["agent:content_analysis", "feature:sync", `mode:${options.mode}`],
+      output: (result) => ({
+        results: result.results.length,
+        filters: result.filters,
+      }),
+    },
+    () => runSyncInternal(filters, options),
+  );
+}
+
+async function runSyncInternal(
   filters: {
     platform?: PlatformFilter;
     connectionId?: string | null;

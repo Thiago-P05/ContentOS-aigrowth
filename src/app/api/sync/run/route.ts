@@ -1,4 +1,10 @@
 import { runDashboardSync, runFullSync } from "@/lib/sync/run-full-sync";
+import {
+  enforceApiRouteSecurity,
+  getErrorStatus,
+  getPublicErrorMessage,
+  logRouteError,
+} from "@/lib/request-security";
 import type { PlatformFilter } from "@/lib/types";
 import { NextResponse } from "next/server";
 
@@ -7,6 +13,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    await enforceApiRouteSecurity(request, {
+      bucket: "sync-run",
+      rateLimit: { limit: 6, windowSeconds: 300 },
+    });
+
     const payload =
       request.headers.get("content-type")?.includes("application/json")
         ? ((await request.json()) as {
@@ -45,11 +56,12 @@ export async function POST(request: Request) {
       result,
     });
   } catch (error) {
+    logRouteError("api-sync-run", error);
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : "No se pudo ejecutar la sincronizacion.",
+        error: getPublicErrorMessage(error, "No se pudo ejecutar la sincronizacion."),
       },
-      { status: 500 },
+      { status: getErrorStatus(error) },
     );
   }
 }

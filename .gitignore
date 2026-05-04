@@ -57,3 +57,10 @@ tmp_*.ps1
 test_write.txt
 
 certificates
+
+# moved project backups / local agent leftovers
+.git_backup/
+~
+certificates/
+*.tsbuildinfo
+*.log

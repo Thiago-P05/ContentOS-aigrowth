@@ -1,5 +1,14 @@
 import type { LucideIcon } from "lucide-react";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
 export function MetricCard({
   label,
@@ -16,86 +25,50 @@ export function MetricCard({
   icon?: LucideIcon;
   comparison?: { value: number; label?: string } | null;
 }) {
-  const isUp   = comparison && comparison.value > 0;
+  const isUp = comparison && comparison.value > 0;
   const isDown = comparison && comparison.value < 0;
   const compLabel = comparison
-    ? `${isUp ? "+" : ""}${comparison.value.toFixed(1)}%`
+    ? (isUp ? "+" : "") + comparison.value.toFixed(1) + "%"
     : null;
 
   return (
-    <article
-      className="glass-panel h-full overflow-hidden rounded-[var(--r-lg)] transition-all duration-200 hover:border-line-strong"
-    >
-      <div className="flex h-full flex-col p-4">
-        {/* Header: label + icon */}
-        <div className="mb-3 flex min-h-[30px] items-center justify-between">
-          <p
-            className="text-[10px] font-semibold uppercase tracking-wider text-secondary"
-            style={{ letterSpacing: "0.10em" }}
-          >
-            {label}
-          </p>
-          {Icon && accentColor ? (
-            <div
-              className="metric-icon"
-              style={{
-                backgroundColor: `${accentColor}18`,
-              }}
-            >
-              <Icon
-                style={{ color: accentColor }}
-                strokeWidth={1.8}
-                size={14}
-              />
-            </div>
-          ) : accentColor ? (
-            <div className="metric-icon">
-              <div
-                className="size-2 rounded-full"
-                style={{ backgroundColor: accentColor }}
-              />
-            </div>
-          ) : null}
-        </div>
-
-        {/* Big number */}
-        <p
-          className="font-sans leading-none text-foreground"
-          style={{
-            fontSize: "2rem",
-            fontWeight: 500,
-            letterSpacing: "-0.04em",
-            lineHeight: 1,
-          }}
-        >
+    <Card className="@container/card h-full overflow-hidden">
+      <CardHeader>
+        <CardDescription className="ds-label">{label}</CardDescription>
+        <CardTitle className="text-[2rem] leading-none tracking-[-1.28px] text-foreground @[250px]/card:text-[2.25rem]">
           {value}
-        </p>
-
-        {/* Comparison or hint */}
+        </CardTitle>
         {compLabel ? (
-          <div className="mt-2.5 flex min-h-[20px] items-center gap-1.5">
+          <CardAction>
+            <Badge variant={isDown ? "destructive" : "success"}>{compLabel}</Badge>
+          </CardAction>
+        ) : Icon ? (
+          <CardAction>
+            <span className="metric-icon">
+              <Icon className="size-3.5 text-foreground" strokeWidth={1.7} />
+            </span>
+          </CardAction>
+        ) : accentColor ? (
+          <CardAction>
+            <span className="metric-icon">
+              <span className="size-2 rounded-full bg-foreground" />
+            </span>
+          </CardAction>
+        ) : null}
+      </CardHeader>
+
+      <CardFooter className="mt-auto min-h-10 text-[11px] leading-relaxed text-secondary">
+        {compLabel ? (
+          <div className="flex items-center gap-1.5">
             {isUp && <TrendingUp size={11} className="comparison-up flex-shrink-0" />}
             {isDown && <TrendingDown size={11} className="comparison-down flex-shrink-0" />}
             {!isUp && !isDown && <Minus size={11} className="comparison-flat flex-shrink-0" />}
-            <span
-              className={`text-[11px] font-semibold ${
-                isUp ? "comparison-up" : isDown ? "comparison-down" : "comparison-flat"
-              }`}
-            >
-              {compLabel}
-            </span>
-            {comparison?.label && (
-              <span className="text-[11px] text-secondary">
-                {comparison.label}
-              </span>
-            )}
+            {comparison?.label ? <span>{comparison.label}</span> : null}
           </div>
         ) : hint ? (
-          <p className="mt-2.5 min-h-[20px] text-[11px] leading-relaxed text-secondary">
-            {hint}
-          </p>
+          <span>{hint}</span>
         ) : null}
-      </div>
-    </article>
+      </CardFooter>
+    </Card>
   );
 }

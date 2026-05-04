@@ -1,4 +1,4 @@
-﻿import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
+import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
 import type { PlatformConnectionBrief } from "@/lib/types";
 
 type ConnectionBriefFormProps = {
@@ -76,7 +76,7 @@ export function ConnectionBriefForm({ connectionId, brief }: ConnectionBriefForm
     <form
       action={`/api/account/connections/${connectionId}/brief`}
       method="post"
-      className="mt-5 rounded-[var(--r-md)] border border-line bg-black/10 p-4"
+      className="mt-5 rounded-[var(--r-md)] border border-line bg-surface-elevated p-4"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>

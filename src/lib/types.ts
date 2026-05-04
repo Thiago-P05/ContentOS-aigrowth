@@ -2,6 +2,12 @@ export type Platform = "instagram" | "tiktok";
 export type PlatformFilter = Platform | "all";
 export type SyncStatus = "running" | "completed" | "failed";
 export type AnalysisStatus = "pending" | "ready" | "fallback" | "failed";
+export type TranscriptionStatus =
+  | "not_applicable"
+  | "pending"
+  | "processing"
+  | "ready"
+  | "failed";
 export type DashboardRange = "day" | "week" | "month" | "quarter" | "year" | "all";
 export type ConnectionStatus = "active" | "disconnected" | "error";
 export type DashboardPerformanceAvailabilityStatus = "ok" | "partial" | "empty";
@@ -41,15 +47,35 @@ export type TextSourceType =
 
 export type AnalysisEvidenceMode = "multimodal_video" | "multimodal_carousel" | "text_plus_cover" | "text_only";
 
-export type SparkMessageRole = "system" | "user" | "assistant";
+export type AgentMessageRole = "system" | "user" | "assistant";
 
-export type AgentType = "brainstormer" | "copywriting" | "designer" | "video_editor";
+export type AgentType = "content_assistant";
+
+export type AutomationType = "opusclip_video_clipper" | "super_assistant";
+export type AutomationRunStatus =
+  | "created"
+  | "uploading"
+  | "queued"
+  | "processing"
+  | "ready"
+  | "failed";
+export type AutomationOutputType = "opusclip_clip" | "super_assistant_script";
+export type AutomationRunItemType = "instagram_reel";
+export type AutomationRunItemStatus =
+  | "pending"
+  | "extracting"
+  | "transcribing"
+  | "analyzing"
+  | "ready"
+  | "failed";
 
 export interface AgentDefinition {
   id: AgentType;
   name: string;
   description: string;
   enabled: boolean;
+  hidden?: boolean;
+  path: string;
   defaultPlatform: Platform;
   simpleSystemPrompt: string;
 }
@@ -112,6 +138,10 @@ export interface ContentItem {
   status: string;
   analysisStatus: AnalysisStatus;
   analysisInputText: string | null;
+  transcriptionStatus: TranscriptionStatus;
+  transcriptionModel: string | null;
+  transcriptionError: string | null;
+  transcriptionUpdatedAt: string | null;
   rawPayload: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -152,6 +182,7 @@ export interface AIInsight {
   evidenceMode: AnalysisEvidenceMode;
   confidence: number;
   model: string;
+  videoPotential: VideoPotentialEstimate | null;
   rawPayload: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -190,6 +221,8 @@ export interface DashboardOverview {
   selectedRange: DashboardRange;
   selectedPlatform: PlatformFilter;
   selectedConnectionId: string | null;
+  selectedAnchor: string | null;
+  latestDataAnchor: string | null;
   availableConnections: PlatformConnection[];
   allTimePublishedItems: number;
   totals: {
@@ -201,6 +234,9 @@ export interface DashboardOverview {
     avgWatchTimeMs: number | null;
   };
   performanceTotals: Record<DashboardTrendMetricKey, number | null>;
+  monthPerformanceTotals: Record<DashboardTrendMetricKey, number | null>;
+  previousPeriodTotals: Record<DashboardTrendMetricKey, number | null>;
+  previousMonthTotals: Record<DashboardTrendMetricKey, number | null>;
   performanceAvailability: {
     status: DashboardPerformanceAvailabilityStatus;
     message: string;
@@ -290,6 +326,21 @@ export interface AnalysisInput {
   content: string;
 }
 
+export interface PotentialMetricRange {
+  low: number;
+  expected: number;
+  high: number;
+}
+
+export interface VideoPotentialEstimate {
+  horizonDays: 7;
+  views: PotentialMetricRange;
+  reach: PotentialMetricRange;
+  comments: PotentialMetricRange;
+  confidence: number;
+  rationale: string;
+}
+
 export interface InsightDraft {
   summary: string;
   strengths: string[];
@@ -301,6 +352,7 @@ export interface InsightDraft {
   hookAssessment: string | null;
   evidenceMode: AnalysisEvidenceMode;
   confidence: number;
+  videoPotential: VideoPotentialEstimate | null;
   rawPayload: Record<string, unknown>;
 }
 
@@ -323,7 +375,7 @@ export interface PlatformComment {
   updatedAt: string;
 }
 
-export interface SparkThread {
+export interface AgentThread {
   id: string;
   title: string;
   agentType: AgentType;
@@ -333,12 +385,76 @@ export interface SparkThread {
   updatedAt: string;
 }
 
-export interface SparkMessage {
+export interface AgentMessage {
   id: string;
   threadId: string;
-  role: SparkMessageRole;
+  role: AgentMessageRole;
   content: string;
   model: string | null;
   metadata: Record<string, unknown>;
   createdAt: string;
+}
+
+export interface AutomationRun {
+  id: string;
+  type: AutomationType;
+  status: AutomationRunStatus;
+  title: string;
+  sourceFilename: string | null;
+  sourceMimeType: string | null;
+  sourceSizeBytes: number | null;
+  provider: string;
+  providerProjectId: string | null;
+  providerUploadId: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  errorMessage: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutomationOutput {
+  id: string;
+  runId: string;
+  type: AutomationOutputType;
+  providerOutputId: string;
+  title: string | null;
+  description: string | null;
+  hashtags: string | null;
+  previewUrl: string | null;
+  exportUrl: string | null;
+  durationMs: number | null;
+  timeRanges: unknown[];
+  rawPayload: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AutomationRunItem {
+  id: string;
+  runId: string;
+  type: AutomationRunItemType;
+  position: number;
+  sourceUrl: string;
+  normalizedUrl: string | null;
+  status: AutomationRunItemStatus;
+  externalId: string | null;
+  title: string | null;
+  caption: string | null;
+  mediaUrl: string | null;
+  thumbnailUrl: string | null;
+  durationSeconds: number | null;
+  metrics: MetricMap;
+  transcript: string | null;
+  analysis: Record<string, unknown> | null;
+  errorMessage: string | null;
+  rawPayload: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutomationRunDetail {
+  run: AutomationRun;
+  outputs: AutomationOutput[];
+  items?: AutomationRunItem[];
 }

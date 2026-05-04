@@ -76,7 +76,7 @@ describe("supabase mappers", () => {
 
 
 describe("extended AI insight mapping", () => {
-  it("mapea improvements y evidencia", () => {
+  it("mapea improvements, evidencia y potencial", () => {
     const row: AIInsightRow = {
       id: "insight-1",
       content_item_id: "content-1",
@@ -91,7 +91,16 @@ describe("extended AI insight mapping", () => {
       evidence_mode: "text_plus_cover",
       confidence: 0.8,
       model: "gemini-text",
-      raw_payload: {},
+      raw_payload: {
+        videoPotential: {
+          horizonDays: 7,
+          views: { low: 1000, expected: 2000, high: 3000 },
+          reach: { low: 800, expected: 1600, high: 2400 },
+          comments: { low: 5, expected: 12, high: 25 },
+          confidence: 0.7,
+          rationale: "Tiene buen hook.",
+        },
+      },
       created_at: "2026-03-01T00:00:00.000Z",
       updated_at: "2026-03-01T00:00:00.000Z",
     };
@@ -101,6 +110,7 @@ describe("extended AI insight mapping", () => {
     expect(insight.improvements).toEqual(["Pedir comentario con palabra"]);
     expect(insight.hookType).toBe("problema_dolor");
     expect(insight.evidenceMode).toBe("text_plus_cover");
+    expect(insight.videoPotential?.views.expected).toBe(2000);
   });
 
 

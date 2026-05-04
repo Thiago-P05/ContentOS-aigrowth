@@ -1,19 +1,38 @@
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
+import {
+  buildCompetitionWindowAggregate,
+  getTopCompetitorPostsByComments,
+  getTopCompetitorPostsByViews,
+} from "@/lib/competition/metrics";
 import { buildDashboardPerformanceFromDailyInsights, type DailyPerformanceInput } from "@/lib/daily-dashboard-performance";
-import { getDashboardRangeBounds } from "@/lib/dashboard-range";
-import { computeDerivedMetrics, createNullableDashboardMetricRecord } from "@/lib/dashboard-metrics";
+import { getDashboardPreviousAnchor, getDashboardRangeBounds } from "@/lib/dashboard-range";
+import {
+  computeDerivedMetrics,
+  createDashboardMetricRecord,
+  createNullableDashboardMetricRecord,
+  DASHBOARD_METRIC_KEYS,
+} from "@/lib/dashboard-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import {
   getLatestMetrics,
+  toAIInsight,
   toContentItem,
   toMetricSnapshot,
   toPlatformComment,
   toPlatformConnection,
   toPlatformConnectionBrief,
   toPlatformConnectionCredentials,
-  toSparkMessage,
-  toSparkThread,
+  toAgentMessage,
+  toAgentThread,
+  toAutomationOutput,
+  toAutomationRun,
+  toAutomationRunItem,
+  toCompetitorAnalysisHistoryItem,
+  toCompetitorAnalysisReport,
+  toCompetitorAnalysisRun,
+  toCompetitorContentSnapshot,
+  toCompetitorProfile,
   toSyncRun,
   toTextAsset,
 } from "@/lib/supabase/mappers";
@@ -24,18 +43,36 @@ import {
   fetchConnectionRows,
   fetchContentRowById,
   fetchContentRows,
+  fetchInsightRowByContentItem,
+  fetchInsightRows,
   fetchLatestSnapshotRows,
   fetchPlatformCommentRows,
   fetchPlatformDailyInsightRows,
   fetchSnapshotRowsByContentItem,
-  fetchSparkMessageRows,
-  fetchSparkThreadRows,
+  fetchAgentMessageRows,
+  fetchAgentThreadRows,
+  fetchAutomationOutputRows,
+  fetchAutomationRunItemRows,
+  fetchAutomationRunRow,
+  fetchAutomationRunRows,
   fetchSyncRunRows,
   fetchTextAssetRowsByContentItem,
+  fetchCompetitorAnalysisRunRow,
+  fetchCompetitorAnalysisRunRows,
+  fetchCompetitorContentSnapshotRows,
+  fetchCompetitorProfileById,
+  fetchCompetitorProfileRows,
 } from "@/lib/supabase/queries";
-import { DATABASE_SETUP_ISSUE, isRecoverableSetupError } from "@/lib/supabase/errors";
+import {
+  DATABASE_SETUP_ISSUE,
+  SUPABASE_UNAVAILABLE_ISSUE,
+  isRecoverableSetupError,
+  isTransientSupabaseError,
+} from "@/lib/supabase/errors";
 import { metricValue } from "@/lib/utils";
 import type {
+  AutomationRunDetail,
+  AutomationType,
   ContentDetail,
   ContentListItem,
   DashboardOverview,
@@ -46,6 +83,10 @@ import type {
   PlatformFilter,
   SyncRun,
 } from "@/lib/types";
+import type {
+  CompetitionAnalysisDetail,
+  CompetitorAnalysisHistoryItem,
+} from "@/lib/competition/types";
 
 function attachConnectionBriefs(
   connections: PlatformConnection[],
@@ -89,7 +130,7 @@ function filterCatalogByPlatformAndConnection(
     nextItems = nextItems.filter((item) => item.platform === platform);
   }
 
-  if (connectionId) {
+  if (connectionId && connectionId !== "all") {
     nextItems = nextItems.filter((item) => item.connectionId === connectionId);
   }
 
@@ -121,6 +162,125 @@ function filterCatalogByRange(
   return items.filter((item) => {
     const publishedAt = toUtcDateOnly(item.publishedAt).getTime();
     return publishedAt >= start && publishedAt <= end;
+  });
+}
+
+function toAnchorDate(value: string | null | undefined) {
+  if (!value) {
+    return null;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value;
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed.toISOString().slice(0, 10);
+}
+
+function hasMetricRecordValue(metrics: Record<string, number | null>) {
+  return Object.values(metrics).some(
+    (value) => typeof value === "number" && Number.isFinite(value) && value > 0,
+  );
+}
+
+function hasDailyInsightMetricValue(
+  row: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>[number],
+) {
+  return [
+    row.views,
+    row.impressions,
+    row.reach,
+    row.likes,
+    row.comments,
+    row.shares,
+    row.saves,
+    row.content_interactions,
+    row.profile_visits,
+    row.link_clicks,
+    row.follows,
+    row.follower_count,
+  ].some((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
+}
+
+function getLatestCatalogAnchor(items: ContentListItem[]) {
+  return items.reduce<string | null>((latest, item) => {
+    if (!hasMetricRecordValue(item.latestMetrics)) {
+      return latest;
+    }
+
+    const anchorDate = toAnchorDate(item.publishedAt);
+    if (!anchorDate) {
+      return latest;
+    }
+
+    return !latest || anchorDate > latest ? anchorDate : latest;
+  }, null);
+}
+
+function getLatestDailyInsightAnchor(
+  rows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
+) {
+  return rows.reduce<string | null>((latest, row) => {
+    if (!hasDailyInsightMetricValue(row)) {
+      return latest;
+    }
+
+    const anchorDate = toAnchorDate(row.insight_date);
+    if (!anchorDate) {
+      return latest;
+    }
+
+    return !latest || anchorDate > latest ? anchorDate : latest;
+  }, null);
+}
+
+function getLatestDashboardAnchor(
+  catalog: ContentListItem[],
+  dailyInsightRows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
+) {
+  const latestCatalogAnchor = getLatestCatalogAnchor(catalog);
+  const latestInsightAnchor = getLatestDailyInsightAnchor(dailyInsightRows);
+
+  if (latestCatalogAnchor && latestInsightAnchor) {
+    return latestCatalogAnchor > latestInsightAnchor ? latestCatalogAnchor : latestInsightAnchor;
+  }
+
+  return latestCatalogAnchor ?? latestInsightAnchor;
+}
+
+function resolveSelectedDashboardAnchor(
+  requestedAnchor: string | null | undefined,
+  latestDataAnchor: string | null,
+) {
+  const normalizedRequestedAnchor = toAnchorDate(requestedAnchor);
+
+  if (normalizedRequestedAnchor && latestDataAnchor && normalizedRequestedAnchor > latestDataAnchor) {
+    return latestDataAnchor;
+  }
+
+  return normalizedRequestedAnchor ?? latestDataAnchor;
+}
+
+function filterDailyInsightRowsByRange(
+  rows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
+  since: string | null,
+  until: string | null,
+) {
+  return rows.filter((row) => {
+    if (since && row.insight_date < since) {
+      return false;
+    }
+
+    if (until && row.insight_date > until) {
+      return false;
+    }
+
+    return true;
   });
 }
 
@@ -157,14 +317,45 @@ function appendSetupIssue(issues: string[], issue: string) {
 function buildCatalog(
   itemRows: Awaited<ReturnType<typeof fetchContentRows>>,
   latestSnapshotRows: Awaited<ReturnType<typeof fetchLatestSnapshotRows>>,
+  insightRows: Awaited<ReturnType<typeof fetchInsightRows>> = [],
 ) {
   const latestMetrics = getLatestMetrics(latestSnapshotRows.map(toMetricSnapshot));
+  const latestInsightByItem = new Map(
+    insightRows.map((row) => {
+      const insight = toAIInsight(row);
+      return [insight.contentItemId, insight] as const;
+    }),
+  );
 
   return itemRows.map(toContentItem).map((item) => ({
     ...item,
     latestMetrics: latestMetrics.get(item.id)?.metrics ?? {},
-    latestInsight: null,
+    latestInsight: latestInsightByItem.get(item.id) ?? null,
   }));
+}
+
+async function fetchInsightRowsOrEmpty(contentItemIds: string[]) {
+  try {
+    return await fetchInsightRows(contentItemIds);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+async function fetchInsightRowOrNull(contentItemId: string) {
+  try {
+    return await fetchInsightRowByContentItem(contentItemId);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return null;
+    }
+
+    throw error;
+  }
 }
 
 function rawPayloadMetricValue(rawPayload: Record<string, unknown>, keys: string[]) {
@@ -233,12 +424,34 @@ function createCatalogMetricTotals(): CatalogMetricTotals {
 }
 
 function addCatalogItemMetrics(totals: CatalogMetricTotals, item: ContentListItem) {
-  const views = metricValue(item.latestMetrics, "views", "viewCount", "reach") ?? 0;
-  const reach = metricValue(item.latestMetrics, "reach", "views", "viewCount") ?? 0;
-  const likes = metricValue(item.latestMetrics, "likes") ?? 0;
-  const comments = metricValue(item.latestMetrics, "comments") ?? 0;
-  const shares = metricValue(item.latestMetrics, "shares") ?? 0;
-  const saves = metricValue(item.latestMetrics, "saves") ?? 0;
+  const views =
+    metricValue(
+      item.latestMetrics,
+      "views",
+      "viewCount",
+      "view_count",
+      "video_views",
+      "play_count",
+      "plays",
+      "content_views",
+      "impressions",
+      "reach",
+    ) ?? 0;
+  const reach =
+    metricValue(
+      item.latestMetrics,
+      "reach",
+      "views",
+      "viewCount",
+      "view_count",
+      "video_views",
+      "play_count",
+    ) ?? 0;
+  const likes = metricValue(item.latestMetrics, "likes", "likeCount", "like_count") ?? 0;
+  const comments =
+    metricValue(item.latestMetrics, "comments", "commentCount", "comment_count") ?? 0;
+  const shares = metricValue(item.latestMetrics, "shares", "shareCount", "share_count") ?? 0;
+  const saves = metricValue(item.latestMetrics, "saves", "saved", "save_count", "saved_count") ?? 0;
   const profileVisits = metricValue(item.latestMetrics, "profileVisits", "profile_views") ?? 0;
   const linkClicks =
     metricValue(
@@ -250,7 +463,12 @@ function addCatalogItemMetrics(totals: CatalogMetricTotals, item: ContentListIte
     ) ?? 0;
   const follows = metricValue(item.latestMetrics, "follows") ?? 0;
   const contentInteractions =
-    metricValue(item.latestMetrics, "contentInteractions", "total_interactions") ??
+    metricValue(
+      item.latestMetrics,
+      "contentInteractions",
+      "content_interactions",
+      "total_interactions",
+    ) ??
     likes + comments + shares + saves;
 
   totals.views += views;
@@ -269,6 +487,95 @@ function addCatalogItemMetrics(totals: CatalogMetricTotals, item: ContentListIte
 
 function getCatalogMetricTotals(items: ContentListItem[]) {
   return items.reduce((totals, item) => addCatalogItemMetrics(totals, item), createCatalogMetricTotals());
+}
+
+function formatCatalogSeriesLabel(dateKey: string) {
+  const [, month, day] = dateKey.split("-");
+  return `${day ?? "00"}/${month ?? "00"}`;
+}
+
+function buildCatalogPerformanceSeries(items: ContentListItem[]): DashboardOverview["performanceSeries"] {
+  const buckets = new Map<string, ContentListItem[]>();
+
+  for (const item of items) {
+    const dateKey = item.publishedAt.slice(0, 10);
+    const bucketItems = buckets.get(dateKey) ?? [];
+    bucketItems.push(item);
+    buckets.set(dateKey, bucketItems);
+  }
+
+  return [...buckets.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .slice(-30)
+    .map(([dateKey, bucketItems]) => {
+      const totals = getCatalogMetricTotals(bucketItems);
+      const metrics = createDashboardMetricRecord(0);
+      const observedMetrics: DashboardOverview["performanceSeries"][number]["observedMetrics"] = [];
+
+      for (const [metricKey, value] of Object.entries(totals)) {
+        const key = metricKey as keyof typeof metrics;
+        metrics[key] = value;
+
+        if (value > 0) {
+          observedMetrics.push(key);
+        }
+      }
+
+      const derived = computeDerivedMetrics(metrics, { publishedItems: bucketItems.length });
+      for (const [metricKey, value] of Object.entries(derived)) {
+        if (typeof value !== "number" || !Number.isFinite(value)) {
+          continue;
+        }
+
+        const key = metricKey as keyof typeof metrics;
+        metrics[key] = value;
+
+        if (value > 0 && !observedMetrics.includes(key)) {
+          observedMetrics.push(key);
+        }
+      }
+
+      return {
+        bucketStart: `${dateKey}T00:00:00.000Z`,
+        bucketEnd: `${dateKey}T23:59:59.999Z`,
+        label: formatCatalogSeriesLabel(dateKey),
+        publishedAt: `${dateKey}T00:00:00.000Z`,
+        isPending: false,
+        hasObservedData: observedMetrics.length > 0,
+        observedMetrics,
+        metrics,
+      };
+    })
+    .filter((point) => point.hasObservedData);
+}
+
+function buildMonthPerformanceTotals(
+  dailyInsightRows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
+  catalog: ContentListItem[],
+): DashboardOverview["performanceTotals"] {
+  const next = createNullableDashboardMetricRecord(null);
+  const catalogTotals = getCatalogMetricTotals(catalog);
+  const dailyViews = dailyInsightRows.reduce(
+    (sum, row) => sum + (row.views ?? row.impressions ?? 0),
+    0,
+  );
+  const dailyFollows = dailyInsightRows.reduce((sum, row) => sum + (row.follows ?? 0), 0);
+  const followerRows = dailyInsightRows
+    .filter((row) => typeof row.follower_count === "number")
+    .sort((left, right) => left.insight_date.localeCompare(right.insight_date));
+
+  next.views = dailyViews > 0 ? dailyViews : catalogTotals.views || null;
+
+  if (followerRows.length >= 2) {
+    const firstCount = followerRows[0]!.follower_count!;
+    const lastCount = followerRows[followerRows.length - 1]!.follower_count!;
+    const diff = lastCount - firstCount;
+    next.follows = diff > 0 ? diff : dailyFollows || catalogTotals.follows || null;
+  } else {
+    next.follows = dailyFollows || catalogTotals.follows || null;
+  }
+
+  return next;
 }
 
 function toDailyPerformanceInput(
@@ -393,138 +700,6 @@ function normalizeMetricDateFromEndTime(endTime: unknown) {
   return /^\d{4}-\d{2}-\d{2}$/.test(fallback) ? fallback : null;
 }
 
-function remapFollowerCountToEndDate(
-  inputs: DailyPerformanceInput[],
-  rows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
-) {
-  const keyedInputs = new Map<string, DailyPerformanceInput>(
-    inputs.map((input) => [`${input.platform}:${input.connectionId}:${input.insightDate}`, input] as const),
-  );
-
-  for (const input of inputs) {
-    input.metrics.followerCount = null;
-  }
-
-  for (const row of rows) {
-    const followerCount = row.follower_count;
-    if (typeof followerCount !== "number" || !Number.isFinite(followerCount)) {
-      continue;
-    }
-
-    const rawPayload = row.raw_payload ?? {};
-    const candidateEndTime =
-      ((rawPayload.follower_count as { end_time?: unknown } | undefined)?.end_time) ?? null;
-    const metricDate = normalizeMetricDateFromEndTime(candidateEndTime) ?? row.insight_date;
-
-    const targetKey = `${row.platform}:${row.connection_id}:${metricDate}`;
-    const targetInput =
-      keyedInputs.get(targetKey) ??
-      (() => {
-        const created: DailyPerformanceInput = {
-          insightDate: metricDate,
-          platform: row.platform,
-          connectionId: row.connection_id,
-          metrics: {},
-        };
-        inputs.push(created);
-        keyedInputs.set(targetKey, created);
-        return created;
-      })();
-
-    targetInput.metrics.followerCount = followerCount;
-  }
-}
-
-function buildDerivedFollowerGainsByDate(
-  rows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
-  suspiciousFollowerCountKeys: Set<string>,
-) {
-  const rowsByConnection = new Map<
-    string,
-    Array<{ platform: Platform; connectionId: string; insightDate: string; followerCount: number }>
-  >();
-
-  for (const row of rows) {
-    const followerCount = row.follower_count;
-    if (typeof followerCount !== "number" || !Number.isFinite(followerCount)) {
-      continue;
-    }
-
-    const rawPayload = row.raw_payload ?? {};
-    const candidateEndTime =
-      ((rawPayload.follower_count as { end_time?: unknown } | undefined)?.end_time) ?? null;
-    const insightDate = normalizeMetricDateFromEndTime(candidateEndTime) ?? row.insight_date;
-    const rowKey = `${row.platform}:${row.connection_id}:${insightDate}`;
-
-    if (suspiciousFollowerCountKeys.has(rowKey)) {
-      continue;
-    }
-
-    const connectionKey = `${row.platform}:${row.connection_id}`;
-    const connectionRows = rowsByConnection.get(connectionKey) ?? [];
-    connectionRows.push({
-      platform: row.platform,
-      connectionId: row.connection_id,
-      insightDate,
-      followerCount,
-    });
-    rowsByConnection.set(connectionKey, connectionRows);
-  }
-
-  const gainsByDate = new Map<string, number>();
-
-  for (const connectionRows of rowsByConnection.values()) {
-    const orderedRows = [...connectionRows].sort((left, right) =>
-      left.insightDate.localeCompare(right.insightDate),
-    );
-    let previousFollowerCount: number | null = null;
-
-    for (const row of orderedRows) {
-      if (previousFollowerCount !== null) {
-        gainsByDate.set(
-          `${row.platform}:${row.connectionId}:${row.insightDate}`,
-          row.followerCount - previousFollowerCount,
-        );
-      }
-
-      previousFollowerCount = row.followerCount;
-    }
-  }
-
-  return gainsByDate;
-}
-
-function applyDerivedFollowerGains(
-  inputs: DailyPerformanceInput[],
-  gainsByDate: Map<string, number>,
-) {
-  const keyedInputs = new Map<string, DailyPerformanceInput>(
-    inputs.map((input) => [`${input.platform}:${input.connectionId}:${input.insightDate}`, input] as const),
-  );
-
-  for (const [key, follows] of gainsByDate.entries()) {
-    const [platform, connectionId, insightDate] = key.split(":");
-    const existingInput = keyedInputs.get(key);
-
-    if (existingInput) {
-      existingInput.metrics.follows = follows;
-      continue;
-    }
-
-    const created: DailyPerformanceInput = {
-      insightDate,
-      platform: platform as Platform,
-      connectionId,
-      metrics: {
-        follows,
-      },
-    };
-
-    inputs.push(created);
-    keyedInputs.set(key, created);
-  }
-}
-
 function emptyOverview(
   missingEnv: string[],
   range: DashboardRange,
@@ -538,6 +713,8 @@ function emptyOverview(
     selectedRange: range,
     selectedPlatform: platform,
     selectedConnectionId: null,
+    selectedAnchor: null,
+    latestDataAnchor: null,
     availableConnections: [],
     allTimePublishedItems: 0,
     totals: {
@@ -549,6 +726,9 @@ function emptyOverview(
       avgWatchTimeMs: null,
     },
     performanceTotals: createNullableDashboardMetricRecord(null),
+    monthPerformanceTotals: createNullableDashboardMetricRecord(null),
+    previousPeriodTotals: createNullableDashboardMetricRecord(null),
+    previousMonthTotals: createNullableDashboardMetricRecord(null),
     performanceAvailability: {
       status: "empty",
       message: "Sin datos observados para este periodo.",
@@ -685,6 +865,7 @@ export async function listContentCatalog(filters?: {
   connectionId?: string | null;
   limit?: number;
   offset?: number;
+  publishedAfter?: string;
 }) {
   if (!hasSupabaseConfig()) {
     return [];
@@ -697,6 +878,7 @@ export async function listContentCatalog(filters?: {
       connectionId: filters?.connectionId,
       limit: filters?.limit,
       offset: filters?.offset,
+      publishedAfter: filters?.publishedAfter,
     });
 
     if (itemRows.length === 0) {
@@ -704,9 +886,29 @@ export async function listContentCatalog(filters?: {
     }
 
     const contentItemIds = itemRows.map((row) => row.id);
-    const latestSnapshotRows = await fetchLatestSnapshotRows(contentItemIds);
+    const [latestSnapshotRows, insightRows] = await Promise.all([
+      fetchLatestSnapshotRows(contentItemIds),
+      fetchInsightRowsOrEmpty(contentItemIds),
+    ]);
 
-    return buildCatalog(itemRows, latestSnapshotRows);
+    return buildCatalog(itemRows, latestSnapshotRows, insightRows);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+export async function getContentTextAssets(contentItemId: string) {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchTextAssetRowsByContentItem(contentItemId);
+    return rows.map(toTextAsset);
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];
@@ -722,10 +924,11 @@ export async function getContentDetail(contentItemId: string): Promise<ContentDe
   }
 
   try {
-    const [itemRow, snapshotRows, textRows] = await Promise.all([
+    const [itemRow, snapshotRows, textRows, insightRow] = await Promise.all([
       fetchContentRowById(contentItemId),
       fetchSnapshotRowsByContentItem(contentItemId),
       fetchTextAssetRowsByContentItem(contentItemId),
+      fetchInsightRowOrNull(contentItemId),
     ]);
 
     if (!itemRow) {
@@ -736,7 +939,7 @@ export async function getContentDetail(contentItemId: string): Promise<ContentDe
       item: toContentItem(itemRow),
       snapshots: snapshotRows.map(toMetricSnapshot),
       textAssets: textRows.map(toTextAsset),
-      insight: null,
+      insight: insightRow ? toAIInsight(insightRow) : null,
     };
   } catch (error) {
     if (isRecoverableSetupError(error)) {
@@ -810,9 +1013,12 @@ export async function getDashboardOverview(
 
     if (itemRows.length > 0) {
       const contentItemIds = itemRows.map((row) => row.id);
-      const latestSnapshotRows = await fetchLatestSnapshotRows(contentItemIds);
+      const [latestSnapshotRows, insightRows] = await Promise.all([
+        fetchLatestSnapshotRows(contentItemIds),
+        fetchInsightRowsOrEmpty(contentItemIds),
+      ]);
 
-      catalog = buildCatalog(itemRows, latestSnapshotRows);
+      catalog = buildCatalog(itemRows, latestSnapshotRows, insightRows);
     }
   } catch (error) {
     if (isRecoverableSetupError(error)) {
@@ -827,7 +1033,26 @@ export async function getDashboardOverview(
     platform,
     selectedConnectionId,
   );
-  const filteredCatalog = filterCatalogByRange(allCatalog, range, anchor);
+  let allDailyInsightRows = [] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>;
+
+  if (range !== "all") {
+    try {
+      allDailyInsightRows = await fetchPlatformDailyInsightRows({
+        platform,
+        connectionId: selectedConnectionId,
+      });
+    } catch (error) {
+      if (isRecoverableSetupError(error)) {
+        appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  const latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
+  const selectedAnchor = resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
+  const filteredCatalog = filterCatalogByRange(allCatalog, range, selectedAnchor);
 
   const totalViews = filteredCatalog.reduce((sum, item) => {
     return sum + (metricValue(item.latestMetrics, "views", "viewCount", "reach") ?? 0);
@@ -869,7 +1094,7 @@ export async function getDashboardOverview(
       : null;
 
   // Calcular el rango de fechas del periodo seleccionado
-  const rangeBounds = getDashboardRangeBounds(range, anchor);
+  const rangeBounds = getDashboardRangeBounds(range, selectedAnchor);
   const rangeStartIso = rangeBounds.start ? rangeBounds.start.toISOString().slice(0, 10) : null;
   const rangeEndIso = rangeBounds.end ? rangeBounds.end.toISOString().slice(0, 10) : null;
 
@@ -877,18 +1102,30 @@ export async function getDashboardOverview(
   let commentRows = [] as Awaited<ReturnType<typeof fetchPlatformCommentRows>>;
 
   try {
-    [dailyInsightRows, commentRows] = await Promise.all([
-      fetchPlatformDailyInsightRows({
+    if (range !== "all") {
+      dailyInsightRows = filterDailyInsightRowsByRange(
+        allDailyInsightRows,
+        rangeStartIso,
+        rangeEndIso,
+      );
+      commentRows = await fetchPlatformCommentRows({
         platform,
         connectionId: selectedConnectionId,
-        since: rangeStartIso,
-        until: rangeEndIso,
-      }),
-      fetchPlatformCommentRows({
-        platform,
-        connectionId: selectedConnectionId,
-      }),
-    ]);
+      });
+    } else {
+      [dailyInsightRows, commentRows] = await Promise.all([
+        fetchPlatformDailyInsightRows({
+          platform,
+          connectionId: selectedConnectionId,
+          since: rangeStartIso,
+          until: rangeEndIso,
+        }),
+        fetchPlatformCommentRows({
+          platform,
+          connectionId: selectedConnectionId,
+        }),
+      ]);
+    }
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
@@ -918,7 +1155,7 @@ export async function getDashboardOverview(
     performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
   }
 
-  const rangedCommentRows = filterCommentRowsByRange(commentRows, range, anchor);
+  const rangedCommentRows = filterCommentRowsByRange(commentRows, range, selectedAnchor);
 
   if (rangedCommentRows.length > 0) {
     const commentCounts = new Map<string, number>();
@@ -960,26 +1197,31 @@ export async function getDashboardOverview(
     performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
   }
 
-  const rawPerformance = buildDashboardPerformanceFromDailyInsights(performanceInputs, range, anchor);
+  const rawPerformance = buildDashboardPerformanceFromDailyInsights(
+    performanceInputs,
+    range,
+    selectedAnchor,
+  );
   const recentComments = rangedCommentRows.slice(0, 8).map(toPlatformComment);
 
   const catalogTotals = getCatalogMetricTotals(filteredCatalog);
+  const hasObservedPerformance = rawPerformance.series.some((point) => point.hasObservedData);
+  const displayTotalViews = totalViews > 0 ? totalViews : catalogTotals.views;
+  const displayTotalComments = totalComments > 0 ? totalComments : catalogTotals.comments;
 
-
-
-
-
+  const breakdownCatalog = filteredCatalog;
+  const topContentCatalog = filteredCatalog;
 
   const platformBreakdown =
     platform === "all"
       ? (["instagram", "tiktok"] as Platform[]).map((currentPlatform) => ({
           platform: currentPlatform,
-          count: filteredCatalog.filter((item) => item.platform === currentPlatform).length,
+          count: breakdownCatalog.filter((item) => item.platform === currentPlatform).length,
         }))
       : [
           {
             platform,
-            count: filteredCatalog.length,
+            count: breakdownCatalog.length,
           },
         ];
 
@@ -991,10 +1233,10 @@ export async function getDashboardOverview(
     }
 
     const fallbackTotals = {
-      views: totalViews,
+      views: displayTotalViews,
       reach: catalogTotals.reach,
       likes: catalogTotals.likes,
-      comments: totalComments,
+      comments: displayTotalComments,
       shares: catalogTotals.shares,
       saves: catalogTotals.saves,
       profileVisits: catalogTotals.profileVisits,
@@ -1048,14 +1290,19 @@ export async function getDashboardOverview(
       next.follows = diff > 0 ? diff : (insightSums.follows > 0 ? insightSums.follows : next.follows);
     }
 
-    const derived = computeDerivedMetrics(next, { publishedItems: filteredCatalog.length });
+    const derived = computeDerivedMetrics(next, { publishedItems: breakdownCatalog.length });
     for (const [metricKey, value] of Object.entries(derived)) {
       next[metricKey as keyof typeof next] = typeof value === "number" ? value : null;
     }
 
     return next;
   })();
-  const performanceSeries = rawPerformance.series.map((point) => {
+  const catalogPerformanceSeries = buildCatalogPerformanceSeries(topContentCatalog);
+  const sourcePerformanceSeries =
+    hasObservedPerformance || catalogPerformanceSeries.length === 0
+      ? rawPerformance.series
+      : catalogPerformanceSeries;
+  const performanceSeries = sourcePerformanceSeries.map((point) => {
     const bucketStartMs = new Date(point.bucketStart).getTime();
     const bucketEndMs = new Date(point.bucketEnd).getTime();
 
@@ -1065,7 +1312,7 @@ export async function getDashboardOverview(
     });
     const publishedItems = bucketInputs.length;
 
-    const bucketCatalogItems = filteredCatalog.filter((item) => {
+    const bucketCatalogItems = topContentCatalog.filter((item) => {
       const publishedAtMs = new Date(item.publishedAt).getTime();
       return publishedAtMs >= bucketStartMs && publishedAtMs <= bucketEndMs;
     });
@@ -1100,20 +1347,6 @@ export async function getDashboardOverview(
         const existing = metrics[mKey] as number;
         if (value > existing) {
           metrics[mKey] = value as never;
-        }
-      }
-    }
-
-    // Para evitar cortes visuales en la serie, los dias no pendientes
-    // sin observacion explicita de una metrica se representan como 0 observado.
-    if (!point.isPending) {
-      const metricsToZeroFill: (keyof typeof metrics)[] = [
-        "views", "reach", "likes", "comments", "shares", "saves", "contentInteractions", "profileVisits", "linkClicks", "follows"
-      ];
-      for (const key of metricsToZeroFill) {
-        if (!observedMetrics.has(key)) {
-          metrics[key] = 0 as never;
-          observedMetrics.add(key);
         }
       }
     }
@@ -1200,6 +1433,236 @@ export async function getDashboardOverview(
       0,
     );
   }
+  const performanceAvailability =
+    !hasObservedPerformance && catalogPerformanceSeries.length > 0
+      ? {
+          status: "partial" as const,
+          message: "Mostrando metricas disponibles del contenido sincronizado.",
+        }
+      : rawPerformance.availability;
+
+  let monthPerformanceTotals = performanceTotals;
+  if (range !== "month") {
+    const monthBounds = getDashboardRangeBounds("month", selectedAnchor);
+    const monthStartIso = monthBounds.start ? monthBounds.start.toISOString().slice(0, 10) : null;
+    const monthEndIso = monthBounds.end ? monthBounds.end.toISOString().slice(0, 10) : null;
+    const monthCatalog = filterCatalogByRange(allCatalog, "month", selectedAnchor);
+
+    try {
+      const monthDailyInsightRows = await fetchPlatformDailyInsightRows({
+        platform,
+        connectionId: selectedConnectionId,
+        since: monthStartIso,
+        until: monthEndIso,
+      });
+      monthPerformanceTotals = buildMonthPerformanceTotals(monthDailyInsightRows, monthCatalog);
+    } catch (error) {
+      if (isRecoverableSetupError(error)) {
+        appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
+        monthPerformanceTotals = buildMonthPerformanceTotals([], monthCatalog);
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  // Previous month totals for MoM comparison
+  let previousMonthTotals: DashboardOverview["previousMonthTotals"] = createNullableDashboardMetricRecord(null);
+  const prevMonthAnchor = getDashboardPreviousAnchor("month", selectedAnchor);
+  const prevMonthBounds = getDashboardRangeBounds("month", prevMonthAnchor);
+  const prevMonthStartIso = prevMonthBounds.start ? prevMonthBounds.start.toISOString().slice(0, 10) : null;
+  const prevMonthEndIso = prevMonthBounds.end ? prevMonthBounds.end.toISOString().slice(0, 10) : null;
+  const prevMonthCatalog = filterCatalogByRange(allCatalog, "month", prevMonthAnchor);
+
+  try {
+    const prevMonthDailyInsightRows = await fetchPlatformDailyInsightRows({
+      platform,
+      connectionId: selectedConnectionId,
+      since: prevMonthStartIso,
+      until: prevMonthEndIso,
+    });
+
+    // Sum base metrics directly from daily insight rows
+    previousMonthTotals = createNullableDashboardMetricRecord(null);
+    for (const row of prevMonthDailyInsightRows) {
+      if (typeof row.views === "number" && Number.isFinite(row.views)) {
+        previousMonthTotals.views = (previousMonthTotals.views ?? 0) + row.views;
+      }
+      if (typeof row.reach === "number" && Number.isFinite(row.reach)) {
+        previousMonthTotals.reach = (previousMonthTotals.reach ?? 0) + row.reach;
+      }
+      if (typeof row.likes === "number" && Number.isFinite(row.likes)) {
+        previousMonthTotals.likes = (previousMonthTotals.likes ?? 0) + row.likes;
+      }
+      if (typeof row.comments === "number" && Number.isFinite(row.comments)) {
+        previousMonthTotals.comments = (previousMonthTotals.comments ?? 0) + row.comments;
+      }
+      if (typeof row.shares === "number" && Number.isFinite(row.shares)) {
+        previousMonthTotals.shares = (previousMonthTotals.shares ?? 0) + row.shares;
+      }
+      if (typeof row.saves === "number" && Number.isFinite(row.saves)) {
+        previousMonthTotals.saves = (previousMonthTotals.saves ?? 0) + row.saves;
+      }
+      if (typeof row.content_interactions === "number" && Number.isFinite(row.content_interactions)) {
+        previousMonthTotals.contentInteractions = (previousMonthTotals.contentInteractions ?? 0) + row.content_interactions;
+      }
+      if (typeof row.profile_visits === "number" && Number.isFinite(row.profile_visits)) {
+        previousMonthTotals.profileVisits = (previousMonthTotals.profileVisits ?? 0) + row.profile_visits;
+      }
+      if (typeof row.link_clicks === "number" && Number.isFinite(row.link_clicks)) {
+        previousMonthTotals.linkClicks = (previousMonthTotals.linkClicks ?? 0) + row.link_clicks;
+      }
+      if (typeof row.follows === "number" && Number.isFinite(row.follows)) {
+        previousMonthTotals.follows = (previousMonthTotals.follows ?? 0) + row.follows;
+      }
+      if (typeof row.watch_time_minutes === "number" && Number.isFinite(row.watch_time_minutes)) {
+        previousMonthTotals.watchTimeMinutes = (previousMonthTotals.watchTimeMinutes ?? 0) + row.watch_time_minutes;
+      }
+      if (typeof row.subscribers_gained === "number" && Number.isFinite(row.subscribers_gained)) {
+        previousMonthTotals.subscribersGained = (previousMonthTotals.subscribersGained ?? 0) + row.subscribers_gained;
+      }
+      if (typeof row.subscribers_lost === "number" && Number.isFinite(row.subscribers_lost)) {
+        previousMonthTotals.subscribersLost = (previousMonthTotals.subscribersLost ?? 0) + row.subscribers_lost;
+      }
+    }
+
+    // followerCount: last observed value from the month
+    const followerRows = prevMonthDailyInsightRows
+      .filter((r) => typeof r.follower_count === "number" && Number.isFinite(r.follower_count))
+      .sort((a, b) => a.insight_date.localeCompare(b.insight_date));
+    if (followerRows.length > 0) {
+      previousMonthTotals.followerCount = followerRows[followerRows.length - 1]!.follower_count;
+    }
+
+    // Fallback: use catalog totals for missing metrics
+    const prevMonthCatalogTotals = getCatalogMetricTotals(prevMonthCatalog);
+    for (const metricKey of DASHBOARD_METRIC_KEYS) {
+      if (previousMonthTotals[metricKey] === null || previousMonthTotals[metricKey] === 0) {
+        const catalogValue = prevMonthCatalogTotals[metricKey as keyof typeof prevMonthCatalogTotals];
+        if (typeof catalogValue === "number" && catalogValue > 0) {
+          previousMonthTotals[metricKey] = catalogValue;
+        }
+      }
+    }
+
+    // Compute derived metrics
+    const prevMonthDerived = computeDerivedMetrics(previousMonthTotals, {
+      publishedItems: prevMonthCatalog.length,
+    });
+    for (const [metricKey, value] of Object.entries(prevMonthDerived)) {
+      previousMonthTotals[metricKey as keyof typeof previousMonthTotals] =
+        typeof value === "number" ? value : null;
+    }
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
+    }
+    // Silently fail — MoM comparison won't show
+  }
+
+  // Previous period totals for comparison
+  let previousPeriodTotals: DashboardOverview["previousPeriodTotals"] = createNullableDashboardMetricRecord(null);
+  if (range !== "all") {
+    const previousAnchor = getDashboardPreviousAnchor(range, selectedAnchor);
+    const prevBounds = getDashboardRangeBounds(range, previousAnchor);
+    const prevStartIso = prevBounds.start ? prevBounds.start.toISOString().slice(0, 10) : null;
+    const prevEndIso = prevBounds.end ? prevBounds.end.toISOString().slice(0, 10) : null;
+    const prevCatalog = filterCatalogByRange(allCatalog, range, previousAnchor);
+
+    try {
+      const prevDailyInsightRows = await fetchPlatformDailyInsightRows({
+        platform,
+        connectionId: selectedConnectionId,
+        since: prevStartIso,
+        until: prevEndIso,
+      });
+
+      const prevInputs: DailyPerformanceInput[] = prevDailyInsightRows.map((row) => ({
+        insightDate: row.insight_date,
+        platform: row.platform as Platform,
+        connectionId: row.connection_id ?? "unknown",
+        metrics: {
+          views: row.views,
+          impressions: row.impressions,
+          likes: row.likes,
+          comments: row.comments,
+          shares: row.shares,
+          saves: row.saves,
+          reach: row.reach,
+          contentInteractions: row.content_interactions,
+          profileVisits: row.profile_visits,
+          linkClicks: row.link_clicks,
+          follows: row.follows,
+          watchTimeMinutes: row.watch_time_minutes,
+          averageViewDurationSeconds: row.average_view_duration_seconds,
+          subscribersGained: row.subscribers_gained,
+          subscribersLost: row.subscribers_lost,
+          followerCount: row.follower_count,
+        },
+      }));
+
+      const prevPerformance = buildDashboardPerformanceFromDailyInsights(
+        prevInputs,
+        range,
+        previousAnchor,
+      );
+
+      // Compute totals from previous period series
+      previousPeriodTotals = createNullableDashboardMetricRecord(null);
+      const prevSeries = prevPerformance.series;
+      const prevHasObserved = prevSeries.some((p) => p.hasObservedData);
+
+      if (prevHasObserved) {
+        for (const metricKey of DASHBOARD_METRIC_KEYS) {
+          const observedPoints = prevSeries.filter((p) =>
+            p.observedMetrics.includes(metricKey),
+          );
+          if (observedPoints.length > 0) {
+            const sum = observedPoints.reduce(
+              (acc, p) => acc + (p.metrics[metricKey as keyof typeof p.metrics] ?? 0),
+              0,
+            );
+            previousPeriodTotals[metricKey] = sum;
+          }
+        }
+
+        // followerCount: last observed value
+        const prevFollowerPoints = [...prevSeries]
+          .reverse()
+          .filter((p) => p.observedMetrics.includes("followerCount"));
+        if (prevFollowerPoints.length > 0) {
+          previousPeriodTotals.followerCount =
+            prevFollowerPoints[0]!.metrics.followerCount;
+        }
+      }
+
+      // Fallback: use catalog totals for missing metrics
+      const prevCatalogTotals = getCatalogMetricTotals(prevCatalog);
+      for (const metricKey of DASHBOARD_METRIC_KEYS) {
+        if (previousPeriodTotals[metricKey] === null || previousPeriodTotals[metricKey] === 0) {
+          const catalogValue = prevCatalogTotals[metricKey as keyof typeof prevCatalogTotals];
+          if (typeof catalogValue === "number" && catalogValue > 0) {
+            previousPeriodTotals[metricKey] = catalogValue;
+          }
+        }
+      }
+
+      // Compute derived metrics
+      const prevDerived = computeDerivedMetrics(previousPeriodTotals, {
+        publishedItems: prevCatalog.length,
+      });
+      for (const [metricKey, value] of Object.entries(prevDerived)) {
+        previousPeriodTotals[metricKey as keyof typeof previousPeriodTotals] =
+          typeof value === "number" ? value : null;
+      }
+    } catch (error) {
+      if (isRecoverableSetupError(error)) {
+        appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
+      }
+      // Silently fail — comparison arrows won't show
+    }
+  }
+
   return {
     configured:
       missingEnv.length === 0 &&
@@ -1211,40 +1674,41 @@ export async function getDashboardOverview(
     selectedRange: range,
     selectedPlatform: platform,
     selectedConnectionId,
+    selectedAnchor,
+    latestDataAnchor,
     availableConnections,
     allTimePublishedItems: allCatalog.length,
     totals: {
-      publishedItems: filteredCatalog.length,
-      analyzedItems: 0,
-      totalViews,
-      totalComments,
+      publishedItems: breakdownCatalog.length,
+      analyzedItems: breakdownCatalog.filter(
+        (item) => item.latestInsight || item.analysisStatus === "ready" || item.analysisStatus === "fallback",
+      ).length,
+      totalViews: displayTotalViews,
+      totalComments: displayTotalComments,
       avgEngagementRate,
       avgWatchTimeMs,
     },
     performanceTotals,
-    performanceAvailability: rawPerformance.availability,
+    monthPerformanceTotals,
+    previousPeriodTotals,
+    previousMonthTotals,
+    performanceAvailability,
     platformBreakdown,
     performanceSeries,
-    topContent: [...filteredCatalog]
-      .sort((left, right) => {
-        const leftMetric = metricValue(left.latestMetrics, "views", "viewCount", "reach") ?? 0;
-        const rightMetric = metricValue(right.latestMetrics, "views", "viewCount", "reach") ?? 0;
-        return rightMetric - leftMetric;
-      })
-      .slice(0, 5),
+    topContent: topContentCatalog,
     recentComments,
     lastSyncRuns: syncRuns,
   };
 }
 
-export async function listSparkThreads(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
+export async function listAgentThreads(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
   if (!hasSupabaseConfig()) {
     return [];
   }
 
   try {
-    const rows = await fetchSparkThreadRows(limit, filters);
-    return rows.map(toSparkThread);
+    const rows = await fetchAgentThreadRows(limit, filters);
+    return rows.map(toAgentThread);
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];
@@ -1253,14 +1717,218 @@ export async function listSparkThreads(limit = 50, filters?: { agentType?: impor
   }
 }
 
-export async function listSparkMessages(threadId: string) {
+function buildCompetitionAnalysisDetail(
+  runId: string,
+  runRows: Awaited<ReturnType<typeof fetchCompetitorAnalysisRunRows>>,
+  profileRows: Awaited<ReturnType<typeof fetchCompetitorProfileRows>>,
+  snapshotRows: Awaited<ReturnType<typeof fetchCompetitorContentSnapshotRows>>,
+): CompetitionAnalysisDetail | null {
+  const runRow = runRows.find((entry) => entry.id === runId);
+
+  if (!runRow) {
+    return null;
+  }
+
+  const profileRow = profileRows.find((entry) => entry.id === runRow.profile_id);
+
+  if (!profileRow) {
+    return null;
+  }
+
+  const profile = toCompetitorProfile(profileRow);
+  const run = toCompetitorAnalysisRun(runRow);
+  const posts = snapshotRows.map(toCompetitorContentSnapshot);
+
+  return {
+    run,
+    profile,
+    posts,
+    aggregates30d: buildCompetitionWindowAggregate(posts),
+    topByViews: getTopCompetitorPostsByViews(posts),
+    topByComments: getTopCompetitorPostsByComments(posts),
+    report: toCompetitorAnalysisReport(run.reportPayload),
+  };
+}
+
+export async function getCompetitionSetupIssues() {
   if (!hasSupabaseConfig()) {
     return [];
   }
 
   try {
-    const rows = await fetchSparkMessageRows(threadId);
-    return rows.map(toSparkMessage);
+    await fetchCompetitorAnalysisRunRows(1);
+    return [];
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [DATABASE_SETUP_ISSUE];
+    }
+
+    if (isTransientSupabaseError(error)) {
+      return [SUPABASE_UNAVAILABLE_ISSUE];
+    }
+
+    throw error;
+  }
+}
+
+export async function getAutomationSetupIssues() {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    await fetchAutomationRunRows(1);
+    await fetchAutomationRunItemRows("00000000-0000-0000-0000-000000000000");
+    return [];
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [DATABASE_SETUP_ISSUE];
+    }
+
+    if (isTransientSupabaseError(error)) {
+      return [SUPABASE_UNAVAILABLE_ISSUE];
+    }
+
+    throw error;
+  }
+}
+
+export async function listAutomationRuns(limit = 20, type?: AutomationType) {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    return (await fetchAutomationRunRows(limit, type ? { type } : undefined)).map(toAutomationRun);
+  } catch (error) {
+    if (isRecoverableSetupError(error) || isTransientSupabaseError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+export async function getAutomationRunDetail(runId: string): Promise<AutomationRunDetail | null> {
+  if (!hasSupabaseConfig()) {
+    return null;
+  }
+
+  try {
+    const runRow = await fetchAutomationRunRow(runId);
+
+    if (!runRow) {
+      return null;
+    }
+
+    const outputRows = await fetchAutomationOutputRows(runId);
+    let itemRows: Awaited<ReturnType<typeof fetchAutomationRunItemRows>> = [];
+
+    try {
+      itemRows = await fetchAutomationRunItemRows(runId);
+    } catch (error) {
+      if (!isRecoverableSetupError(error) && !isTransientSupabaseError(error)) {
+        throw error;
+      }
+    }
+
+    return {
+      run: toAutomationRun(runRow),
+      outputs: outputRows.map(toAutomationOutput),
+      items: itemRows.map(toAutomationRunItem),
+    };
+  } catch (error) {
+    if (isRecoverableSetupError(error) || isTransientSupabaseError(error)) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+export async function listCompetitorAnalysisRuns(limit = 10): Promise<CompetitorAnalysisHistoryItem[]> {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const runRows = await fetchCompetitorAnalysisRunRows(limit);
+
+    if (runRows.length === 0) {
+      return [];
+    }
+
+    const profileRows = await fetchCompetitorProfileRows(runRows.map((row) => row.profile_id));
+    const profileMap = new Map(profileRows.map((row) => [row.id, row] as const));
+
+    return runRows.flatMap((runRow) => {
+      const profileRow = profileMap.get(runRow.profile_id);
+      return profileRow ? [toCompetitorAnalysisHistoryItem(runRow, profileRow)] : [];
+    });
+  } catch (error) {
+    if (isRecoverableSetupError(error) || isTransientSupabaseError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+export async function getCompetitorAnalysisDetail(runId: string): Promise<CompetitionAnalysisDetail | null> {
+  if (!hasSupabaseConfig()) {
+    return null;
+  }
+
+  try {
+    const runRow = await fetchCompetitorAnalysisRunRow(runId);
+
+    if (!runRow) {
+      return null;
+    }
+
+    const [profileRow, snapshotRows] = await Promise.all([
+      fetchCompetitorProfileById(runRow.profile_id),
+      fetchCompetitorContentSnapshotRows(runId),
+    ]);
+
+    if (!profileRow) {
+      return null;
+    }
+
+    return buildCompetitionAnalysisDetail(runId, [runRow], [profileRow], snapshotRows);
+  } catch (error) {
+    if (isRecoverableSetupError(error) || isTransientSupabaseError(error)) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+export async function listAgentMessages(threadId: string) {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchAgentMessageRows(threadId);
+    return rows.map(toAgentMessage);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function listAgentMessagesForPrompt(threadId: string, limit = 15) {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchAgentMessageRows(threadId, { limit });
+    return rows.map(toAgentMessage);
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];

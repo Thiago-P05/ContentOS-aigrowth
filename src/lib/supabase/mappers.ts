@@ -1,4 +1,12 @@
 import { decryptSecret } from "@/lib/secure";
+import { getVideoPotentialFromPayload } from "@/lib/ai/video-potential";
+import type {
+  CompetitorAnalysisHistoryItem,
+  CompetitorAnalysisReport,
+  CompetitorAnalysisRun,
+  CompetitorContentSnapshot,
+  CompetitorProfile,
+} from "@/lib/competition/types";
 import type {
   AIInsight,
   ContentItem,
@@ -7,8 +15,11 @@ import type {
   PlatformConnection,
   PlatformConnectionBrief,
   PlatformConnectionCredentials,
-  SparkMessage,
-  SparkThread,
+  AgentMessage,
+  AgentThread,
+  AutomationOutput,
+  AutomationRun,
+  AutomationRunItem,
   SyncRun,
   TextAsset,
 } from "@/lib/types";
@@ -19,10 +30,16 @@ import type {
   ContentRow,
   PlatformCommentRow,
   SnapshotRow,
-  SparkMessageRow,
-  SparkThreadRow,
+  AgentMessageRow,
+  AgentThreadRow,
+  AutomationOutputRow,
+  AutomationRunRow,
+  AutomationRunItemRow,
   SyncRunRow,
   TextAssetRow,
+  CompetitorAnalysisRunRow,
+  CompetitorContentSnapshotRow,
+  CompetitorProfileRow,
 } from "@/lib/supabase/types";
 
 export function toContentItem(row: ContentRow): ContentItem {
@@ -42,6 +59,10 @@ export function toContentItem(row: ContentRow): ContentItem {
     status: row.status,
     analysisStatus: row.analysis_status,
     analysisInputText: row.analysis_input_text,
+    transcriptionStatus: row.transcription_status,
+    transcriptionModel: row.transcription_model,
+    transcriptionError: row.transcription_error,
+    transcriptionUpdatedAt: row.transcription_updated_at,
     rawPayload: row.raw_payload ?? {},
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -74,6 +95,8 @@ export function toTextAsset(row: TextAssetRow): TextAsset {
 }
 
 export function toAIInsight(row: AIInsightRow): AIInsight {
+  const rawPayload = row.raw_payload ?? {};
+
   return {
     id: row.id,
     contentItemId: row.content_item_id,
@@ -88,7 +111,8 @@ export function toAIInsight(row: AIInsightRow): AIInsight {
     evidenceMode: row.evidence_mode ?? "text_only",
     confidence: Number(row.confidence ?? 0),
     model: row.model,
-    rawPayload: row.raw_payload ?? {},
+    videoPotential: getVideoPotentialFromPayload(rawPayload),
+    rawPayload,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -192,11 +216,11 @@ export function toPlatformComment(row: PlatformCommentRow): PlatformComment {
   };
 }
 
-export function toSparkThread(row: SparkThreadRow): SparkThread {
+export function toAgentThread(row: AgentThreadRow): AgentThread {
   return {
     id: row.id,
     title: row.title,
-    agentType: row.agent_type ?? "copywriting",
+    agentType: row.agent_type ?? "content_assistant",
     platform: row.platform,
     connectionId: row.connection_id,
     createdAt: row.created_at,
@@ -204,7 +228,7 @@ export function toSparkThread(row: SparkThreadRow): SparkThread {
   };
 }
 
-export function toSparkMessage(row: SparkMessageRow): SparkMessage {
+export function toAgentMessage(row: AgentMessageRow): AgentMessage {
   return {
     id: row.id,
     threadId: row.thread_id,
@@ -213,5 +237,165 @@ export function toSparkMessage(row: SparkMessageRow): SparkMessage {
     model: row.model,
     metadata: row.metadata ?? {},
     createdAt: row.created_at,
+  };
+}
+
+export function toAutomationRun(row: AutomationRunRow): AutomationRun {
+  return {
+    id: row.id,
+    type: row.type,
+    status: row.status,
+    title: row.title,
+    sourceFilename: row.source_filename,
+    sourceMimeType: row.source_mime_type,
+    sourceSizeBytes: row.source_size_bytes,
+    provider: row.provider,
+    providerProjectId: row.provider_project_id,
+    providerUploadId: row.provider_upload_id,
+    startedAt: row.started_at,
+    completedAt: row.completed_at,
+    errorMessage: row.error_message,
+    metadata: row.metadata ?? {},
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toAutomationOutput(row: AutomationOutputRow): AutomationOutput {
+  return {
+    id: row.id,
+    runId: row.run_id,
+    type: row.type,
+    providerOutputId: row.provider_output_id,
+    title: row.title,
+    description: row.description,
+    hashtags: row.hashtags,
+    previewUrl: row.preview_url,
+    exportUrl: row.export_url,
+    durationMs: row.duration_ms,
+    timeRanges: Array.isArray(row.time_ranges) ? row.time_ranges : [],
+    rawPayload: row.raw_payload ?? {},
+    createdAt: row.created_at,
+  };
+}
+
+export function toAutomationRunItem(row: AutomationRunItemRow): AutomationRunItem {
+  return {
+    id: row.id,
+    runId: row.run_id,
+    type: row.type,
+    position: row.position,
+    sourceUrl: row.source_url,
+    normalizedUrl: row.normalized_url,
+    status: row.status,
+    externalId: row.external_id,
+    title: row.title,
+    caption: row.caption,
+    mediaUrl: row.media_url,
+    thumbnailUrl: row.thumbnail_url,
+    durationSeconds: row.duration_seconds,
+    metrics: row.metrics ?? {},
+    transcript: row.transcript,
+    analysis: row.analysis ?? null,
+    errorMessage: row.error_message,
+    rawPayload: row.raw_payload ?? {},
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toCompetitorProfile(row: CompetitorProfileRow): CompetitorProfile {
+  return {
+    id: row.id,
+    platform: row.platform,
+    username: row.username,
+    sourceUrl: row.source_url,
+    displayName: row.display_name,
+    biography: row.biography,
+    profileImageUrl: row.profile_image_url,
+    followerCount: row.follower_count,
+    followingCount: row.following_count,
+    postsCount: row.posts_count,
+    rawPayload: row.raw_payload ?? {},
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toCompetitorAnalysisRun(row: CompetitorAnalysisRunRow): CompetitorAnalysisRun {
+  return {
+    id: row.id,
+    profileId: row.profile_id,
+    requestedUrl: row.requested_url,
+    status: row.status,
+    startedAt: row.started_at,
+    completedAt: row.completed_at,
+    errorMessage: row.error_message,
+    sourceProvider: row.source_provider,
+    reportPayload: row.report_payload ?? {},
+    rawPayload: row.raw_payload ?? {},
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toCompetitorContentSnapshot(
+  row: CompetitorContentSnapshotRow,
+): CompetitorContentSnapshot {
+  return {
+    id: row.id,
+    analysisRunId: row.analysis_run_id,
+    externalPostId: row.external_post_id,
+    permalink: row.permalink,
+    caption: row.caption,
+    mediaType: row.media_type,
+    publishedAt: row.published_at,
+    thumbnailUrl: row.thumbnail_url,
+    likeCount: row.like_count,
+    commentCount: row.comment_count,
+    viewCount: row.view_count,
+    rawPayload: row.raw_payload ?? {},
+    createdAt: row.created_at,
+  };
+}
+
+export function toCompetitorAnalysisReport(
+  payload: Record<string, unknown> | null | undefined,
+): CompetitorAnalysisReport | null {
+  if (!payload || typeof payload.summary !== "string" || !payload.summary.trim()) {
+    return null;
+  }
+
+  const toStringArray = (value: unknown) =>
+    Array.isArray(value)
+      ? value.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+      : [];
+
+  return {
+    summary: payload.summary,
+    winningFormats: toStringArray(payload.winningFormats),
+    winningTopics: toStringArray(payload.winningTopics),
+    recurringHooks: toStringArray(payload.recurringHooks),
+    observations: toStringArray(payload.observations),
+    caveats: toStringArray(payload.caveats),
+    rawPayload: payload,
+  };
+}
+
+export function toCompetitorAnalysisHistoryItem(
+  run: CompetitorAnalysisRunRow,
+  profile: CompetitorProfileRow,
+): CompetitorAnalysisHistoryItem {
+  return {
+    id: run.id,
+    profileId: run.profile_id,
+    username: profile.username,
+    displayName: profile.display_name,
+    requestedUrl: run.requested_url,
+    status: run.status,
+    startedAt: run.started_at,
+    completedAt: run.completed_at,
+    errorMessage: run.error_message,
+    sourceProvider: run.source_provider,
   };
 }

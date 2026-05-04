@@ -4,25 +4,25 @@ import {
   CalendarDays,
   ChartNoAxesColumn,
   FolderKanban,
-  GitCompareArrows,
   LogOut,
   MessageSquareText,
-  Search,
+  PanelRightClose,
+  PanelRightOpen,
   Settings2,
   Users2,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
 const navigation = [
   {
-    href: "/",
+    href: "/dashboard",
     label: "Dashboard",
     icon: ChartNoAxesColumn,
-    isActive: (pathname: string) => pathname === "/",
+    isActive: (pathname: string) => pathname.startsWith("/dashboard"),
   },
   {
     href: "/content",
@@ -43,23 +43,10 @@ const navigation = [
     isActive: (pathname: string) => pathname.startsWith("/audience"),
   },
   {
-    href: "/compare",
-    label: "Comparativa",
-    icon: GitCompareArrows,
-    isActive: (pathname: string) => pathname.startsWith("/compare"),
-  },
-  {
-    href: "/competition",
-    label: "Competencia",
-    icon: Search,
-    isActive: (pathname: string) => pathname.startsWith("/competition"),
-  },
-  {
-    href: "/agents",
-    label: "AI Agents",
+    href: "/ask-ai",
+    label: "Ask AI",
     icon: MessageSquareText,
-    isActive: (pathname: string) =>
-      pathname.startsWith("/agents") || pathname.startsWith("/spark"),
+    isActive: (pathname: string) => pathname.startsWith("/ask-ai"),
   },
   {
     href: "/account",
@@ -69,163 +56,159 @@ const navigation = [
   },
 ];
 
+const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [sidebarHidden, setSidebarHidden] = useState(() => {
+    if (typeof window === "undefined") {
+      return false;
+    }
+
+    try {
+      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarHidden));
+    } catch {}
+  }, [sidebarHidden]);
 
   if (pathname === "/login") {
-    return <main className="min-h-screen">{children}</main>;
+    return (
+      <main className="min-h-screen bg-background">
+        <div className="fixed right-4 top-4 z-[80] sm:right-6 sm:top-6">
+          <ThemeToggle />
+        </div>
+        {children}
+      </main>
+    );
   }
 
   return (
-    <div className="flex min-h-screen w-full bg-background">
-      {/* ── Collapsible Sidebar ── */}
-      <aside
-        className={cn(
-          // base
-          "group/sidebar",
-          // sizing & collapse
-          "hidden w-[54px] shrink-0 overflow-hidden",
-          "transition-[width] duration-[240ms] ease-[cubic-bezier(0.32,0,0.16,1)]",
-          "hover:w-[210px]",
-          // layout
-          "border-r border-line bg-surface lg:flex lg:min-h-screen lg:flex-col",
-        )}
-      >
-        {/* Logo */}
-        <div className="flex h-[52px] shrink-0 items-center gap-[10px] overflow-hidden border-b border-line px-[15px]">
-          {/* Mark — always visible */}
-          <div className="flex size-[22px] shrink-0 items-center justify-center rounded-[5px] border border-line bg-surface-elevated">
-            <ChartNoAxesColumn size={11} style={{ color: "#3DD68C" }} />
+    <>
+      <div className="fixed right-4 top-4 z-[80] sm:right-6 sm:top-6">
+        <ThemeToggle />
+      </div>
+
+      {sidebarHidden ? (
+        <button
+          type="button"
+          onClick={() => setSidebarHidden(false)}
+          className="fixed left-4 top-4 z-[80] hidden lg:flex size-10 items-center justify-center rounded-full border border-line bg-surface text-secondary shadow-[var(--shadow-ring-light)] transition hover:border-line-strong hover:text-foreground"
+          aria-label="Mostrar navegación"
+        >
+          <PanelRightOpen className="size-4" />
+        </button>
+      ) : null}
+
+      <div className="flex min-h-screen w-full bg-background text-foreground">
+        <aside
+          className={cn(
+            "hidden shrink-0 bg-surface lg:flex lg:min-h-screen lg:flex-col",
+            "shadow-[var(--shadow-border)] transition-[width] duration-[220ms] ease-[cubic-bezier(0.32,0,0.16,1)]",
+            sidebarHidden ? "w-0 overflow-hidden opacity-0 border-r-0" : "w-[196px]",
+          )}
+        >
+          <div className="flex h-[60px] shrink-0 items-center gap-2 px-3 shadow-[var(--shadow-border)]">
+            <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-[8px] bg-surface shadow-[var(--shadow-ring-light)]">
+                <ChartNoAxesColumn className="size-4 text-foreground" />
+              </div>
+              <div className="min-w-0 transition-all w-auto opacity-100">
+                <p className="truncate text-[14px] font-semibold tracking-[-0.02em] text-foreground">
+                  AI Growth
+                </p>
+                <p className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                  Content OS
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarHidden(true)}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-secondary transition hover:bg-surface-elevated hover:text-foreground"
+              aria-label="Ocultar navegación"
+            >
+              <PanelRightClose className="size-4" />
+            </button>
           </div>
-          {/* Text — fades in on hover */}
-          <div
-            className={cn(
-              "whitespace-nowrap",
-              "opacity-0 transition-opacity duration-[180ms] delay-[60ms]",
-              "group-hover/sidebar:opacity-100",
-            )}
-          >
-            <p className="text-[12.5px] font-semibold leading-tight tracking-[-0.015em] text-foreground">
-              AI Growth
-            </p>
-            <p className="mt-0.5 text-[9px] uppercase leading-tight text-secondary" style={{ letterSpacing: "0.12em" }}>
-              Content OS
-            </p>
-          </div>
-        </div>
 
-        {/* Nav */}
-        <nav className="flex-1 space-y-[1px] px-[7px] py-2">
-          {navigation.map((item, index) => {
-            const Icon = item.icon;
-            const active = item.isActive(pathname);
-            const showSeparator = index === navigation.length - 1;
+          <nav className="flex-1 space-y-1 px-2 py-3">
+            {navigation.map((item, index) => {
+              const Icon = item.icon;
+              const active = item.isActive(pathname);
+              const showSeparator = index === navigation.length - 1;
 
-            return (
-              <div key={item.href}>
-                {showSeparator ? (
-                  <div className="my-2 border-t border-line" />
-                ) : null}
-                <Link
-                  href={item.href}
-                  className={cn(
-                    "relative flex items-center gap-[10px] overflow-hidden whitespace-nowrap",
-                    "rounded-[7px] px-[9px] py-[7px]",
-                    "text-[12.5px] font-medium",
-                    "transition-[background,color] duration-[140ms]",
-                    active ? "text-foreground" : "text-secondary hover:text-foreground hover:bg-surface-elevated",
-                  )}
-                  style={{
-                    background: active ? "rgba(61,214,140,0.07)" : undefined,
-                  }}
-                >
-                  {/* Active indicator */}
-                  <span
-                    className="absolute left-0 top-1/2 w-[2px] -translate-y-1/2 rounded-r-full transition-all duration-200"
-                    style={{
-                      height: active ? "12px" : "0px",
-                      opacity: active ? 1 : 0,
-                      backgroundColor: "#3DD68C",
-                    }}
-                  />
-
-                  {/* Icon — always visible */}
-                  <Icon
-                    className="size-[15px] shrink-0"
-                    style={{ color: active ? "#3DD68C" : "inherit" }}
-                  />
-
-                  {/* Label — fades in when sidebar expands */}
-                  <span
+              return (
+                <div key={item.href}>
+                  {showSeparator ? <div className="my-3 h-px bg-line" /> : null}
+                  <Link
+                    href={item.href}
                     className={cn(
-                      "opacity-0 transition-opacity duration-[180ms] delay-[60ms]",
-                      "group-hover/sidebar:opacity-100",
+                      "flex min-h-10 items-center gap-3 overflow-hidden rounded-[6px] px-3 text-[14px] font-medium transition",
+                      active
+                        ? "bg-surface-elevated text-foreground shadow-[var(--shadow-ring-light)]"
+                        : "text-secondary hover:bg-surface-elevated hover:text-foreground",
                     )}
                   >
-                    {item.label}
-                  </span>
-                </Link>
-              </div>
+                    <Icon className="size-4 shrink-0" />
+                    <span className="truncate transition-opacity opacity-100">
+                      {item.label}
+                    </span>
+                  </Link>
+                </div>
+              );
+            })}
+          </nav>
+
+          <div className="space-y-1 px-2 pb-4">
+            <div className="mb-3 h-px bg-line" />
+            <form action="/api/auth/logout" method="post">
+              <button
+                type="submit"
+                className="flex min-h-10 w-full items-center gap-3 overflow-hidden rounded-[6px] px-3 text-left text-[14px] font-medium text-secondary transition hover:bg-surface-elevated hover:text-foreground"
+              >
+                <LogOut className="size-4 shrink-0" />
+                <span className="truncate transition-opacity opacity-100">
+                  Salir
+                </span>
+              </button>
+            </form>
+          </div>
+        </aside>
+
+        <div className="flex min-h-screen min-w-0 flex-1 flex-col px-4 py-5 pb-24 sm:px-6 sm:py-6 sm:pb-24 xl:px-8 xl:py-8 xl:pb-8">
+          <main className="ds-page min-w-0 flex-1">{children}</main>
+        </div>
+
+        <nav className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-6 bg-surface shadow-[var(--shadow-border)] lg:hidden">
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            const active = item.isActive(pathname);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
+                  active ? "bg-surface-elevated text-foreground" : "text-muted",
+                )}
+              >
+                <Icon className="size-[18px]" />
+                <span className="max-w-full truncate font-mono text-[8.5px] uppercase tracking-[0.08em]">
+                  {item.label}
+                </span>
+              </Link>
             );
           })}
         </nav>
-
-        {/* Footer */}
-        <div className="space-y-[1px] px-[7px] pb-4">
-          <div className="mb-2 border-t border-line" />
-          <ThemeToggle />
-          <form action="/api/auth/logout" method="post">
-            <button
-              type="submit"
-              className={cn(
-                "relative flex w-full items-center gap-[10px] overflow-hidden whitespace-nowrap",
-                "rounded-[7px] px-[9px] py-[7px]",
-                "text-left text-[12.5px] font-medium text-secondary",
-                "transition-[background,color] duration-[140ms]",
-                "hover:text-foreground hover:bg-surface-elevated",
-              )}
-            >
-              <LogOut className="size-[15px] shrink-0" />
-              <span
-                className={cn(
-                  "opacity-0 transition-opacity duration-[180ms] delay-[60ms]",
-                  "group-hover/sidebar:opacity-100",
-                )}
-              >
-                Salir
-              </span>
-            </button>
-          </form>
-        </div>
-      </aside>
-
-      {/* ── Main content ── */}
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col px-6 py-6 xl:px-8 xl:py-7">
-        <main className="min-w-0 flex-1">{children}</main>
       </div>
-
-      {/* ── Mobile bottom nav ── */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 flex border-t border-line bg-background/90 backdrop-blur-xl lg:hidden">
-        {navigation.map((item) => {
-          const Icon = item.icon;
-          const active = item.isActive(pathname);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex flex-1 flex-col items-center gap-1.5 py-3.5 transition",
-                active ? "text-foreground" : "text-muted",
-              )}
-            >
-              <Icon className="size-5" />
-              <span className="font-mono text-[9px] uppercase tracking-[0.2em]">
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
-    </div>
+    </>
   );
 }

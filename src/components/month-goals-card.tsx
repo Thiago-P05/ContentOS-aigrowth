@@ -2,6 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { formatDashboardMetricValue } from "@/lib/dashboard-metrics";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
 type GoalsDraft = {
   viewsTarget: string;
@@ -29,13 +38,13 @@ function GoalProgress({
         <p className="text-[12px] font-medium text-foreground">{label}</p>
         <p className="text-[12px] text-[#71717A]">{displayProgress}</p>
       </div>
-      <p className="mb-3 text-[11px] font-mono tracking-tight text-secondary">
+      <p className="mb-3 font-mono text-[11px] tracking-normal text-secondary tabular-nums">
         {formatDashboardMetricValue(metricKey, current)} de {formatDashboardMetricValue(metricKey, target)}
       </p>
-      <div className="h-[3px] w-full overflow-hidden rounded-full bg-line">
+      <div className="h-[3px] w-full overflow-hidden rounded-[9999px] bg-line">
         <div
           className="h-full rounded-full transition-all duration-500 ease-out"
-          style={{ width: `${rawProgress}%`, backgroundColor: "#3DD68C" }}
+          style={{ width: `${rawProgress}%`, backgroundColor: "var(--foreground)" }}
         />
       </div>
     </div>
@@ -122,6 +131,7 @@ export function MonthGoalsCard({
     followersTarget: String(initialGoals.followersTarget),
   });
 
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const storedGoals = readStoredGoals(
       persistentKey,
@@ -136,6 +146,7 @@ export function MonthGoalsCard({
       followersTarget: String(storedGoals.followersTarget),
     });
   }, [persistentKey, defaultViewsTarget, defaultFollowersTarget]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   function saveGoals() {
     const nextViews = normalizePositiveInteger(draft.viewsTarget, viewsTarget);
@@ -168,14 +179,15 @@ export function MonthGoalsCard({
   }
 
   return (
-    <article className="glass-panel flex flex-col justify-between rounded-[var(--r-lg)] p-5 sm:p-6 w-full h-full">
-      <div>
-        <p
-          className="mb-8 text-[10px] font-semibold uppercase tracking-wider"
-          style={{ color: "#52525B", letterSpacing: "0.10em" }}
-        >
-          Metas del mes
-        </p>
+    <Card className="flex h-full w-full justify-between">
+      <CardHeader>
+        <CardDescription className="ds-label">Metas del mes</CardDescription>
+        <CardTitle className="text-[1.15rem] text-foreground">
+          Objetivos
+        </CardTitle>
+      </CardHeader>
+
+      <CardContent>
         <div className="flex w-full flex-col">
           <GoalProgress
             label="Views"
@@ -183,7 +195,7 @@ export function MonthGoalsCard({
             target={viewsTarget}
             metricKey="views"
           />
-          <div className="my-[18px] w-full" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
+          <div className="my-4 h-px w-full bg-line" />
           <GoalProgress
             label="Seguidores"
             current={followersValue}
@@ -191,31 +203,20 @@ export function MonthGoalsCard({
             metricKey="follows"
           />
         </div>
-      </div>
+      </CardContent>
 
-      <div className="mt-8 flex w-full flex-col">
-        <button
+      <CardFooter className="mt-auto flex-col items-stretch gap-3">
+        <Button
           type="button"
           onClick={() => setIsEditing((current) => !current)}
-          className="w-full rounded-[8px] bg-transparent border px-3 py-2.5 text-[12px] font-medium transition"
-          style={{ 
-            borderColor: "rgba(255,255,255,0.06)", 
-            color: "#71717A" 
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = "rgba(255,255,255,0.15)";
-            e.currentTarget.style.color = "#fff";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)";
-            e.currentTarget.style.color = "#71717A";
-          }}
+          variant="outline"
+          className="w-full"
         >
           {isEditing ? "Ocultar editor de metas" : "Editar metas"}
-        </button>
+        </Button>
 
         {isEditing ? (
-          <div className="mt-3 space-y-2.5">
+          <div className="flex flex-col gap-2.5">
             <label className="block text-[10px] uppercase tracking-[0.1em] text-muted">
               Meta de views
               <input
@@ -229,7 +230,7 @@ export function MonthGoalsCard({
                     viewsTarget: event.target.value,
                   }))
                 }
-                className="mt-1 w-full rounded-[8px] border border-line bg-transparent px-2.5 py-2 text-[12px] text-foreground outline-none focus:border-line-strong"
+                className="ds-input mt-1 px-2.5 py-2 text-[12px]"
               />
             </label>
             <label className="block text-[10px] uppercase tracking-[0.1em] text-muted">
@@ -245,28 +246,31 @@ export function MonthGoalsCard({
                     followersTarget: event.target.value,
                   }))
                 }
-                className="mt-1 w-full rounded-[8px] border border-line bg-transparent px-2.5 py-2 text-[12px] text-foreground outline-none focus:border-line-strong"
+                className="ds-input mt-1 px-2.5 py-2 text-[12px]"
               />
             </label>
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
                 onClick={saveGoals}
-                className="flex-1 rounded-[8px] border border-line-strong bg-surface px-2.5 py-2 text-[11px] font-semibold text-foreground transition hover:bg-surface-hover"
+                className="flex-1"
+                size="sm"
               >
                 Guardar metas
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={resetGoals}
-                className="flex-1 rounded-[8px] border border-line px-2.5 py-2 text-[11px] font-medium text-secondary transition hover:border-line-strong hover:text-foreground"
+                className="flex-1"
+                size="sm"
+                variant="outline"
               >
                 Restablecer
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
-      </div>
-    </article>
+      </CardFooter>
+    </Card>
   );
 }

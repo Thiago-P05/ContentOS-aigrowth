@@ -79,18 +79,18 @@ export function chooseAnalysisInput(
   const transcript = textAssets.find(
     (textAsset) => textAsset.sourceType === "transcript" && textAsset.content.trim(),
   );
+  const caption = officialCaption ?? platformCaption;
 
-  if (officialCaption) {
+  if (caption && transcript) {
     return {
-      sourceType: officialCaption.sourceType,
-      content: officialCaption.content,
-    };
-  }
-
-  if (platformCaption) {
-    return {
-      sourceType: platformCaption.sourceType,
-      content: platformCaption.content,
+      sourceType: "transcript",
+      content: [
+        "Caption:",
+        caption.content,
+        "",
+        "Transcripcion:",
+        transcript.content,
+      ].join("\n"),
     };
   }
 
@@ -98,6 +98,13 @@ export function chooseAnalysisInput(
     return {
       sourceType: transcript.sourceType,
       content: transcript.content,
+    };
+  }
+
+  if (caption) {
+    return {
+      sourceType: caption.sourceType,
+      content: caption.content,
     };
   }
 

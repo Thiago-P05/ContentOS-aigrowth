@@ -1,33 +1,85 @@
-"use client";
+﻿"use client";
 
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 
-const STORAGE_KEY = "content-os-theme";
-type ThemeMode = "dark" | "light";
+type Theme = "dark" | "light";
 
-function readStoredTheme(): ThemeMode {
-  if (typeof window === "undefined") return "dark";
-  return window.localStorage.getItem(STORAGE_KEY) === "light" ? "light" : "dark";
+const THEME_STORAGE_KEY = "content-os.theme";
+
+function applyTheme(theme: Theme) {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.style.colorScheme = theme;
 }
 
-function applyTheme(theme: ThemeMode) {
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme;
-  window.localStorage.setItem(STORAGE_KEY, theme);
+function getInitialTheme(): Theme {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return "light";
+  }
+
+  try {
+    const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (storedTheme === "light" || storedTheme === "dark") {
+      return storedTheme;
+    }
+  } catch {}
+
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
-export function ThemeToggle() {
-  const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
-  useEffect(() => { applyTheme(theme); }, [theme]);
+export function ThemeToggle({ className }: { className?: string }) {
+  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+
+  useEffect(() => {
+    applyTheme(theme);
+
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {}
+  }, [theme]);
 
   return (
-    <button
-      type="button"
-      onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
-      className="flex w-full items-center justify-center rounded-[7px] p-[7px] text-[#6b6b6b] transition hover:bg-[#18181b] hover:text-white"
+    <div
+      suppressHydrationWarning
+      className={cn(
+        "inline-flex items-center gap-1 rounded-[9999px] bg-surface p-1 shadow-[var(--shadow-card)] backdrop-blur-md",
+        className,
+      )}
+      role="group"
+      aria-label="Selector de tema"
     >
-      {theme === "dark" ? <Sun className="size-[15px]" /> : <Moon className="size-[15px]" />}
-    </button>
+      <button
+        suppressHydrationWarning
+        type="button"
+        onClick={() => setTheme("dark")}
+        aria-pressed={theme === "dark"}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-[9999px] px-3 py-2 text-[11px] font-medium transition",
+          theme === "dark"
+            ? "bg-foreground text-background"
+            : "text-secondary hover:bg-surface-elevated hover:text-foreground",
+        )}
+      >
+        <Moon className="size-3.5" />
+        <span>Dark</span>
+      </button>
+      <button
+        suppressHydrationWarning
+        type="button"
+        onClick={() => setTheme("light")}
+        aria-pressed={theme === "light"}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-[9999px] px-3 py-2 text-[11px] font-medium transition",
+          theme === "light"
+            ? "bg-foreground text-background"
+            : "text-secondary hover:bg-surface-elevated hover:text-foreground",
+        )}
+      >
+        <Sun className="size-3.5" />
+        <span>Light</span>
+      </button>
+    </div>
   );
 }

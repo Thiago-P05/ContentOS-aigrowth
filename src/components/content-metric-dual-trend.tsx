@@ -98,14 +98,14 @@ export function ContentMetricDualTrend({
 
   if (points.length === 0) {
     return (
-      <article className="glass-panel relative overflow-hidden rounded-[var(--r-lg)] p-5 sm:p-6">
-        <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-secondary">
+      <article className="ds-card relative overflow-hidden rounded-[var(--r-lg)] p-5 sm:p-6">
+        <p className="ds-label">
           Contenido
         </p>
-        <p className="mt-2 text-[1.4rem] font-bold tracking-tight text-foreground">
+        <p className="mt-2 text-[1.4rem] font-semibold tracking-[-0.96px] text-foreground">
           Evolucion de views y comentarios
         </p>
-        <div className="mt-5 flex min-h-56 items-center justify-center rounded-[var(--r-md)] border border-dashed border-line text-[13px] text-muted">
+        <div className="mt-5 flex min-h-56 items-center justify-center rounded-[var(--r-md)] bg-surface-elevated text-[13px] text-muted shadow-[var(--shadow-ring-light)]">
           Sin historial diario para views/comentarios.
         </div>
       </article>
@@ -169,13 +169,13 @@ export function ContentMetricDualTrend({
   const description = "Cada punto representa el valor diario observado para este video.";
 
   return (
-    <article className="glass-panel relative overflow-hidden rounded-[var(--r-lg)] p-5 sm:p-6">
+    <article className="ds-card relative overflow-hidden rounded-[var(--r-lg)] p-5 sm:p-6">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
-          <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-secondary mb-1">
+          <p className="ds-label mb-1">
             Contenido
           </p>
-          <p className="mt-1 text-[1.4rem] font-bold tracking-tight text-foreground">
+          <p className="mt-1 text-[1.4rem] font-semibold tracking-[-0.96px] text-foreground">
             Evolucion de views y comentarios
           </p>
           <p className="mt-2 text-[12px] text-muted">{description}</p>
@@ -191,7 +191,7 @@ export function ContentMetricDualTrend({
                 type="button"
                 onClick={() => setSelectedMetric(option.key)}
                 className={[
-                  "px-1 py-1.5 text-[11.5px] transition-colors border-b-2 font-medium tracking-tight whitespace-nowrap",
+                  "px-1 py-1.5 text-[11.5px] transition-colors border-b-2 font-medium tracking-normal whitespace-nowrap",
                   isActive
                     ? "border-foreground text-foreground"
                     : "border-transparent text-muted hover:text-foreground",
@@ -204,17 +204,15 @@ export function ContentMetricDualTrend({
         </div>
       </div>
 
-      <div className="mt-5 rounded-[var(--r-md)] border border-line bg-surface px-0 pb-2 pt-2 sm:px-0 sm:pb-3 sm:pt-3">
+      <div className="mt-5 rounded-[var(--r-md)] bg-surface px-0 pb-2 pt-2 shadow-[var(--shadow-ring-light)] sm:px-0 sm:pb-3 sm:pt-3">
         <div className="relative">
           {hoveredPoint && hoveredCoordinate ? (
             <div
-              className="pointer-events-none absolute z-10 rounded-[12px] border px-3 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.5)]"
+              className="pointer-events-none absolute z-10 rounded-[8px] bg-surface px-3 py-2 shadow-[var(--shadow-card-full)]"
               style={{
                 left: String(hoveredCoordinate.x) + "%",
                 top: "6%",
                 transform: "translate(-50%, 0)",
-                background: "#1A1A1A",
-                borderColor: "rgba(255,255,255,0.08)",
               }}
             >
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-secondary/70">
@@ -248,7 +246,7 @@ export function ContentMetricDualTrend({
                 x2={chartRight}
                 y1={tick.y}
                 y2={tick.y}
-                stroke="rgba(255,255,255,0.03)"
+                stroke="var(--line)"
                 strokeWidth={index === Y_TICK_STEPS ? "0.2" : "0.16"}
               />
             ))}
@@ -258,7 +256,7 @@ export function ContentMetricDualTrend({
               x2={chartRight}
               y1={chartTop}
               y2={chartBottom}
-              stroke="rgba(255,255,255,0.07)"
+              stroke="var(--line)"
               strokeWidth="0.16"
             />
 
@@ -295,7 +293,7 @@ export function ContentMetricDualTrend({
                 cy={point.y}
                 r={hoveredIndex === index ? "0.42" : "0.3"}
                 fill={selectedOption.color}
-                stroke="rgba(0,0,0,0.35)"
+                stroke="var(--background)"
                 strokeWidth="0.08"
               />
             ))}
@@ -307,7 +305,7 @@ export function ContentMetricDualTrend({
                   x2={hoveredCoordinate.x}
                   y1={chartTop}
                   y2={chartBottom}
-                  stroke="rgba(255,255,255,0.2)"
+                  stroke="var(--line-strong)"
                   strokeWidth="0.18"
                 />
                 <circle

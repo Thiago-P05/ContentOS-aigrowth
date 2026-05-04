@@ -46,29 +46,6 @@ function toDashboardMetricRecord(metrics: MetricMap) {
   return record;
 }
 
-// Returns a CSS color variable based on whether the metric value is good/bad.
-// `invert` = true means lower is better (e.g. skip rate).
-function getMetricTone(
-  key: DashboardTrendMetricKey,
-  value: number | null,
-): string | null {
-  if (value === null) return null;
-
-  switch (key) {
-    case "engagementRate":
-      return value >= 0.05 ? "var(--success)" : value >= 0.02 ? "var(--warning)" : "var(--danger)";
-    case "skipRate":
-      // lower is better
-      return value <= 0.3 ? "var(--success)" : value <= 0.6 ? "var(--warning)" : "var(--danger)";
-    case "commentRate":
-    case "shareRate":
-    case "saveRate":
-    case "likeRate":
-      return value >= 0.01 ? "var(--success)" : null;
-    default:
-      return null;
-  }
-}
 
 export function ContentDerivedMetrics({
   platform,
@@ -97,7 +74,6 @@ export function ContentDerivedMetrics({
       ].join(" ")}
     >
       {cards.map((item) => {
-        const tone = getMetricTone(item.key, item.value);
         return (
           <div
             key={item.key}

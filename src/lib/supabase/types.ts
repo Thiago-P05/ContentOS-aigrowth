@@ -1,12 +1,23 @@
 import type {
   AnalysisEvidenceMode,
   AnalysisStatus,
+  AgentType,
+  AutomationOutputType,
+  AutomationRunItemStatus,
+  AutomationRunItemType,
+  AutomationRunStatus,
+  AutomationType,
   ConnectionStatus,
   MetricMap,
   Platform,
-  AgentType,
   TextSourceType,
+  TranscriptionStatus,
 } from "@/lib/types";
+import type {
+  CompetitorAnalysisRunStatus,
+  CompetitorContentMediaType,
+  CompetitorPlatform,
+} from "@/lib/competition/types";
 
 export type ContentRow = {
   id: string;
@@ -24,6 +35,10 @@ export type ContentRow = {
   status: string;
   analysis_status: AnalysisStatus;
   analysis_input_text: string | null;
+  transcription_status: TranscriptionStatus;
+  transcription_model: string | null;
+  transcription_error: string | null;
+  transcription_updated_at: string | null;
   raw_payload: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -143,7 +158,7 @@ export type PlatformDailyInsightRow = {
 };
 
 export type SupabaseErrorLike = {
-  message: string;
+  message?: string | null;
   code?: string | null;
 } | null;
 
@@ -166,7 +181,7 @@ export type PlatformCommentRow = {
   updated_at: string;
 };
 
-export type SparkThreadRow = {
+export type AgentThreadRow = {
   id: string;
   title: string;
   agent_type?: AgentType | null;
@@ -176,7 +191,7 @@ export type SparkThreadRow = {
   updated_at: string;
 };
 
-export type SparkMessageRow = {
+export type AgentMessageRow = {
   id: string;
   thread_id: string;
   role: "system" | "user" | "assistant";
@@ -184,4 +199,109 @@ export type SparkMessageRow = {
   model: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
+};
+
+export type CompetitorProfileRow = {
+  id: string;
+  platform: CompetitorPlatform;
+  username: string;
+  source_url: string;
+  display_name: string | null;
+  biography: string | null;
+  profile_image_url: string | null;
+  follower_count: number | null;
+  following_count: number | null;
+  posts_count: number | null;
+  raw_payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CompetitorAnalysisRunRow = {
+  id: string;
+  profile_id: string;
+  requested_url: string;
+  status: CompetitorAnalysisRunStatus;
+  started_at: string;
+  completed_at: string | null;
+  error_message: string | null;
+  source_provider: string;
+  report_payload: Record<string, unknown>;
+  raw_payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CompetitorContentSnapshotRow = {
+  id: string;
+  analysis_run_id: string;
+  external_post_id: string;
+  permalink: string | null;
+  caption: string | null;
+  media_type: CompetitorContentMediaType;
+  published_at: string | null;
+  thumbnail_url: string | null;
+  like_count: number | null;
+  comment_count: number | null;
+  view_count: number | null;
+  raw_payload: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AutomationRunRow = {
+  id: string;
+  type: AutomationType;
+  status: AutomationRunStatus;
+  title: string;
+  source_filename: string | null;
+  source_mime_type: string | null;
+  source_size_bytes: number | null;
+  provider: string;
+  provider_project_id: string | null;
+  provider_upload_id: string | null;
+  started_at: string;
+  completed_at: string | null;
+  error_message: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AutomationOutputRow = {
+  id: string;
+  run_id: string;
+  type: AutomationOutputType;
+  provider_output_id: string;
+  title: string | null;
+  description: string | null;
+  hashtags: string | null;
+  preview_url: string | null;
+  export_url: string | null;
+  duration_ms: number | null;
+  time_ranges: unknown[];
+  raw_payload: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AutomationRunItemRow = {
+  id: string;
+  run_id: string;
+  type: AutomationRunItemType;
+  position: number;
+  source_url: string;
+  normalized_url: string | null;
+  status: AutomationRunItemStatus;
+  external_id: string | null;
+  title: string | null;
+  caption: string | null;
+  media_url: string | null;
+  thumbnail_url: string | null;
+  duration_seconds: number | null;
+  metrics: MetricMap;
+  transcript: string | null;
+  analysis: Record<string, unknown> | null;
+  error_message: string | null;
+  raw_payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
 };

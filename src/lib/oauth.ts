@@ -69,9 +69,7 @@ async function fetchJson(
   const payload = await readJson(response);
 
   if (!response.ok) {
-    throw new Error(
-      `OAuth/API error: ${response.status} ${response.statusText} - ${JSON.stringify(payload)}`,
-    );
+    throw new Error(`OAuth/API error: ${response.status} ${response.statusText}`);
   }
 
   return payload;
@@ -289,8 +287,7 @@ async function exchangeTikTokCode(
   const refreshToken = asString(tokenData.refresh_token);
 
   if (!accessToken) {
-    console.error("[TikTok token payload]", tokenPayload);
-    throw new Error(`TikTok no devolvio access_token. Payload: ${JSON.stringify(tokenPayload)}`);
+    throw new Error("TikTok no devolvio access_token.");
   }
 
   const profilePayload = await fetchTikTokProfile(accessToken);

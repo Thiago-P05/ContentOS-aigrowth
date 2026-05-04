@@ -28,6 +28,7 @@ import {
   generateInsight,
   transcribeRemoteMedia,
 } from "@/lib/ai/analysis";
+import { env } from "@/lib/env";
 import {
   getPlatformConnectionBrief,
 } from "@/lib/supabase/repository";
@@ -37,6 +38,7 @@ import {
   upsertInsight,
   upsertTextAsset,
 } from "@/lib/supabase/repository";
+import { flushLangfuse, shutdownLangfuse, withLangfuseTrace } from "@/lib/observability/langfuse";
 import type { ContentItem, TextAsset } from "@/lib/types";
 import type { ContentRow, TextAssetRow } from "@/lib/supabase/types";
 
@@ -156,7 +158,7 @@ async function analyzeItem(item: ContentItem, embeddingsEnabled: { value: boolea
 
   await upsertInsight(item.id, {
     ...insight,
-    model: "gemini-text",
+    model: env.OPENROUTER_ANALYSIS_MODEL,
   });
 
   if (embeddingsEnabled.value) {
@@ -189,7 +191,7 @@ async function analyzeItem(item: ContentItem, embeddingsEnabled: { value: boolea
   return finalStatus;
 }
 
-async function main() {
+async function runReanalysis() {
   console.log(`\nReanalisis de contenido desde abril 2026`);
   console.log(`──────────────────────────────────────────\n`);
 
@@ -255,7 +257,7 @@ async function main() {
       }
     }
 
-    // Pausa entre items para evitar rate limit de Gemini
+    // Pausa entre items para evitar rate limit del proveedor de IA
     if (i < items.length - 1) {
       await new Promise((resolve) => setTimeout(resolve, DELAY_BETWEEN_ITEMS_MS));
     }
@@ -266,7 +268,22 @@ async function main() {
   console.log(`──────────────────────────────────────────\n`);
 }
 
+async function main() {
+  return withLangfuseTrace(
+    {
+      name: "content.reanalyze_april",
+      input: { since: SINCE },
+      metadata: { agentType: "content_analysis", since: SINCE },
+      tags: ["agent:content_analysis", "feature:reanalyze"],
+    },
+    runReanalysis,
+  );
+}
+
 main().catch((err) => {
   console.error("\n" + getErrorMessage(err));
-  process.exit(1);
+  process.exitCode = 1;
+}).finally(async () => {
+  await flushLangfuse();
+  await shutdownLangfuse();
 });

@@ -1,9 +1,10 @@
-﻿import {
+import {
   buildAnalysisPlan,
   buildMetadataFallbackText,
   chooseAnalysisInput,
   getInsightPromptProfile,
 } from "@/lib/ai/analysis";
+import { buildOutputContract } from "@/lib/ai/prompts/contract";
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
 import type { ContentItem, TextAsset } from "@/lib/types";
 import { describe, expect, it } from "vitest";
@@ -26,13 +27,17 @@ const baseItem: ContentItem = {
   status: "published",
   analysisStatus: "pending",
   analysisInputText: null,
+  transcriptionStatus: "not_applicable",
+  transcriptionModel: null,
+  transcriptionError: null,
+  transcriptionUpdatedAt: null,
   rawPayload: {},
   createdAt: "2025-12-10T12:00:00.000Z",
   updatedAt: "2025-12-10T12:00:00.000Z",
 };
 
 describe("analysis helpers", () => {
-  it("prioriza official_caption sobre transcript", () => {
+  it("combina caption y transcript cuando ambos existen", () => {
     const assets: TextAsset[] = [
       {
         id: "a",
@@ -58,8 +63,9 @@ describe("analysis helpers", () => {
 
     const result = chooseAnalysisInput(baseItem, assets);
 
-    expect(result.sourceType).toBe("official_caption");
-    expect(result.content).toBe("Caption oficial");
+    expect(result.sourceType).toBe("transcript");
+    expect(result.content).toContain("Caption oficial");
+    expect(result.content).toContain("Transcript disponible");
   });
 
   it("arma metadata fallback sin metricas", () => {
@@ -115,6 +121,12 @@ describe("analysis helpers", () => {
 
     expect(plan.evidenceMode).toBe("multimodal_video");
     expect(plan.prompt).not.toContain("Metricas:");
+  });
+
+  it("no incluye videoPotential en el contrato del modelo", () => {
+    const contract = buildOutputContract();
+
+    expect(contract).not.toContain("videoPotential");
   });
 
   it("usa text_plus_cover para tiktok sin video remoto", () => {

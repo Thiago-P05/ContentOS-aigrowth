@@ -1,22 +1,47 @@
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
+import type { NormalizedCompetitorPostInput, NormalizedCompetitorProfileInput } from "@/lib/competition/types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertNoError } from "@/lib/supabase/errors";
-import { toContentItem, toPlatformConnection, toPlatformConnectionBrief, toSparkMessage, toSparkThread, toSyncRun } from "@/lib/supabase/mappers";
+import {
+  toAgentMessage,
+  toAgentThread,
+  toAutomationOutput,
+  toAutomationRun,
+  toAutomationRunItem,
+  toCompetitorAnalysisRun,
+  toCompetitorProfile,
+  toContentItem,
+  toPlatformConnection,
+  toPlatformConnectionBrief,
+  toSyncRun,
+} from "@/lib/supabase/mappers";
 import type {
   ConnectionBriefRow,
   ConnectionRow,
   ContentRow,
   SyncRunRow,
+  AutomationOutputRow,
+  AutomationRunRow,
+  AutomationRunItemRow,
+  CompetitorAnalysisRunRow,
+  CompetitorProfileRow,
 } from "@/lib/supabase/types";
 import { encryptSecret } from "@/lib/secure";
 import { serializeVector } from "@/lib/utils";
 import type {
   AnalysisEvidenceMode,
   AnalysisStatus,
+  AutomationOutput,
+  AutomationOutputType,
+  AutomationRunItem,
+  AutomationRunItemStatus,
+  AutomationRunStatus,
+  AutomationType,
   MetricMap,
   PlatformConnectionBriefFields,
   NormalizedContentInput,
   Platform,
+  TranscriptionStatus,
   TextSourceType,
 } from "@/lib/types";
 
@@ -265,6 +290,30 @@ export async function setAnalysisState(
   assertNoError(error);
 }
 
+export async function setTranscriptionState(
+  contentItemId: string,
+  payload: {
+    transcriptionStatus: TranscriptionStatus;
+    transcriptionModel?: string | null;
+    transcriptionError?: string | null;
+    transcriptionUpdatedAt?: string | null;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const transcriptionPayload = {
+    transcription_status: payload.transcriptionStatus,
+    transcription_model: payload.transcriptionModel ?? null,
+    transcription_error: payload.transcriptionError ?? null,
+    transcription_updated_at: payload.transcriptionUpdatedAt ?? new Date().toISOString(),
+  } as never;
+  const { error } = await supabase
+    .from("content_items")
+    .update(transcriptionPayload)
+    .eq("id", contentItemId);
+
+  assertNoError(error);
+}
+
 export async function upsertMetricSnapshot(
   contentItemId: string,
   platform: Platform,
@@ -416,7 +465,7 @@ export async function upsertPlatformComments(
   assertNoError(error);
 }
 
-export async function createSparkThread(input: {
+export async function createAgentThread(input: {
   title: string;
   agentType?: import("@/lib/types").AgentType;
   platform: Platform;
@@ -427,7 +476,7 @@ export async function createSparkThread(input: {
     .from("spark_threads")
     .insert({
       title: input.title,
-      agent_type: input.agentType ?? "copywriting",
+      agent_type: input.agentType ?? "content_assistant",
       platform: input.platform,
       connection_id: input.connectionId ?? null,
     } as never)
@@ -435,10 +484,10 @@ export async function createSparkThread(input: {
     .single();
 
   assertNoError(error);
-  return toSparkThread(data as never);
+  return toAgentThread(data as never);
 }
 
-export async function renameSparkThread(threadId: string, title: string) {
+export async function renameAgentThread(threadId: string, title: string) {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("spark_threads")
@@ -448,16 +497,16 @@ export async function renameSparkThread(threadId: string, title: string) {
     .single();
 
   assertNoError(error);
-  return toSparkThread(data as never);
+  return toAgentThread(data as never);
 }
 
-export async function deleteSparkThread(threadId: string) {
+export async function deleteAgentThread(threadId: string) {
   const supabase = getSupabaseAdmin();
   const { error } = await supabase.from("spark_threads").delete().eq("id", threadId);
   assertNoError(error);
 }
 
-export async function createSparkMessage(input: {
+export async function createAgentMessage(input: {
   threadId: string;
   role: "system" | "user" | "assistant";
   content: string;
@@ -485,5 +534,305 @@ export async function createSparkMessage(input: {
     .eq("id", input.threadId);
 
   assertNoError(touchError);
-  return toSparkMessage(data as never);
+  return toAgentMessage(data as never);
+}
+
+export async function createAutomationRun(input: {
+  type: AutomationType;
+  title: string;
+  status?: AutomationRunStatus;
+  sourceFilename?: string | null;
+  sourceMimeType?: string | null;
+  sourceSizeBytes?: number | null;
+  provider?: string;
+  providerProjectId?: string | null;
+  providerUploadId?: string | null;
+  errorMessage?: string | null;
+  metadata?: Record<string, unknown>;
+}) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("automation_runs")
+    .insert({
+      type: input.type,
+      status: input.status ?? "created",
+      title: input.title,
+      source_filename: input.sourceFilename ?? null,
+      source_mime_type: input.sourceMimeType ?? null,
+      source_size_bytes: input.sourceSizeBytes ?? null,
+      provider: input.provider ?? "opusclip",
+      provider_project_id: input.providerProjectId ?? null,
+      provider_upload_id: input.providerUploadId ?? null,
+      error_message: input.errorMessage ?? null,
+      metadata: input.metadata ?? {},
+    } as never)
+    .select("*")
+    .single();
+
+  assertNoError(error);
+  return toAutomationRun(data as unknown as AutomationRunRow);
+}
+
+export async function updateAutomationRun(
+  runId: string,
+  payload: {
+    status?: AutomationRunStatus;
+    title?: string;
+    providerProjectId?: string | null;
+    providerUploadId?: string | null;
+    completedAt?: string | null;
+    errorMessage?: string | null;
+    metadata?: Record<string, unknown>;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const updatePayload = {
+    ...(payload.status ? { status: payload.status } : {}),
+    ...(payload.title ? { title: payload.title } : {}),
+    ...(payload.providerProjectId !== undefined
+      ? { provider_project_id: payload.providerProjectId }
+      : {}),
+    ...(payload.providerUploadId !== undefined ? { provider_upload_id: payload.providerUploadId } : {}),
+    ...(payload.completedAt !== undefined ? { completed_at: payload.completedAt } : {}),
+    ...(payload.errorMessage !== undefined ? { error_message: payload.errorMessage } : {}),
+    ...(payload.metadata ? { metadata: payload.metadata } : {}),
+  } as never;
+
+  const { data, error } = await supabase
+    .from("automation_runs")
+    .update(updatePayload)
+    .eq("id", runId)
+    .select("*")
+    .single();
+
+  assertNoError(error);
+  return toAutomationRun(data as unknown as AutomationRunRow);
+}
+
+export async function upsertAutomationOutputs(
+  runId: string,
+  outputs: Array<{
+    type?: AutomationOutputType;
+    providerOutputId: string;
+    title?: string | null;
+    description?: string | null;
+    hashtags?: string | null;
+    previewUrl?: string | null;
+    exportUrl?: string | null;
+    durationMs?: number | null;
+    timeRanges?: unknown[];
+    rawPayload?: Record<string, unknown>;
+  }>,
+): Promise<AutomationOutput[]> {
+  if (outputs.length === 0) {
+    return [];
+  }
+
+  const supabase = getSupabaseAdmin();
+  const payload = outputs.map((output) => ({
+    run_id: runId,
+    type: output.type ?? "opusclip_clip",
+    provider_output_id: output.providerOutputId,
+    title: output.title ?? null,
+    description: output.description ?? null,
+    hashtags: output.hashtags ?? null,
+    preview_url: output.previewUrl ?? null,
+    export_url: output.exportUrl ?? null,
+    duration_ms: output.durationMs ?? null,
+    time_ranges: output.timeRanges ?? [],
+    raw_payload: output.rawPayload ?? {},
+  })) as never;
+
+  const { data, error } = await supabase
+    .from("automation_outputs")
+    .upsert(payload, { onConflict: "run_id,provider_output_id" })
+    .select("*");
+
+  assertNoError(error);
+  return ((data ?? []) as AutomationOutputRow[]).map(toAutomationOutput);
+}
+
+export async function createAutomationRunItems(
+  runId: string,
+  items: Array<{
+    position: number;
+    sourceUrl: string;
+    normalizedUrl?: string | null;
+    status?: AutomationRunItemStatus;
+    rawPayload?: Record<string, unknown>;
+  }>,
+): Promise<AutomationRunItem[]> {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const supabase = getSupabaseAdmin();
+  const payload = items.map((item) => ({
+    run_id: runId,
+    type: "instagram_reel",
+    position: item.position,
+    source_url: item.sourceUrl,
+    normalized_url: item.normalizedUrl ?? null,
+    status: item.status ?? "pending",
+    raw_payload: item.rawPayload ?? {},
+  })) as never;
+
+  const { data, error } = await supabase
+    .from("automation_run_items")
+    .insert(payload)
+    .select("*");
+
+  assertNoError(error);
+  return ((data ?? []) as AutomationRunItemRow[]).map(toAutomationRunItem);
+}
+
+export async function updateAutomationRunItem(
+  itemId: string,
+  payload: {
+    status?: AutomationRunItemStatus;
+    normalizedUrl?: string | null;
+    externalId?: string | null;
+    title?: string | null;
+    caption?: string | null;
+    mediaUrl?: string | null;
+    thumbnailUrl?: string | null;
+    durationSeconds?: number | null;
+    metrics?: MetricMap;
+    transcript?: string | null;
+    analysis?: Record<string, unknown> | null;
+    errorMessage?: string | null;
+    rawPayload?: Record<string, unknown>;
+  },
+): Promise<AutomationRunItem> {
+  const supabase = getSupabaseAdmin();
+  const updatePayload = {
+    ...(payload.status ? { status: payload.status } : {}),
+    ...(payload.normalizedUrl !== undefined ? { normalized_url: payload.normalizedUrl } : {}),
+    ...(payload.externalId !== undefined ? { external_id: payload.externalId } : {}),
+    ...(payload.title !== undefined ? { title: payload.title } : {}),
+    ...(payload.caption !== undefined ? { caption: payload.caption } : {}),
+    ...(payload.mediaUrl !== undefined ? { media_url: payload.mediaUrl } : {}),
+    ...(payload.thumbnailUrl !== undefined ? { thumbnail_url: payload.thumbnailUrl } : {}),
+    ...(payload.durationSeconds !== undefined ? { duration_seconds: payload.durationSeconds } : {}),
+    ...(payload.metrics ? { metrics: payload.metrics } : {}),
+    ...(payload.transcript !== undefined ? { transcript: payload.transcript } : {}),
+    ...(payload.analysis !== undefined ? { analysis: payload.analysis } : {}),
+    ...(payload.errorMessage !== undefined ? { error_message: payload.errorMessage } : {}),
+    ...(payload.rawPayload ? { raw_payload: payload.rawPayload } : {}),
+  } as never;
+
+  const { data, error } = await supabase
+    .from("automation_run_items")
+    .update(updatePayload)
+    .eq("id", itemId)
+    .select("*")
+    .single();
+
+  assertNoError(error);
+  return toAutomationRunItem(data as unknown as AutomationRunItemRow);
+}
+
+export async function upsertCompetitorProfile(input: NormalizedCompetitorProfileInput) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("competitor_profiles")
+    .upsert(
+      {
+        platform: input.platform,
+        username: input.username,
+        source_url: input.sourceUrl,
+        display_name: input.displayName,
+        biography: input.biography,
+        profile_image_url: input.profileImageUrl,
+        follower_count: input.followerCount,
+        following_count: input.followingCount,
+        posts_count: input.postsCount,
+        raw_payload: input.rawPayload,
+      } as never,
+      {
+        onConflict: "platform,username",
+      },
+    )
+    .select("*")
+    .single();
+
+  assertNoError(error);
+  return toCompetitorProfile(data as unknown as CompetitorProfileRow);
+}
+
+export async function createCompetitorAnalysisRun(input: {
+  profileId: string;
+  requestedUrl: string;
+  sourceProvider?: string;
+  rawPayload?: Record<string, unknown>;
+}) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("competitor_analysis_runs")
+    .insert({
+      profile_id: input.profileId,
+      requested_url: input.requestedUrl,
+      status: "running",
+      source_provider: input.sourceProvider ?? "apify",
+      raw_payload: input.rawPayload ?? {},
+    } as never)
+    .select("*")
+    .single();
+
+  assertNoError(error);
+  return toCompetitorAnalysisRun(data as unknown as CompetitorAnalysisRunRow);
+}
+
+export async function finishCompetitorAnalysisRun(
+  runId: string,
+  payload: {
+    status: "completed" | "failed";
+    errorMessage?: string | null;
+    reportPayload?: Record<string, unknown>;
+    rawPayload?: Record<string, unknown>;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase
+    .from("competitor_analysis_runs")
+    .update({
+      status: payload.status,
+      completed_at: new Date().toISOString(),
+      error_message: payload.errorMessage ?? null,
+      report_payload: payload.reportPayload ?? {},
+      raw_payload: payload.rawPayload ?? {},
+    } as never)
+    .eq("id", runId);
+
+  assertNoError(error);
+}
+
+export async function upsertCompetitorContentSnapshots(
+  analysisRunId: string,
+  posts: NormalizedCompetitorPostInput[],
+) {
+  if (posts.length === 0) {
+    return;
+  }
+
+  const supabase = getSupabaseAdmin();
+  const payload = posts.map((post) => ({
+    analysis_run_id: analysisRunId,
+    external_post_id: post.externalPostId,
+    permalink: post.permalink,
+    caption: post.caption,
+    media_type: post.mediaType,
+    published_at: post.publishedAt,
+    thumbnail_url: post.thumbnailUrl,
+    like_count: post.likeCount,
+    comment_count: post.commentCount,
+    view_count: post.viewCount,
+    raw_payload: post.rawPayload,
+  })) as never;
+
+  const { error } = await supabase.from("competitor_content_snapshots").upsert(payload, {
+    onConflict: "analysis_run_id,external_post_id",
+  });
+
+  assertNoError(error);
 }

@@ -75,14 +75,14 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm transition-all duration-300">
+    <div className="fixed inset-0 z-50 flex justify-end modal-scrim backdrop-blur-sm transition-all duration-300">
       <div 
         className="w-full max-w-md h-full bg-surface border-l border-line flex flex-col shadow-2xl animate-in slide-in-from-right duration-300"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <div>
-            <h2 className="text-lg font-semibold text-primary">Programar Contenido</h2>
+            <h2 className="text-lg font-semibold text-foreground">Programar Contenido</h2>
             {preselectedDate && (
               <p className="text-xs text-secondary mt-0.5">
                 Para el {preselectedDate.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "long" })}
@@ -91,7 +91,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
           </div>
           <button 
             onClick={onClose}
-            className="p-2 text-secondary hover:text-primary hover:bg-surface-elevated rounded-full transition-colors"
+            className="p-2 text-secondary hover:text-foreground hover:bg-surface-elevated rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -104,7 +104,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
           <div className="relative">
             <label className="block text-sm font-medium text-foreground mb-2">Cuenta Destino</label>
             <div 
-              className="w-full bg-panel text-foreground border border-line rounded-lg px-4 py-2.5 text-sm cursor-pointer flex items-center justify-between hover:bg-surface-elevated/50 transition-colors"
+              className="w-full bg-surface text-foreground border border-line rounded-lg px-4 py-2.5 text-sm cursor-pointer flex items-center justify-between hover:bg-surface-elevated/50 transition-colors"
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
             >
               <span className={clsx(!targetAccountId && "text-muted")}>
@@ -122,8 +122,8 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
               <div className="absolute z-10 mt-2 w-full bg-surface-elevated border border-line rounded-lg shadow-2xl py-1 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                 <div 
                   className={clsx(
-                    "px-4 py-2 text-sm flex items-center justify-between cursor-pointer hover:bg-white/5 transition-colors",
-                    !targetAccountId ? "text-foreground bg-white/5" : "text-secondary"
+                    "px-4 py-2 text-sm flex items-center justify-between cursor-pointer hover:bg-surface-hover transition-colors",
+                    !targetAccountId ? "text-foreground bg-surface-hover" : "text-secondary"
                   )}
                   onClick={() => { setTargetAccountId(""); setIsDropdownOpen(false); }}
                 >
@@ -136,8 +136,8 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
                     <div 
                       key={conn.id}
                       className={clsx(
-                        "px-4 py-2 text-sm flex items-center justify-between cursor-pointer hover:bg-white/5 transition-colors",
-                        isSelected ? "text-foreground bg-white/5" : "text-foreground"
+                        "px-4 py-2 text-sm flex items-center justify-between cursor-pointer hover:bg-surface-hover transition-colors",
+                        isSelected ? "text-foreground bg-surface-hover" : "text-foreground"
                       )}
                       onClick={() => { setTargetAccountId(conn.id); setIsDropdownOpen(false); }}
                     >
@@ -157,7 +157,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
               <div 
                 className={clsx(
                   "border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center transition-colors cursor-pointer",
-                  dragActive ? "border-primary bg-primary/5" : "border-line hover:border-line-strong hover:bg-surface-elevated/50"
+                  dragActive ? "border-line-accent bg-surface-elevated" : "border-line hover:border-line-strong hover:bg-surface-elevated/50"
                 )}
                 onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
                 onDragLeave={() => setDragActive(false)}
@@ -180,7 +180,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
             ) : (
               <div className="flex items-center justify-between p-4 bg-surface-elevated border border-line rounded-xl">
                 <div className="flex items-center gap-3 overflow-hidden">
-                  <div className="w-10 h-10 bg-black rounded-lg flex items-center justify-center shrink-0 border border-line">
+                  <div className="w-10 h-10 bg-surface rounded-lg flex items-center justify-center shrink-0 border border-line">
                     <span className="text-xs font-bold text-secondary uppercase">
                       {selectedFile.name.split('.').pop()}
                     </span>
@@ -192,7 +192,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
                 </div>
                 <button 
                   onClick={() => setSelectedFile(null)}
-                  className="p-2 text-secondary hover:text-danger hover:bg-danger/10 rounded-full transition-colors ml-2"
+                  className="ml-2 rounded-full p-2 text-secondary transition-colors hover:bg-surface-hover hover:text-foreground"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -209,7 +209,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Escribe el descripcón de la publicación..."
-              className="w-full h-32 bg-panel text-foreground border border-line rounded-lg p-3 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-line-strong"
+              className="w-full h-32 bg-surface text-foreground border border-line rounded-lg p-3 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-line-strong"
             />
           </div>
 

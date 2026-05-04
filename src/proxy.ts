@@ -8,6 +8,25 @@ function hasSupabaseAuthConfig() {
   return Boolean((process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL) && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
+function isAllowedSupabaseUser(user: { id: string; email?: string | null } | null | undefined) {
+  if (!user) {
+    return false;
+  }
+
+  const allowedUserId = process.env.ALLOWED_USER_ID?.trim();
+  const allowedUserEmail = process.env.ALLOWED_USER_EMAIL?.trim().toLowerCase();
+
+  if (allowedUserId && user.id === allowedUserId) {
+    return true;
+  }
+
+  if (allowedUserEmail && user.email?.trim().toLowerCase() === allowedUserEmail) {
+    return true;
+  }
+
+  return false;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -36,7 +55,11 @@ export async function proxy(request: NextRequest) {
   const responseRef = { current: NextResponse.next({ request }) };
   const supabase = createProxySupabaseClient(request, responseRef);
   const { data, error } = await supabase.auth.getUser();
-  const isAuthenticated = Boolean(data.user) && !error;
+  const isAuthenticated = Boolean(data.user) && !error && isAllowedSupabaseUser(data.user);
+
+  if (data.user && !error && !isAllowedSupabaseUser(data.user)) {
+    await supabase.auth.signOut();
+  }
 
   if (isLoginRoute) {
     if (isAuthenticated) {
@@ -59,6 +82,9 @@ export async function proxy(request: NextRequest) {
   }
 
   const loginUrl = new URL("/login", request.url);
+  if (data.user && !error && !isAllowedSupabaseUser(data.user)) {
+    loginUrl.searchParams.set("error", "unauthorized");
+  }
   loginUrl.searchParams.set("next", normalizeRedirectPath(`${pathname}${search}`));
   return NextResponse.redirect(loginUrl);
 }

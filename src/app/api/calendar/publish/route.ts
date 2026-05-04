@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  enforceApiRouteSecurity,
+  getErrorStatus,
+  getPublicErrorMessage,
+  logRouteError,
+} from "@/lib/request-security";
 
 export async function POST(req: NextRequest) {
   try {
+    await enforceApiRouteSecurity(req, {
+      bucket: "calendar-publish",
+      rateLimit: { limit: 10, windowSeconds: 300 },
+    });
+
     const formData = await req.formData();
     
     const fileName = formData.get("fileName") as string | null;
     const accountId = formData.get("accountId") as string | null;
-    const caption = formData.get("caption") as string | null;
-    const scheduledDate = formData.get("scheduledDate") as string | null;
-
     if (!fileName || !accountId) {
       return NextResponse.json(
         { error: "Archivo o cuenta destino principal faltante" },
@@ -29,19 +37,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       message: "Publicación agendada exitosamente",
-      debug: {
-        fileName: fileName,
-        targetAccount: accountId,
-        captionLength: caption?.length,
-        scheduledFor: scheduledDate || "AHORA",
-      }
     });
 
   } catch (error) {
-    console.error("Error en publicacion:", error);
+    logRouteError("api-calendar-publish", error);
     return NextResponse.json(
-      { error: "Error procesando el archivo multimedia" },
-      { status: 500 }
+      { error: getPublicErrorMessage(error, "Error procesando el archivo multimedia") },
+      { status: getErrorStatus(error) }
     );
   }
 }

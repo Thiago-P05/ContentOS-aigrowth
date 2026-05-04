@@ -5,6 +5,7 @@
   isOAuthConfiguredForPlatform,
 } from "@/lib/oauth";
 import { normalizePlatform } from "@/lib/platforms";
+import { enforceApiRouteSecurity, logRouteError } from "@/lib/request-security";
 import { verifySignedPayload } from "@/lib/secure";
 import { upsertPlatformConnection } from "@/lib/supabase/repository";
 import { NextRequest, NextResponse } from "next/server";
@@ -32,76 +33,88 @@ function getExpiredTikTokPkceCookieConfig() {
 }
 
 export async function GET(request: NextRequest, { params }: RouteProps) {
-  const { platform: rawPlatform } = await params;
-  const platform = normalizePlatform(rawPlatform);
-
-  if (!platform) {
-    return NextResponse.redirect(new URL("/account?error=platform", request.url));
-  }
-
-  if (!isOAuthConfiguredForPlatform(platform)) {
-    return NextResponse.redirect(new URL(`/account?error=${platform}-config`, request.url));
-  }
-
-  const url = new URL(request.url);
-  const providerError = url.searchParams.get("error");
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-  const cookieState = request.cookies.get(getOAuthStateCookieName(platform))?.value;
-  const codeVerifier =
-    platform === "tiktok" ? request.cookies.get(TIKTOK_PKCE_COOKIE_NAME)?.value ?? null : null;
-  const accountUrl = new URL("/account", request.url);
-
-  if (providerError) {
-    accountUrl.searchParams.set("error", providerError);
-    const response = NextResponse.redirect(accountUrl);
-    response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
-    response.cookies.set(getExpiredTikTokPkceCookieConfig());
-    return response;
-  }
-
-  if (!code || !state || !cookieState || state !== cookieState) {
-    accountUrl.searchParams.set("error", "state");
-    const response = NextResponse.redirect(accountUrl);
-    response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
-    response.cookies.set(getExpiredTikTokPkceCookieConfig());
-    return response;
-  }
-
-  if (platform === "tiktok" && !codeVerifier) {
-    accountUrl.searchParams.set("error", "pkce");
-    const response = NextResponse.redirect(accountUrl);
-    response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
-    response.cookies.set(getExpiredTikTokPkceCookieConfig());
-    return response;
-  }
-
-  const parsedState = verifySignedPayload<{ platform: string }>(state);
-
-  if (!parsedState || parsedState.platform !== platform) {
-    accountUrl.searchParams.set("error", "state");
-    const response = NextResponse.redirect(accountUrl);
-    response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
-    response.cookies.set(getExpiredTikTokPkceCookieConfig());
-    return response;
-  }
-
   try {
-    const connection = await exchangeOAuthCode(platform, code, request.nextUrl.origin, {
-      codeVerifier,
+    await enforceApiRouteSecurity(request, {
+      bucket: "oauth-callback",
+      rateLimit: { limit: 10, windowSeconds: 300 },
+      requireOrigin: false,
     });
-    await upsertPlatformConnection(connection);
 
-    accountUrl.searchParams.set("connected", platform);
-    const response = NextResponse.redirect(accountUrl);
-    response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
-    response.cookies.set(getExpiredTikTokPkceCookieConfig());
-    return response;
+    const { platform: rawPlatform } = await params;
+    const platform = normalizePlatform(rawPlatform);
+
+    if (!platform) {
+      return NextResponse.redirect(new URL("/account?error=oauth", request.url));
+    }
+
+    if (!isOAuthConfiguredForPlatform(platform)) {
+      return NextResponse.redirect(new URL("/account?error=oauth", request.url));
+    }
+
+    const url = new URL(request.url);
+    const providerError = url.searchParams.get("error");
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    const cookieState = request.cookies.get(getOAuthStateCookieName(platform))?.value;
+    const codeVerifier =
+      platform === "tiktok" ? request.cookies.get(TIKTOK_PKCE_COOKIE_NAME)?.value ?? null : null;
+    const accountUrl = new URL("/account", request.url);
+
+    if (providerError) {
+      accountUrl.searchParams.set("error", "oauth");
+      const response = NextResponse.redirect(accountUrl);
+      response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
+      response.cookies.set(getExpiredTikTokPkceCookieConfig());
+      return response;
+    }
+
+    if (!code || !state || !cookieState || state !== cookieState) {
+      accountUrl.searchParams.set("error", "oauth");
+      const response = NextResponse.redirect(accountUrl);
+      response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
+      response.cookies.set(getExpiredTikTokPkceCookieConfig());
+      return response;
+    }
+
+    if (platform === "tiktok" && !codeVerifier) {
+      accountUrl.searchParams.set("error", "oauth");
+      const response = NextResponse.redirect(accountUrl);
+      response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
+      response.cookies.set(getExpiredTikTokPkceCookieConfig());
+      return response;
+    }
+
+    const parsedState = verifySignedPayload<{ platform: string }>(state);
+
+    if (!parsedState || parsedState.platform !== platform) {
+      accountUrl.searchParams.set("error", "oauth");
+      const response = NextResponse.redirect(accountUrl);
+      response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
+      response.cookies.set(getExpiredTikTokPkceCookieConfig());
+      return response;
+    }
+
+    try {
+      const connection = await exchangeOAuthCode(platform, code, undefined, {
+        codeVerifier,
+      });
+      await upsertPlatformConnection(connection);
+
+      accountUrl.searchParams.set("connected", platform);
+      const response = NextResponse.redirect(accountUrl);
+      response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
+      response.cookies.set(getExpiredTikTokPkceCookieConfig());
+      return response;
+    } catch (error) {
+      logRouteError(`oauth-callback:${platform}`, error);
+      accountUrl.searchParams.set("error", "oauth");
+      const response = NextResponse.redirect(accountUrl);
+      response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
+      response.cookies.set(getExpiredTikTokPkceCookieConfig());
+      return response;
+    }
   } catch (error) {
-    accountUrl.searchParams.set("error", error instanceof Error ? error.message : "oauth");
-    const response = NextResponse.redirect(accountUrl);
-    response.cookies.set(getExpiredOAuthStateCookieConfig(platform));
-    response.cookies.set(getExpiredTikTokPkceCookieConfig());
-    return response;
+    logRouteError("oauth-callback", error);
+    return NextResponse.redirect(new URL("/account?error=oauth", request.url));
   }
 }

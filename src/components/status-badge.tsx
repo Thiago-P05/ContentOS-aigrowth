@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+﻿import { cn } from "@/lib/utils";
 
 const labels: Record<string, string> = {
   active: "Activa",
@@ -17,27 +17,13 @@ export function StatusBadge({ status }: { status: string }) {
     <span
       className={cn(
         "inline-flex items-center gap-1.5 text-[12px]",
-        status === "active" && "text-secondary",
-        status === "disconnected" && "text-muted",
-        status === "error" && "text-danger",
-        (status === "ready" || status === "completed") && "text-secondary",
-        status === "fallback" && "text-warning",
-        status === "pending" && "text-muted",
-        status === "failed" && "text-danger",
-        status === "running" && "text-foreground",
+        status === "running" ? "text-foreground" : "text-secondary",
       )}
     >
       <span
         className={cn(
           "size-[5px] shrink-0 rounded-full",
-          status === "active" && "bg-secondary",
-          status === "disconnected" && "bg-muted",
-          status === "error" && "bg-danger",
-          (status === "ready" || status === "completed") && "bg-secondary",
-          status === "fallback" && "bg-warning",
-          status === "pending" && "bg-muted",
-          status === "failed" && "bg-danger",
-          status === "running" && "animate-pulse bg-foreground",
+          status === "running" ? "animate-pulse bg-foreground" : "bg-secondary",
         )}
       />
       {labels[status] ?? status}

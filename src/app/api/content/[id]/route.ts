@@ -1,4 +1,10 @@
 import { getContentDetail } from "@/lib/supabase/repository";
+import {
+  enforceApiRouteSecurity,
+  getErrorStatus,
+  getPublicErrorMessage,
+  logRouteError,
+} from "@/lib/request-security";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -10,10 +16,16 @@ type RouteProps = {
   }>;
 };
 
-export async function GET(_: Request, { params }: RouteProps) {
+export async function GET(request: Request, { params }: RouteProps) {
   const { id } = await params;
 
   try {
+    await enforceApiRouteSecurity(request, {
+      bucket: "content-detail",
+      rateLimit: { limit: 120, windowSeconds: 60 },
+      requireOrigin: false,
+    });
+
     const payload = await getContentDetail(id);
 
     if (!payload) {
@@ -22,11 +34,12 @@ export async function GET(_: Request, { params }: RouteProps) {
 
     return NextResponse.json(payload);
   } catch (error) {
+    logRouteError("api-content-detail", error);
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : "No se pudo obtener el detalle.",
+        error: getPublicErrorMessage(error, "No se pudo obtener el detalle."),
       },
-      { status: 500 },
+      { status: getErrorStatus(error) },
     );
   }
 }

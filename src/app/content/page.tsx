@@ -1,5 +1,5 @@
 import {
-  ArrowUpRight,
+  BrainCircuit,
   Eye,
   Heart,
   MessageCircle,
@@ -15,8 +15,9 @@ import {
 import { formatCompactNumber, formatDateOnly } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
+import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getDashboardOverview, listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
-import type { PlatformFilter } from "@/lib/types";
+import type { AnalysisStatus, PlatformFilter } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -31,11 +32,10 @@ type PageProps = {
 };
 
 const SECTION_TABS = [
-  { label: "Dashboard", href: "/" },
-  { label: "Todo", href: "/content?section=all", section: "all" as const },
-  { label: "Reels", href: "/content?section=reels", section: "reels" as const },
-  { label: "Historias", href: "/content?section=stories", section: "stories" as const },
-  { label: "Carrusel", href: "/content?section=carousel", section: "carousel" as const },
+  { label: "Todos", section: "all" as const },
+  { label: "Reels", section: "reels" as const },
+  { label: "Historias", section: "stories" as const },
+  { label: "Carruseles", section: "carousel" as const },
 ] as const;
 
 
@@ -43,7 +43,10 @@ function normalizeSection(value: string | undefined): "all" | "reels" | "stories
   if (value === "all" || value === "stories" || value === "carousel") {
     return value;
   }
-  return "reels";
+  if (value === "reels") {
+    return value;
+  }
+  return "all";
 }
 
 function normalizePlatform(value: string | undefined): PlatformFilter {
@@ -57,6 +60,56 @@ function normalizeSort(value: string | undefined) {
   return value === "top" ? "top" : "recent";
 }
 
+function getContentHref({
+  section,
+  platform,
+  connectionId,
+  query,
+  sort,
+}: {
+  section: "all" | "reels" | "stories" | "carousel";
+  platform: PlatformFilter;
+  connectionId: string | null;
+  query: string;
+  sort: "recent" | "top";
+}) {
+  const params = new URLSearchParams();
+
+  if (section !== "all") {
+    params.set("section", section);
+  }
+
+  if (platform !== "instagram") {
+    params.set("platform", platform);
+  }
+
+  if (connectionId && connectionId !== "all") {
+    params.set("connection", connectionId);
+  }
+
+  if (query.trim()) {
+    params.set("q", query.trim());
+  }
+
+  if (sort !== "recent") {
+    params.set("sort", sort);
+  }
+
+  const queryString = params.toString();
+  return queryString ? `/content?${queryString}` : "/content";
+}
+
+function getFilterLinkClass(isActive: boolean) {
+  return [
+    "relative inline-flex items-center gap-1.5 pb-1 text-[11px] font-medium transition-colors",
+    isActive ? "text-foreground" : "text-secondary hover:text-foreground",
+  ].join(" ");
+}
+
+function ActiveUnderline() {
+  return <span className="absolute inset-x-0 bottom-0 h-px bg-foreground" />;
+}
+
 
 function getPublishedAgeLabel(value: string) {
   const diffMs = Date.now() - new Date(value).getTime();
@@ -66,8 +119,42 @@ function getPublishedAgeLabel(value: string) {
   return `de ${days} dias`;
 }
 
+function getAnalysisStatusLabel(status: AnalysisStatus, hasInsight: boolean) {
+  if (hasInsight && status === "ready") return "Analizado";
+  if (hasInsight && status === "fallback") return "Fallback";
+
+  switch (status) {
+    case "ready":
+      return "Analizado";
+    case "fallback":
+      return "Fallback";
+    case "failed":
+      return "Fallo";
+    default:
+      return "Pendiente";
+  }
+}
+
+function getAnalysisStatusClass(status: AnalysisStatus, hasInsight: boolean) {
+  if (status === "fallback") {
+    return "ds-status-pending";
+  }
+
+  if (hasInsight || status === "ready") {
+    return "ds-status-ready";
+  }
+
+  if (status === "failed") {
+    return "ds-status-failed";
+  }
+
+  return "bg-surface-elevated text-muted shadow-[var(--shadow-ring-light)]";
+}
+
 
 export default async function ContentPage({ searchParams }: PageProps) {
+  await requireAllowedPageUser();
+
   const params = await searchParams;
   const selectedSection = normalizeSection(params.section);
   const selectedPlatform = normalizePlatform(params.platform);
@@ -75,19 +162,22 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const query = params.q ?? "";
 
   const allConnections = await listPlatformConnections({ includeDisconnected: false });
-  const selectedConnectionId = resolvePreferredConnectionId(
+  const platformConnections =
     selectedPlatform === "all"
       ? []
-      : allConnections.filter((connection) => connection.platform === selectedPlatform),
-    params.connection ?? null,
-  );
+      : allConnections.filter((connection) => connection.platform === selectedPlatform);
+  const selectedConnectionId =
+    params.connection === "all" || !params.connection
+      ? "all"
+      : resolvePreferredConnectionId(platformConnections, params.connection ?? null);
+  const activeConnectionId = selectedConnectionId === "all" ? "all" : selectedConnectionId;
 
-  const overview = await getDashboardOverview("month", selectedPlatform, selectedConnectionId);
+  const overview = await getDashboardOverview("month", selectedPlatform, activeConnectionId);
   const hasSetupIssues = overview.missingEnv.length > 0 || overview.setupIssues.length > 0;
 
   const items = await listContentCatalog({
     platform: selectedPlatform,
-    connectionId: selectedConnectionId,
+    connectionId: activeConnectionId,
     query,
   });
 
@@ -127,18 +217,61 @@ export default async function ContentPage({ searchParams }: PageProps) {
             return (
               <Link
                 key={tab.label}
-                href={tab.href}
-                className={`rounded-full border px-3 py-1 text-[10.5px] font-medium transition-all ${
-                  isActive
-                    ? "border-line-strong bg-surface-elevated text-foreground"
-                    : "border-line text-secondary hover:border-line-strong hover:text-foreground"
-                }`}
+                href={getContentHref({
+                  section: tab.section,
+                  platform: selectedPlatform,
+                  connectionId: activeConnectionId,
+                  query,
+                  sort: selectedSort,
+                })}
+                className={getFilterLinkClass(isActive)}
               >
                 {tab.label}
+                {isActive ? <ActiveUnderline /> : null}
               </Link>
             );
           })}
         </div>
+
+        {selectedPlatform === "instagram" && platformConnections.length > 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <span className="text-[10.5px] font-medium text-secondary">Cuenta:</span>
+            <Link
+              href={getContentHref({
+                section: selectedSection,
+                platform: selectedPlatform,
+                connectionId: "all",
+                query,
+                sort: selectedSort,
+              })}
+              className={getFilterLinkClass(activeConnectionId === "all")}
+            >
+              Todas
+              {activeConnectionId === "all" ? <ActiveUnderline /> : null}
+            </Link>
+            {platformConnections.map((connection) => {
+              const isActive = connection.id === activeConnectionId;
+              return (
+                <Link
+                  key={connection.id}
+                  href={getContentHref({
+                    section: selectedSection,
+                    platform: selectedPlatform,
+                    connectionId: connection.id,
+                    query,
+                    sort: selectedSort,
+                  })}
+                  className={getFilterLinkClass(isActive)}
+                >
+                  {connection.accountUsername ??
+                    connection.displayName ??
+                    connection.accountExternalId}
+                  {isActive ? <ActiveUnderline /> : null}
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
       </section>
 
       {hasSetupIssues ? (
@@ -148,7 +281,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
 
       <section className="animate-in delay-1">
         {visibleReels.length === 0 ? (
-          <article className="glass-panel rounded-[16px] p-6">
+          <article className="ds-card rounded-[var(--r-lg)] p-6">
             <p className="text-[13px] text-muted">No hay contenido disponible en esta seccion.</p>
           </article>
         ) : (
@@ -160,6 +293,8 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const engagement = getItemEngagement(item);
               const title = item.title ?? item.caption ?? "Reel sin titulo";
               const ageLabel = getPublishedAgeLabel(item.publishedAt);
+              const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, Boolean(item.latestInsight));
+              const analysisClass = getAnalysisStatusClass(item.analysisStatus, Boolean(item.latestInsight));
 
               return (
                 <Link
@@ -167,7 +302,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                   href={`/content/${item.id}`}
                   className="glass-panel group overflow-hidden rounded-[12px] transition-all hover:border-line-strong"
                 >
-                  <div className="relative aspect-[4/5] overflow-hidden bg-[#07090c]">
+                  <div className="relative aspect-[4/5] overflow-hidden bg-surface-elevated">
                     {item.thumbnailUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -176,24 +311,30 @@ export default async function ContentPage({ searchParams }: PageProps) {
                         className="h-full w-full object-cover object-center transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.05),rgba(255,255,255,0))] text-[11px] text-muted">
+                      <div className="flex h-full w-full items-center justify-center bg-surface-elevated text-[11px] text-muted">
                         Sin preview
                       </div>
                     )}
 
-                    <span className="absolute left-2 top-2 rounded-full border border-line bg-black/65 px-2 py-0.5 text-[9px] text-white">
+                    <span className="absolute left-2 top-2 rounded-full border border-line bg-surface/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-foreground">
                       +{(engagement / 2).toFixed(1)}
                     </span>
-                    <span className="absolute bottom-1.5 left-2 rounded-full border border-line bg-black/65 px-2 py-0.5 text-[9px] text-white">
+                    <span className="absolute bottom-1.5 left-2 rounded-full border border-line bg-surface/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-foreground">
                       {ageLabel}
                     </span>
-                    <span className="absolute right-2 top-2 rounded-full border border-line bg-black/65 px-2 py-0.5 text-[9px] text-white">
+                    <span className="absolute right-2 top-2 rounded-full border border-line bg-surface/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-foreground">
                       #{index + 1}
                     </span>
                   </div>
 
-                  <div className="space-y-1.5 p-2.5">
-                    <p className="truncate text-[12px] font-medium text-foreground">{title}</p>
+                    <div className="space-y-1.5 p-2.5">
+                      <p className="truncate text-[12px] font-medium text-foreground">{title}</p>
+                      <div className="flex flex-wrap items-center gap-1">
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] ${analysisClass}`}>
+                          <BrainCircuit className="size-3" />
+                          {analysisLabel}
+                        </span>
+                      </div>
                     <div className="flex items-center gap-3 text-[10px] text-secondary">
                       <span className="inline-flex items-center gap-1">
                         <Eye className="size-3" />
@@ -210,10 +351,6 @@ export default async function ContentPage({ searchParams }: PageProps) {
                     </div>
                     <div className="flex items-center justify-between text-[9.5px] text-muted">
                       <span>{formatDateOnly(item.publishedAt)}</span>
-                      <span className="inline-flex items-center gap-1 text-[10px] text-[#6df0d0]">
-                        <ArrowUpRight className="size-3" />
-                        {engagement.toFixed(1)}%
-                      </span>
                     </div>
                   </div>
                 </Link>

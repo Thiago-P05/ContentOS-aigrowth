@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useState, useTransition } from "react";
@@ -58,12 +58,12 @@ export function SyncButton({
   }
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-3">
       <button
         type="button"
         onClick={handleSync}
         disabled={!enabled || isPending}
-        className="inline-flex items-center gap-2 rounded-[var(--r-sm)] border border-line px-3.5 py-2 text-[13px] font-medium text-muted transition hover:border-line-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+        className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium text-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
       >
         {isPending ? (
           <LoaderCircle className="size-3.5 animate-spin" />
@@ -73,7 +73,7 @@ export function SyncButton({
         {label ?? (mode === "full" ? "Sincronizar" : "Refresh dashboard")}
       </button>
       {message ? (
-        <p className={status === "error" ? "text-[12px] text-danger" : "text-[12px] text-muted"}>
+        <p className={status === "done" ? "text-[12px] text-secondary" : "text-[12px] text-muted"}>
           {message}
         </p>
       ) : null}

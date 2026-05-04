@@ -15,15 +15,17 @@ import {
   startOfMonth,
   startOfWeek,
   startOfYear,
+  subDays,
   subMonths,
 } from "date-fns";
 import { es } from "date-fns/locale";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import {
   getDashboardCurrentAnchor,
-  getDashboardPreviousAnchor,
   getDashboardRangeLabel,
 } from "@/lib/dashboard-range";
 import type { DashboardRange } from "@/lib/types";
@@ -31,6 +33,7 @@ import type { DashboardRange } from "@/lib/types";
 type Props = {
   range: DashboardRange;
   selectedAnchor: string | null;
+  currentAnchor?: string | null;
 };
 
 const WEEKDAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"] as const;
@@ -72,63 +75,58 @@ function getPreviewBounds(range: DashboardRange, anchor: Date) {
     case "quarter": {
       const quarterStartMonth = Math.floor(anchor.getMonth() / 3) * 3;
       const start = new Date(anchor.getFullYear(), quarterStartMonth, 1);
-      const end = endOfMonth(new Date(anchor.getFullYear(), quarterStartMonth + 2, 1));
+      const end = endOfMonth(
+        new Date(anchor.getFullYear(), quarterStartMonth + 2, 1),
+      );
       return { start, end };
     }
     case "year": {
       const start = startOfYear(anchor);
       return { start, end: endOfYear(start) };
     }
-    case "all":
-      return null;
     default:
       return null;
   }
 }
 
-export function DashboardDateFilter({ range, selectedAnchor }: Props) {
+export function DashboardDateFilter({
+  range,
+  selectedAnchor,
+  currentAnchor: dataCurrentAnchor,
+}: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
-  const currentAnchor = getDashboardCurrentAnchor();
+
+  const currentAnchor = dataCurrentAnchor ?? getDashboardCurrentAnchor();
   const resolvedAnchor = selectedAnchor ?? currentAnchor;
-  const resolvedAnchorDate = useMemo(() => parseAnchorDate(resolvedAnchor), [resolvedAnchor]);
-  const [localAnchor, setLocalAnchor] = useState(resolvedAnchor);
-  const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(resolvedAnchorDate));
-  const selectedDate = useMemo(() => parseAnchorDate(localAnchor), [localAnchor]);
+  const resolvedAnchorDate = useMemo(
+    () => parseAnchorDate(resolvedAnchor),
+    [resolvedAnchor],
+  );
+  const [visibleMonth, setVisibleMonth] = useState(() =>
+    startOfMonth(resolvedAnchorDate),
+  );
 
+  /* Close on outside click / Escape */
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const onPointerDown = (event: MouseEvent) => {
-      if (!popoverRef.current) {
-        return;
-      }
-      if (!popoverRef.current.contains(event.target as Node)) {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node))
         setOpen(false);
-      }
     };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
     };
-
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
-
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
-
-  const previousAnchor = getDashboardPreviousAnchor(range, resolvedAnchor);
 
   const pushAnchor = (anchor: string) => {
     const next = new URLSearchParams(searchParams.toString());
@@ -137,25 +135,40 @@ export function DashboardDateFilter({ range, selectedAnchor }: Props) {
     setOpen(false);
   };
 
+  const applyDate = (date: Date) => {
+    const anchor = formatAnchorDate(date);
+    setVisibleMonth(startOfMonth(date));
+    pushAnchor(anchor);
+  };
+
   const openPicker = () => {
-    setLocalAnchor(resolvedAnchor);
     setVisibleMonth(startOfMonth(resolvedAnchorDate));
     setOpen(true);
   };
 
+  /* Calendar grid */
   const monthStart = startOfMonth(visibleMonth);
   const monthEnd = endOfMonth(monthStart);
   const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
   const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
   const calendarDays = eachDayOfInterval({ start: gridStart, end: gridEnd });
-  const previewBounds = getPreviewBounds(range, selectedDate);
+  const previewBounds = getPreviewBounds(range, resolvedAnchorDate);
 
-  if (range === "all") {
-    return null;
-  }
+  /* Presets */
+  const today = new Date();
+  const PRESETS = [
+    { label: "Hoy", date: today },
+    { label: "Ayer", date: subDays(today, 1) },
+    { label: "7 días", date: subDays(today, 7) },
+    { label: "30 días", date: subDays(today, 30) },
+    { label: "3 meses", date: subMonths(today, 3) },
+  ];
+
+  if (range === "all") return null;
 
   return (
-    <section className="animate-in delay-1 relative isolate z-[120] flex flex-wrap items-center gap-2">
+    <div className="animate-in delay-1 relative isolate z-[120] flex flex-wrap items-center gap-2">
+      {/* Quick nav: Actual */}
       <button
         type="button"
         onClick={() => pushAnchor(currentAnchor)}
@@ -163,14 +176,8 @@ export function DashboardDateFilter({ range, selectedAnchor }: Props) {
       >
         Actual
       </button>
-      <button
-        type="button"
-        onClick={() => pushAnchor(previousAnchor)}
-        className="rounded-full border border-line bg-surface px-3.5 py-2 text-[12px] text-muted transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
-      >
-        Anterior
-      </button>
 
+      {/* Calendar trigger */}
       <div ref={popoverRef} className="relative">
         <button
           type="button"
@@ -182,124 +189,128 @@ export function DashboardDateFilter({ range, selectedAnchor }: Props) {
         </button>
 
         {open ? (
-          <div className="absolute left-0 top-[calc(100%+10px)] z-[220] w-[21rem] rounded-[16px] border border-line bg-[#090c10] p-3.5 shadow-[0_18px_48px_rgba(0,0,0,0.6)]">
-            <p className="text-[10px] uppercase tracking-[0.12em] text-muted">Fecha ancla</p>
-            <p className="mt-1 text-[12px] text-secondary">Rango activo: {getDashboardRangeLabel(range)}</p>
+          <div className="absolute left-0 top-[calc(100%+8px)] z-[220]">
+            <Card className="overflow-hidden" style={{ width: "296px" }}>
+              <CardContent className="p-3">
+                {/* Range label */}
+                <p className="mb-3 text-[11px] text-muted-foreground">
+                  Rango activo:{" "}
+                  <span className="font-medium text-foreground">
+                    {getDashboardRangeLabel(range)}
+                  </span>
+                </p>
 
-            <div className="mt-3 rounded-[12px] border border-line bg-[#06090d] px-3 py-2.5">
-              <p className="text-[22px] font-semibold leading-none text-white">
-                {formatDisplayDate(localAnchor)}
-              </p>
-            </div>
+                {/* Month navigation */}
+                <div className="mb-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVisibleMonth((m) => subMonths(m, 1))
+                    }
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-surface-elevated hover:text-foreground"
+                    aria-label="Mes anterior"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                  <p className="text-[13px] font-medium text-foreground">
+                    {formatMonthLabel(visibleMonth)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVisibleMonth((m) => addMonths(m, 1))
+                    }
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-surface-elevated hover:text-foreground"
+                    aria-label="Mes siguiente"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                </div>
 
-            <div className="mt-3 rounded-[12px] border border-line bg-[#070a0e] p-2.5">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setVisibleMonth((month) => subMonths(month, 1))}
-                  className="inline-flex size-8 items-center justify-center rounded-full border border-line text-secondary transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
-                  aria-label="Mes anterior"
-                >
-                  <ChevronLeft className="size-4" />
-                </button>
-                <p className="text-[12px] font-medium text-foreground">{formatMonthLabel(visibleMonth)}</p>
-                <button
-                  type="button"
-                  onClick={() => setVisibleMonth((month) => addMonths(month, 1))}
-                  className="inline-flex size-8 items-center justify-center rounded-full border border-line text-secondary transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
-                  aria-label="Mes siguiente"
-                >
-                  <ChevronRight className="size-4" />
-                </button>
-              </div>
-
-              <div className="mt-2.5 grid grid-cols-7 gap-1 text-center text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
-                {WEEKDAY_LABELS.map((label) => (
-                  <span key={label}>{label}</span>
-                ))}
-              </div>
-
-              <div className="mt-1.5 grid grid-cols-7 gap-0 overflow-hidden rounded-[10px]">
-                {calendarDays.map((day, index) => {
-                  const inCurrentMonth = isSameMonth(day, monthStart);
-                  const today = isToday(day);
-                  const inRange = previewBounds
-                    ? !isBefore(day, previewBounds.start) && !isAfter(day, previewBounds.end)
-                    : false;
-                  const isRangeStart = previewBounds
-                    ? isSameDay(day, previewBounds.start)
-                    : false;
-                  const isRangeEnd = previewBounds
-                    ? isSameDay(day, previewBounds.end)
-                    : false;
-                  const isRangeMiddle = inRange && !isRangeStart && !isRangeEnd;
-                  const isRowStart = index % 7 === 0;
-                  const isRowEnd = index % 7 === 6;
-                  const needsLeftRounding = isRangeStart || (isRangeMiddle && isRowStart);
-                  const needsRightRounding = isRangeEnd || (isRangeMiddle && isRowEnd);
-
-                  return (
-                    <button
-                      key={day.toISOString()}
-                      type="button"
-                      onClick={() => setLocalAnchor(formatAnchorDate(day))}
-                      className={[
-                        "h-9 border-0 text-[12px] transition",
-                        isRangeStart || isRangeEnd
-                          ? "bg-[#4ADE80] font-semibold text-black"
-                          : isRangeMiddle
-                            ? "bg-[rgba(74,222,128,0.18)] text-[#d4f7df]"
-                            : inCurrentMonth
-                              ? "text-foreground hover:bg-surface-elevated"
-                              : "text-muted/40 hover:text-muted",
-                        needsLeftRounding ? "rounded-l-[10px]" : "rounded-none",
-                        needsRightRounding ? "rounded-r-[10px]" : "rounded-none",
-                        today && !inRange
-                          ? "shadow-[0_0_0_1px_rgba(255,255,255,0.14)_inset]"
-                          : "",
-                      ].join(" ")}
+                {/* Weekday headers */}
+                <div className="mb-1 grid grid-cols-7 text-center" style={{ width: "7rem * 7" }}>
+                  {WEEKDAY_LABELS.map((label) => (
+                    <span
+                      key={label}
+                      className="w-10 py-1 text-center text-[11px] font-medium text-muted-foreground"
                     >
-                      {format(day, "d")}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      {label}
+                    </span>
+                  ))}
+                </div>
 
-            <p className="mt-3 text-[10.5px] text-muted">
-              Selecciona un dia ancla. El calendario marca todo el periodo del rango activo.
-            </p>
+                {/* Day cells */}
+                <div className="grid grid-cols-7">
+                  {calendarDays.map((day, index) => {
+                    const inCurrentMonth = isSameMonth(day, monthStart);
+                    const todayDay = isToday(day);
+                    const inRange = previewBounds
+                      ? !isBefore(day, previewBounds.start) &&
+                        !isAfter(day, previewBounds.end)
+                      : false;
+                    const isRangeStart = previewBounds
+                      ? isSameDay(day, previewBounds.start)
+                      : false;
+                    const isRangeEnd = previewBounds
+                      ? isSameDay(day, previewBounds.end)
+                      : false;
+                    const isMiddle = inRange && !isRangeStart && !isRangeEnd;
+                    const isRowStart = index % 7 === 0;
+                    const isRowEnd = index % 7 === 6;
 
-            <div className="mt-3 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const today = parseAnchorDate(currentAnchor);
-                  setLocalAnchor(currentAnchor);
-                  setVisibleMonth(startOfMonth(today));
-                }}
-                className="rounded-full border border-line px-3 py-1.5 text-[11px] text-muted transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
-              >
-                Hoy
-              </button>
-              <button
-                type="button"
-                onClick={() => pushAnchor(localAnchor)}
-                className="rounded-full border border-line-strong bg-surface-elevated px-3 py-1.5 text-[11px] font-medium text-foreground transition hover:border-line-accent hover:bg-surface-hover"
-              >
-                Aplicar
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded-full border border-line px-3 py-1.5 text-[11px] text-muted transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
-              >
-                Cerrar
-              </button>
-            </div>
+                    return (
+                      <button
+                        key={day.toISOString()}
+                        type="button"
+                        onClick={() => applyDate(day)}
+                        className={[
+                          "h-9 w-10 text-[12px] transition-colors focus:outline-none",
+                          isRangeStart || isRangeEnd
+                            ? "bg-foreground font-semibold text-background"
+                            : isMiddle
+                              ? "bg-surface-elevated text-foreground"
+                              : inCurrentMonth
+                                ? "text-foreground hover:bg-surface-elevated"
+                                : "text-muted-foreground/40",
+                          isRangeStart || (isMiddle && isRowStart)
+                            ? "rounded-l-md"
+                            : "rounded-none",
+                          isRangeEnd || (isMiddle && isRowEnd)
+                            ? "rounded-r-md"
+                            : "rounded-none",
+                          !inRange && !isRangeStart && !isRangeEnd
+                            ? "rounded-md"
+                            : "",
+                          todayDay && !inRange
+                            ? "ring-1 ring-inset ring-muted-foreground/20"
+                            : "",
+                        ].join(" ")}
+                      >
+                        {format(day, "d")}
+                      </button>
+                    );
+                  })}
+                </div>
+              </CardContent>
+
+              {/* Presets */}
+              <CardFooter className="flex flex-wrap gap-1.5 border-t px-3 py-3">
+                {PRESETS.map((preset) => (
+                  <Button
+                    key={preset.label}
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => applyDate(preset.date)}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </CardFooter>
+            </Card>
           </div>
         ) : null}
       </div>
-    </section>
+    </div>
   );
 }

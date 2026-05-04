@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { flushLangfuse, shutdownLangfuse } from "@/lib/observability/langfuse";
 import { runDashboardSync } from "@/lib/sync/run-full-sync";
 
 function loadLocalEnvFiles() {
@@ -23,5 +24,8 @@ async function main() {
 
 main().catch((error) => {
   console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
+  process.exitCode = 1;
+}).finally(async () => {
+  await flushLangfuse();
+  await shutdownLangfuse();
 });

@@ -1,9 +1,54 @@
 import type { SupabaseErrorLike } from "@/lib/supabase/types";
 
 export const DATABASE_SETUP_ISSUE =
-  "Falta correr supabase/migrations/20260326_init.sql, 20260328_oauth_connections.sql, 20260330_phase2_performance.sql, 20260403_platform_metric_expansion.sql, 20260403_spark_agent_type.sql y 20260404_connection_briefs_and_strategic_analysis.sql en el proyecto de Supabase configurado.";
+  "Falta correr las migraciones pendientes de Supabase en el proyecto configurado.";
 
-export function isSchemaSetupErrorMessage(message: string) {
+export const SUPABASE_UNAVAILABLE_ISSUE =
+  "Supabase no respondió a tiempo. Probá de nuevo en unos minutos.";
+
+function isCloudflareTimeoutMessage(message: string) {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("error code 522") ||
+    normalized.includes("connection timed out") ||
+    normalized.includes("cloudflare") && normalized.includes("timed out")
+  );
+}
+
+function normalizeSupabaseErrorMessage(error: SupabaseErrorLike | string | unknown) {
+  const raw =
+    typeof error === "string"
+      ? error
+      : error && typeof error === "object" && "message" in error
+        ? String((error as { message?: unknown }).message ?? "")
+        : "";
+
+  const message = raw.trim();
+
+  if (!message) {
+    return "Error desconocido de Supabase.";
+  }
+
+  if (message.startsWith("<!DOCTYPE html") || message.startsWith("<html")) {
+    if (isCloudflareTimeoutMessage(message)) {
+      return SUPABASE_UNAVAILABLE_ISSUE;
+    }
+
+    return "Supabase devolvió una respuesta HTML inesperada.";
+  }
+
+  if (isCloudflareTimeoutMessage(message)) {
+    return SUPABASE_UNAVAILABLE_ISSUE;
+  }
+
+  return message;
+}
+
+export function isSchemaSetupErrorMessage(message?: string | null) {
+  if (!message) {
+    return false;
+  }
+
   return (
     message.includes("Could not find the table") ||
     message.includes("schema cache") ||
@@ -18,14 +63,20 @@ export function isSchemaSetupError(error: SupabaseErrorLike) {
     return false;
   }
 
-  return error.code === "PGRST205" || isSchemaSetupErrorMessage(error.message);
+  return error.code === "PGRST205" || isSchemaSetupErrorMessage(normalizeSupabaseErrorMessage(error));
 }
 
 export function isRecoverableSetupError(error: unknown) {
+  const message = error instanceof Error ? error.message : normalizeSupabaseErrorMessage(error);
   return (
     error instanceof Error &&
-    (error.message === DATABASE_SETUP_ISSUE || isSchemaSetupErrorMessage(error.message))
+    (message === DATABASE_SETUP_ISSUE || isSchemaSetupErrorMessage(message))
   );
+}
+
+export function isTransientSupabaseError(error: unknown) {
+  const message = error instanceof Error ? error.message : normalizeSupabaseErrorMessage(error);
+  return message === SUPABASE_UNAVAILABLE_ISSUE;
 }
 
 export function assertNoError(error: SupabaseErrorLike) {
@@ -34,6 +85,6 @@ export function assertNoError(error: SupabaseErrorLike) {
       throw new Error(DATABASE_SETUP_ISSUE);
     }
 
-    throw new Error(error.message);
+    throw new Error(normalizeSupabaseErrorMessage(error));
   }
 }

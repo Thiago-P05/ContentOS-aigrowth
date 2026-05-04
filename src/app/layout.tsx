@@ -1,37 +1,14 @@
 import type { Metadata } from "next";
-import { Baskervville, Cormorant_Garamond, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
 import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  variable: "--font-manrope",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  display: "swap",
-});
-
-const cormorant = Cormorant_Garamond({
-  variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-});
-
-const baskervville = Baskervville({
-  variable: "--font-baskervville",
-  subsets: ["latin"],
-  weight: ["400"],
-  style: ["italic"],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-ibm-plex-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
+const themeInitScript = `(function () { try { const storedTheme = window.localStorage.getItem("content-os.theme"); const theme = storedTheme === "dark" ? "dark" : "light"; document.documentElement.dataset.theme = theme; document.documentElement.style.colorScheme = theme; } catch { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; } })();`;
 
 export const metadata: Metadata = {
   title: "Content OS Local",
-  description: "Dashboard privado para analizar Instagram con Gemini.",
+  description: "Workspace privado para dashboard, contenido y Ask AI.",
 };
 
 export default function RootLayout({
@@ -42,9 +19,12 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      className={`${plusJakartaSans.variable} ${cormorant.variable} ${jetbrainsMono.variable} ${baskervville.variable} h-full antialiased`}
+      data-theme="light"
+      suppressHydrationWarning
+      className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full">
+      <body className="min-h-full bg-background">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <AppShell>{children}</AppShell>
       </body>
     </html>

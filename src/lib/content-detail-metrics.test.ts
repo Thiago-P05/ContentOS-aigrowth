@@ -17,6 +17,15 @@ describe("content detail metrics", () => {
     expect(cards.map((card) => card.value)).toEqual([1200, 110, 12, 8, 14]);
   });
 
+  it("prioriza views sobre reach en la metrica principal", () => {
+    const cards = buildMainMetricCards({
+      views: 70321,
+      reach: 50260,
+    });
+
+    expect(cards[0]?.value).toBe(70321);
+  });
+
   it("agrupa metricas secundarias sin duplicar principales", () => {
     const groups = buildSecondaryMetricGroups({
       reach: 900,

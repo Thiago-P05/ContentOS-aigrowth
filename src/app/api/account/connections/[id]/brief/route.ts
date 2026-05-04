@@ -1,4 +1,5 @@
 ﻿import { upsertPlatformConnectionBrief } from "@/lib/supabase/repository";
+import { enforceApiRouteSecurity, logRouteError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -16,9 +17,14 @@ function readField(formData: FormData, key: string) {
 
 export async function POST(request: Request, { params }: RouteProps) {
   const { id } = await params;
-  const formData = await request.formData();
 
   try {
+    await enforceApiRouteSecurity(request, {
+      bucket: "connection-brief",
+      rateLimit: { limit: 15, windowSeconds: 300 },
+    });
+
+    const formData = await request.formData();
     await upsertPlatformConnectionBrief(id, {
       offer: readField(formData, "offer"),
       idealCustomerProfile: readField(formData, "idealCustomerProfile"),
@@ -33,7 +39,7 @@ export async function POST(request: Request, { params }: RouteProps) {
 
     return NextResponse.redirect(new URL(`/account?briefSaved=${id}`, request.url), 303);
   } catch (error) {
-    const message = encodeURIComponent(error instanceof Error ? error.message : "brief");
-    return NextResponse.redirect(new URL("/account?error=" + message, request.url), 303);
+    logRouteError("api-connection-brief", error);
+    return NextResponse.redirect(new URL("/account?error=brief", request.url), 303);
   }
 }

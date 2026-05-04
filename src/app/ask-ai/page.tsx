@@ -1,0 +1,497 @@
+"use client";
+
+import {
+  PanelRightClose,
+  PanelRightOpen,
+  PlusIcon,
+  Trash2,
+} from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { MarkdownMessage } from "@/components/markdown-message";
+import { Button } from "@/components/ui/button";
+import RuixenMoonChat from "@/components/ui/ruixen-moon-chat";
+import { getAgentDefinition } from "@/lib/agents/definitions";
+import {
+  CONTENT_ASSISTANT_MODEL_OPTIONS,
+  getContentAssistantModelOption,
+  type ContentAssistantModelKey,
+} from "@/lib/agents/model-options";
+import type { AgentMessage, AgentThread } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const CHAT_PANEL_STORAGE_KEY = "ask-ai.chat-panel-hidden";
+
+async function fetchJson<T>(input: RequestInfo, init?: RequestInit) {
+  const response = await fetch(input, init);
+  const payload = (await response.json()) as T & { error?: string };
+  if (!response.ok) throw new Error(payload.error || "Request failed");
+  return payload;
+}
+
+function formatMessageTime(value: string) {
+  return new Intl.DateTimeFormat("es-AR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+function formatThreadDate(value: string) {
+  return new Intl.DateTimeFormat("es-AR", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(value));
+}
+
+function metadataNumber(metadata: Record<string, unknown>, key: string) {
+  const usage = metadata.usage;
+  if (!usage || typeof usage !== "object") return null;
+  const value = (usage as Record<string, unknown>)[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function metadataString(metadata: Record<string, unknown>, key: string) {
+  const usage = metadata.usage;
+  if (!usage || typeof usage !== "object") return null;
+  const value = (usage as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function directMetadataString(metadata: Record<string, unknown>, key: string) {
+  const value = metadata[key];
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function formatDurationMs(value: number) {
+  if (value < 1000) return `${Math.round(value)} ms`;
+  return `${(value / 1000).toFixed(1)} s`;
+}
+
+function formatUsd(value: number) {
+  if (value > 0 && value < 0.01) {
+    return `$${value.toFixed(6)}`;
+  }
+
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 4,
+  }).format(value);
+}
+
+function formatAssistantMeta(message: AgentMessage) {
+  const parts = [formatMessageTime(message.createdAt)];
+  const durationMs = metadataNumber(message.metadata, "durationMs");
+  const totalTokens = metadataNumber(message.metadata, "totalTokens");
+  const totalCostUsd = metadataNumber(message.metadata, "totalCostUsd");
+  const provider = directMetadataString(message.metadata, "provider");
+  const model =
+    directMetadataString(message.metadata, "modelCompany") ??
+    (provider === "gemini" ? "Google" : null) ??
+    metadataString(message.metadata, "provider");
+
+  if (durationMs !== null) parts.push(formatDurationMs(durationMs));
+  if (totalTokens !== null) {
+    parts.push(`${new Intl.NumberFormat("es-AR").format(totalTokens)} tokens`);
+  }
+  if (totalCostUsd !== null) parts.push(formatUsd(totalCostUsd));
+  if (model) parts.push(model);
+
+  return parts.join(" · ");
+}
+
+function AskAIPageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedThreadId = searchParams.get("thread");
+  const agent = getAgentDefinition("content_assistant");
+
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(
+    requestedThreadId,
+  );
+  const [threads, setThreads] = useState<AgentThread[]>([]);
+  const [messages, setMessages] = useState<AgentMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [chatPanelHidden, setChatPanelHidden] = useState(false);
+  const [selectedModelKey, setSelectedModelKey] =
+    useState<ContentAssistantModelKey>("openai");
+  const messagesViewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      setChatPanelHidden(
+        window.localStorage.getItem(CHAT_PANEL_STORAGE_KEY) === "true",
+      );
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        CHAT_PANEL_STORAGE_KEY,
+        String(chatPanelHidden),
+      );
+    } catch {}
+  }, [chatPanelHidden]);
+
+  useEffect(() => {
+    void fetchJson<{ threads: AgentThread[] }>(
+      "/api/agents/threads?agentType=content_assistant",
+    )
+      .then((payload) => {
+        setThreads(payload.threads);
+      })
+      .catch(() => undefined);
+  }, [selectedThreadId]);
+
+  useEffect(() => {
+    setSelectedThreadId(requestedThreadId);
+
+    if (!requestedThreadId) {
+      setMessages([]);
+      setError(null);
+      return;
+    }
+
+    setError(null);
+    void fetchJson<{ messages: AgentMessage[] }>(
+      `/api/agents/threads/${requestedThreadId}/messages`,
+    )
+      .then((payload) => {
+        setMessages(payload.messages);
+      })
+      .catch((currentError) => {
+        setError(
+          currentError instanceof Error
+            ? currentError.message
+            : "No se pudieron cargar los mensajes.",
+        );
+      });
+  }, [requestedThreadId]);
+
+  useEffect(() => {
+    const element = messagesViewportRef.current;
+    if (!element) return;
+    requestAnimationFrame(() => {
+      element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
+    });
+  }, [messages]);
+
+  const selectedModel = getContentAssistantModelOption(selectedModelKey);
+  const hasMessages = messages.length > 0;
+
+  async function handleSend(rawContent: string) {
+    const content = rawContent.trim();
+    if (!content || isSending) return;
+
+    setError(null);
+    setIsSending(true);
+
+    try {
+      let threadId = selectedThreadId;
+
+      if (!threadId) {
+        const created = await fetchJson<{ thread: AgentThread }>("/api/agents/threads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "Nuevo chat",
+            platform: agent.defaultPlatform,
+            agentType: "content_assistant",
+          }),
+        });
+        threadId = created.thread.id;
+        setSelectedThreadId(threadId);
+        setThreads((current) => [created.thread, ...current]);
+        router.replace(`/ask-ai?thread=${threadId}`);
+      }
+
+      if (!threadId) return;
+
+      const optimisticUserMessage: AgentMessage = {
+        id: `local-user-${crypto.randomUUID()}`,
+        threadId,
+        role: "user",
+        content,
+        model: null,
+        metadata: { optimistic: true },
+        createdAt: new Date().toISOString(),
+      };
+
+      const optimisticAssistantMessage: AgentMessage = {
+        id: `pending-assistant-${crypto.randomUUID()}`,
+        threadId,
+        role: "assistant",
+        content: "",
+        model: null,
+        metadata: { typing: true },
+        createdAt: new Date().toISOString(),
+      };
+
+      setMessages((current) => [
+        ...current,
+        optimisticUserMessage,
+        optimisticAssistantMessage,
+      ]);
+      setDraft("");
+
+      const payload = await fetchJson<{ messages: AgentMessage[] }>(
+        `/api/agents/threads/${threadId}/messages`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content,
+            provider: selectedModel.provider,
+            modelKey: selectedModel.id,
+          }),
+        },
+      );
+
+      setMessages(payload.messages);
+      void fetchJson<{ threads: AgentThread[] }>(
+        "/api/agents/threads?agentType=content_assistant",
+      )
+        .then((threadsPayload) => {
+          setThreads(threadsPayload.threads);
+        })
+        .catch(() => undefined);
+    } catch (currentError) {
+      setDraft(content);
+      setMessages((current) =>
+        current.filter((message) => message.metadata.typing !== true),
+      );
+      setError(
+        currentError instanceof Error
+          ? currentError.message
+          : "No se pudo responder en Ask AI.",
+      );
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  function handleNewChat() {
+    setSelectedThreadId(null);
+    setMessages([]);
+    setDraft("");
+    setError(null);
+    router.replace("/ask-ai");
+  }
+
+  function handleSelectThread(threadId: string) {
+    setSelectedThreadId(threadId);
+    setError(null);
+    router.replace(`/ask-ai?thread=${threadId}`);
+  }
+
+  async function handleDeleteThread(threadId: string) {
+    try {
+      await fetchJson(`/api/agents/threads/${threadId}`, { method: "DELETE" });
+      setThreads((current) => current.filter((t) => t.id !== threadId));
+      if (selectedThreadId === threadId) {
+        handleNewChat();
+      }
+    } catch {}
+  }
+
+  const modelOptions = CONTENT_ASSISTANT_MODEL_OPTIONS.map((option) => ({
+    id: option.id,
+    label: option.company,
+  }));
+
+  const topLeft = (
+    <div className="flex items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        onClick={handleNewChat}
+        className="rounded-full border-neutral-700 bg-black/50 text-neutral-300 hover:text-white hover:bg-neutral-700"
+      >
+        <PlusIcon className="w-4 h-4" />
+        <span className="text-xs">Nuevo</span>
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setChatPanelHidden((current) => !current)}
+        className="rounded-full border-neutral-700 bg-black/50 text-neutral-300 hover:text-white hover:bg-neutral-700"
+      >
+        {chatPanelHidden ? (
+          <PanelRightOpen className="w-4 h-4" />
+        ) : (
+          <PanelRightClose className="w-4 h-4" />
+        )}
+        <span className="text-xs">Chats</span>
+      </Button>
+    </div>
+  );
+
+  const aboveInput = error ? (
+    <div className="rounded-[16px] border border-red-400/20 bg-red-500/10 px-4 py-3 text-[13px] text-red-100">
+      {error}
+    </div>
+  ) : null;
+
+  const content = hasMessages ? (
+    <div className="mx-auto w-full max-w-3xl space-y-6">
+      {messages.map((message) => {
+        const isUser = message.role === "user";
+        const isTyping = message.metadata.typing === true;
+
+        return (
+          <article
+            key={message.id}
+            className={cn("flex w-full", isUser ? "justify-end" : "justify-start")}
+          >
+            <div
+              className={cn(
+                "max-w-[min(72ch,82%)] rounded-[22px] border px-5 py-4 backdrop-blur-md",
+                isUser
+                  ? "border-neutral-700 bg-black/60 text-white"
+                  : "border-black bg-black/45 text-neutral-100",
+              )}
+            >
+              {!isUser ? (
+                <p className="mb-3 text-[11px] font-medium tracking-[0.08em] text-neutral-400">
+                  Mimir AI
+                </p>
+              ) : null}
+
+              {isTyping ? (
+                <div className="flex items-center gap-1.5 py-1 text-white">
+                  <span className="size-2 rounded-full bg-current/75 [animation:pulse_1s_ease-in-out_infinite]" />
+                  <span className="size-2 rounded-full bg-current/75 [animation:pulse_1s_ease-in-out_infinite] [animation-delay:150ms]" />
+                  <span className="size-2 rounded-full bg-current/75 [animation:pulse_1s_ease-in-out_infinite] [animation-delay:300ms]" />
+                </div>
+              ) : isUser ? (
+                <div className="whitespace-pre-wrap text-[15px] leading-7 text-white">
+                  {message.content}
+                </div>
+              ) : (
+                <MarkdownMessage content={message.content} />
+              )}
+
+              <p className="mt-3 text-[11px] text-neutral-400">
+                {isUser
+                  ? formatMessageTime(message.createdAt)
+                  : formatAssistantMeta(message)}
+              </p>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  ) : null;
+
+  const chatPanel = !chatPanelHidden ? (
+    <aside className="absolute left-0 top-0 bottom-0 z-20 hidden w-[280px] flex-col border-r border-neutral-800 bg-black lg:flex">
+      <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-4">
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">
+            Historial
+          </p>
+          <p className="mt-1 text-sm font-medium text-white">
+            Chats
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setChatPanelHidden(true)}
+          className="flex size-7 items-center justify-center rounded-md text-neutral-500 transition hover:bg-white/10 hover:text-white"
+          aria-label="Ocultar panel de chats"
+        >
+          <PanelRightClose className="size-4" />
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div className="space-y-0.5">
+          <button
+            type="button"
+            onClick={handleNewChat}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-[12px] px-3 py-2.5 text-left transition",
+              !selectedThreadId
+                ? "bg-white/10 text-white"
+                : "text-neutral-400 hover:bg-white/5 hover:text-white",
+            )}
+          >
+            <PlusIcon className="size-4 shrink-0" />
+            <span className="truncate text-[13px] font-medium">Nuevo chat</span>
+          </button>
+
+          {threads.map((thread) => {
+            const isActive = thread.id === selectedThreadId;
+            return (
+              <div key={thread.id} className="group relative">
+                <button
+                  type="button"
+                  onClick={() => handleSelectThread(thread.id)}
+                  className={cn(
+                    "flex w-full flex-col rounded-[12px] px-3 py-2.5 text-left transition",
+                    isActive
+                      ? "bg-white/10 text-white"
+                      : "text-neutral-400 hover:bg-white/5 hover:text-white",
+                  )}
+                >
+                  <span className="truncate text-[13px] font-medium">
+                    {thread.title}
+                  </span>
+                  <span className="mt-0.5 text-[11px] text-neutral-500">
+                    {formatThreadDate(thread.updatedAt)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteThread(thread.id);
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 flex size-7 items-center justify-center rounded-md text-neutral-600 opacity-0 transition hover:bg-white/10 hover:text-red-400 group-hover:opacity-100"
+                  aria-label="Eliminar chat"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </aside>
+  ) : null;
+
+  return (
+    <div className="relative">
+      <RuixenMoonChat
+        title="Mimir AI"
+        subtitle="Pregunta lo que quieras..."
+        value={draft}
+        onValueChange={setDraft}
+        onSend={handleSend}
+        placeholder="Pregunta lo que quieras..."
+        disabled={isSending}
+        isLoading={isSending}
+        showWelcome={!hasMessages}
+        content={content}
+        contentRef={messagesViewportRef}
+        topLeft={topLeft}
+        aboveInput={aboveInput}
+        modelOptions={modelOptions}
+        selectedModelKey={selectedModelKey}
+        onModelChange={(key) => setSelectedModelKey(key as ContentAssistantModelKey)}
+      />
+      {chatPanel}
+    </div>
+  );
+}
+
+export default function AskAIPage() {
+  return (
+    <Suspense fallback={<div className="h-screen bg-black" />}>
+      <AskAIPageInner />
+    </Suspense>
+  );
+}

@@ -2,6 +2,8 @@ import {
   DEFAULT_GEMINI_EMBEDDING_MODEL,
   DEFAULT_GEMINI_TEXT_MODEL,
   DEFAULT_GEMINI_TRANSCRIPTION_MODEL,
+  DEFAULT_OPENROUTER_ANALYSIS_MODEL,
+  DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL,
 } from "@/lib/constants";
 import type { Platform } from "@/lib/types";
 import { z } from "zod";
@@ -13,6 +15,8 @@ function normalizeEnvValue(value: string | undefined) {
 
 const envSchema = z.object({
   APP_URL: z.string().url().optional(),
+  ALLOWED_USER_EMAIL: z.string().email().optional(),
+  ALLOWED_USER_ID: z.string().min(1).optional(),
   AUTH_USERNAME: z.string().min(1).optional(),
   AUTH_PASSWORD: z.string().min(1).optional(),
   AUTH_SECRET: z.string().min(1).optional(),
@@ -30,9 +34,39 @@ const envSchema = z.object({
   OPENAI_API_KEY: z.string().min(1).optional(),
   OPENAI_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
   OPENAI_TEXT_MODEL: z.string().min(1).default("gpt-5-mini"),
-  SPARK_PROVIDER: z.enum(["gemini", "openai", "lmstudio"]).default("gemini"),
-  LMSTUDIO_MODEL: z.string().min(1).optional(),
-  LMSTUDIO_BASE_URL: z.string().url().default("http://127.0.0.1:1234/v1"),
+  OPENROUTER_API_KEY: z.string().min(1).optional(),
+  OPENROUTER_API_KEY_ANALYSIS: z.string().min(1).optional(),
+  OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA: z.string().min(1).optional(),
+  OPENROUTER_API_KEY_TRANSCRIPTION: z.string().min(1).optional(),
+  OPENROUTER_BASE_URL: z.string().url().default("https://openrouter.ai/api/v1"),
+  OPENROUTER_ANALYSIS_MODEL: z
+    .string()
+    .min(1)
+    .default(DEFAULT_OPENROUTER_ANALYSIS_MODEL),
+  OPENROUTER_ANALYSIS_COMPETENCIA_MODEL: z
+    .string()
+    .min(1)
+    .default(DEFAULT_OPENROUTER_ANALYSIS_MODEL),
+  OPENROUTER_TRANSCRIPTION_MODEL: z
+    .string()
+    .min(1)
+    .default(DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL),
+  CONTENT_ASSISTANT_OPENAI_API_KEY: z.string().min(1).optional(),
+  CONTENT_ASSISTANT_XAI_API_KEY: z.string().min(1).optional(),
+  CONTENT_ASSISTANT_ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  CONTENT_ASSISTANT_GROK_MODEL: z.string().min(1).default("x-ai/grok-4.1-fast"),
+  CONTENT_ASSISTANT_CLAUDE_MODEL: z.string().min(1).default("anthropic/claude-sonnet-4.6"),
+  CONTENT_ASSISTANT_OPENAI_MODEL: z.string().min(1).default("openai/gpt-5-mini"),
+  LANGFUSE_PUBLIC_KEY: z.string().min(1).optional(),
+  LANGFUSE_SECRET_KEY: z.string().min(1).optional(),
+  LANGFUSE_BASE_URL: z.string().url().default("https://cloud.langfuse.com"),
+  LANGFUSE_ENABLED: z.enum(["true", "false"]).optional(),
+  LANGFUSE_DEBUG: z.enum(["true", "false"]).optional(),
+  APIFY_TOKEN: z.string().min(1).optional(),
+  APIFY_INSTAGRAM_ACTOR_ID: z.string().min(1).optional(),
+  OPUSCLIP_API_KEY: z.string().min(1).optional(),
+  OPUSCLIP_ORG_ID: z.string().min(1).optional(),
+  OPUSCLIP_API_BASE_URL: z.string().url().default("https://api.opus.pro/api"),
   INSTAGRAM_CLIENT_ID: z.string().min(1).optional(),
   INSTAGRAM_CLIENT_SECRET: z.string().min(1).optional(),
   INSTAGRAM_ACCESS_TOKEN: z.string().min(1).optional(),
@@ -46,6 +80,8 @@ const envSchema = z.object({
   TIKTOK_CLIENT_SECRET: z.string().min(1).optional(),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  UPSTASH_REDIS_REST_URL: z.string().url().optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
   // IDs de conexión separados por coma que NO deben generar análisis de IA
   // Útil para evitar doble análisis cuando el mismo contenido se publica en múltiples plataformas
   SKIP_AI_ANALYSIS_CONNECTIONS: z.string().optional(),
@@ -54,6 +90,8 @@ const envSchema = z.object({
 export function getEnv() {
   return envSchema.parse({
     APP_URL: normalizeEnvValue(process.env.APP_URL),
+    ALLOWED_USER_EMAIL: normalizeEnvValue(process.env.ALLOWED_USER_EMAIL),
+    ALLOWED_USER_ID: normalizeEnvValue(process.env.ALLOWED_USER_ID),
     AUTH_USERNAME: normalizeEnvValue(process.env.AUTH_USERNAME),
     AUTH_PASSWORD: normalizeEnvValue(process.env.AUTH_PASSWORD),
     AUTH_SECRET: normalizeEnvValue(process.env.AUTH_SECRET),
@@ -65,9 +103,34 @@ export function getEnv() {
     OPENAI_API_KEY: normalizeEnvValue(process.env.OPENAI_API_KEY),
     OPENAI_BASE_URL: normalizeEnvValue(process.env.OPENAI_BASE_URL),
     OPENAI_TEXT_MODEL: normalizeEnvValue(process.env.OPENAI_TEXT_MODEL),
-    SPARK_PROVIDER: normalizeEnvValue(process.env.SPARK_PROVIDER),
-    LMSTUDIO_BASE_URL: normalizeEnvValue(process.env.LMSTUDIO_BASE_URL),
-    LMSTUDIO_MODEL: normalizeEnvValue(process.env.LMSTUDIO_MODEL),
+    OPENROUTER_API_KEY: normalizeEnvValue(process.env.OPENROUTER_API_KEY),
+    OPENROUTER_API_KEY_ANALYSIS: normalizeEnvValue(process.env.OPENROUTER_API_KEY_ANALYSIS),
+    OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA: normalizeEnvValue(
+      process.env.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA,
+    ),
+    OPENROUTER_API_KEY_TRANSCRIPTION: normalizeEnvValue(process.env.OPENROUTER_API_KEY_TRANSCRIPTION),
+    OPENROUTER_BASE_URL: normalizeEnvValue(process.env.OPENROUTER_BASE_URL),
+    OPENROUTER_ANALYSIS_MODEL: normalizeEnvValue(process.env.OPENROUTER_ANALYSIS_MODEL),
+    OPENROUTER_ANALYSIS_COMPETENCIA_MODEL: normalizeEnvValue(
+      process.env.OPENROUTER_ANALYSIS_COMPETENCIA_MODEL,
+    ),
+    OPENROUTER_TRANSCRIPTION_MODEL: normalizeEnvValue(process.env.OPENROUTER_TRANSCRIPTION_MODEL),
+    CONTENT_ASSISTANT_OPENAI_API_KEY: normalizeEnvValue(process.env.CONTENT_ASSISTANT_OPENAI_API_KEY),
+    CONTENT_ASSISTANT_XAI_API_KEY: normalizeEnvValue(process.env.CONTENT_ASSISTANT_XAI_API_KEY),
+    CONTENT_ASSISTANT_ANTHROPIC_API_KEY: normalizeEnvValue(process.env.CONTENT_ASSISTANT_ANTHROPIC_API_KEY),
+    CONTENT_ASSISTANT_GROK_MODEL: normalizeEnvValue(process.env.CONTENT_ASSISTANT_GROK_MODEL),
+    CONTENT_ASSISTANT_CLAUDE_MODEL: normalizeEnvValue(process.env.CONTENT_ASSISTANT_CLAUDE_MODEL),
+    CONTENT_ASSISTANT_OPENAI_MODEL: normalizeEnvValue(process.env.CONTENT_ASSISTANT_OPENAI_MODEL),
+    LANGFUSE_PUBLIC_KEY: normalizeEnvValue(process.env.LANGFUSE_PUBLIC_KEY),
+    LANGFUSE_SECRET_KEY: normalizeEnvValue(process.env.LANGFUSE_SECRET_KEY),
+    LANGFUSE_BASE_URL: normalizeEnvValue(process.env.LANGFUSE_BASE_URL),
+    LANGFUSE_ENABLED: normalizeEnvValue(process.env.LANGFUSE_ENABLED)?.toLowerCase(),
+    LANGFUSE_DEBUG: normalizeEnvValue(process.env.LANGFUSE_DEBUG)?.toLowerCase(),
+    APIFY_TOKEN: normalizeEnvValue(process.env.APIFY_TOKEN),
+    APIFY_INSTAGRAM_ACTOR_ID: normalizeEnvValue(process.env.APIFY_INSTAGRAM_ACTOR_ID),
+    OPUSCLIP_API_KEY: normalizeEnvValue(process.env.OPUSCLIP_API_KEY),
+    OPUSCLIP_ORG_ID: normalizeEnvValue(process.env.OPUSCLIP_ORG_ID),
+    OPUSCLIP_API_BASE_URL: normalizeEnvValue(process.env.OPUSCLIP_API_BASE_URL),
     INSTAGRAM_CLIENT_ID: normalizeEnvValue(process.env.INSTAGRAM_CLIENT_ID),
     INSTAGRAM_CLIENT_SECRET: normalizeEnvValue(process.env.INSTAGRAM_CLIENT_SECRET),
     INSTAGRAM_ACCESS_TOKEN: normalizeEnvValue(process.env.INSTAGRAM_ACCESS_TOKEN),
@@ -78,6 +141,8 @@ export function getEnv() {
     TIKTOK_CLIENT_SECRET: normalizeEnvValue(process.env.TIKTOK_CLIENT_SECRET),
     SUPABASE_URL: normalizeEnvValue(process.env.SUPABASE_URL),
     SUPABASE_SERVICE_ROLE_KEY: normalizeEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY),
+    UPSTASH_REDIS_REST_URL: normalizeEnvValue(process.env.UPSTASH_REDIS_REST_URL),
+    UPSTASH_REDIS_REST_TOKEN: normalizeEnvValue(process.env.UPSTASH_REDIS_REST_TOKEN),
     SKIP_AI_ANALYSIS_CONNECTIONS: normalizeEnvValue(process.env.SKIP_AI_ANALYSIS_CONNECTIONS),
   });
 }
@@ -92,13 +157,18 @@ export const env = new Proxy({} as ReturnType<typeof getEnv>, {
 export function getMissingEnvKeys() {
   const current = getEnv();
   const hasLegacyInstagram = Boolean(current.INSTAGRAM_ACCESS_TOKEN && current.INSTAGRAM_USER_ID);
+  const hasOpenRouterAnalysisKey = Boolean(current.OPENROUTER_API_KEY_ANALYSIS || current.OPENROUTER_API_KEY);
+  const hasOpenRouterTranscriptionKey = Boolean(
+    current.OPENROUTER_API_KEY_TRANSCRIPTION || current.OPENROUTER_API_KEY,
+  );
 
   return [
     !current.SUPABASE_URL && "SUPABASE_URL",
     !current.SUPABASE_SERVICE_ROLE_KEY && "SUPABASE_SERVICE_ROLE_KEY",
     !(current.CONNECTION_ENCRYPTION_SECRET || current.AUTH_SECRET || hasLegacyInstagram) &&
       "CONNECTION_ENCRYPTION_SECRET",
-    !current.GEMINI_API_KEY && "GEMINI_API_KEY",
+    !hasOpenRouterAnalysisKey && "OPENROUTER_API_KEY_ANALYSIS",
+    !hasOpenRouterTranscriptionKey && "OPENROUTER_API_KEY_TRANSCRIPTION",
   ].filter(Boolean) as string[];
 }
 
@@ -131,6 +201,95 @@ export function hasGeminiConfig() {
   return Boolean(getEnv().GEMINI_API_KEY);
 }
 
+export function hasOpenRouterConfig() {
+  const current = getEnv();
+  return Boolean(
+    (current.OPENROUTER_API_KEY_ANALYSIS || current.OPENROUTER_API_KEY) &&
+      (current.OPENROUTER_API_KEY_TRANSCRIPTION || current.OPENROUTER_API_KEY),
+  );
+}
+
+export function hasOpenRouterAnalysisConfig() {
+  const current = getEnv();
+  return Boolean(current.OPENROUTER_API_KEY_ANALYSIS || current.OPENROUTER_API_KEY);
+}
+
+export function hasOpenRouterCompetitionAnalysisConfig() {
+  const current = getEnv();
+  return Boolean(
+    current.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA ||
+      current.OPENROUTER_API_KEY_ANALYSIS ||
+      current.OPENROUTER_API_KEY,
+  );
+}
+
+export function getContentAssistantOpenAIApiKey() {
+  const current = getEnv();
+  return current.CONTENT_ASSISTANT_OPENAI_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
+}
+
+export function getContentAssistantXaiApiKey() {
+  const current = getEnv();
+  return current.CONTENT_ASSISTANT_XAI_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
+}
+
+export function getContentAssistantAnthropicApiKey() {
+  const current = getEnv();
+  return current.CONTENT_ASSISTANT_ANTHROPIC_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
+}
+
+export function hasApifyCompetitionConfig() {
+  const current = getEnv();
+  return Boolean(current.APIFY_TOKEN && current.APIFY_INSTAGRAM_ACTOR_ID);
+}
+
+export function getCompetitionMissingEnvKeys() {
+  const current = getEnv();
+
+  return [
+    !current.SUPABASE_URL && "SUPABASE_URL",
+    !current.SUPABASE_SERVICE_ROLE_KEY && "SUPABASE_SERVICE_ROLE_KEY",
+    !current.APIFY_TOKEN && "APIFY_TOKEN",
+    !current.APIFY_INSTAGRAM_ACTOR_ID && "APIFY_INSTAGRAM_ACTOR_ID",
+    !hasOpenRouterCompetitionAnalysisConfig() && "OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA",
+  ].filter(Boolean) as string[];
+}
+
+export function hasOpusClipConfig() {
+  return Boolean(getEnv().OPUSCLIP_API_KEY);
+}
+
+export function getAutomationMissingEnvKeys() {
+  const current = getEnv();
+
+  return [
+    !current.SUPABASE_URL && "SUPABASE_URL",
+    !current.SUPABASE_SERVICE_ROLE_KEY && "SUPABASE_SERVICE_ROLE_KEY",
+    !current.OPUSCLIP_API_KEY && "OPUSCLIP_API_KEY",
+  ].filter(Boolean) as string[];
+}
+
+export function getSuperAssistantMissingEnvKeys() {
+  const current = getEnv();
+  const hasOpenRouterAnalysisKey = Boolean(
+    current.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA ||
+      current.OPENROUTER_API_KEY_ANALYSIS ||
+      current.OPENROUTER_API_KEY,
+  );
+  const hasOpenRouterTranscriptionKey = Boolean(
+    current.OPENROUTER_API_KEY_TRANSCRIPTION || current.OPENROUTER_API_KEY,
+  );
+
+  return [
+    !current.SUPABASE_URL && "SUPABASE_URL",
+    !current.SUPABASE_SERVICE_ROLE_KEY && "SUPABASE_SERVICE_ROLE_KEY",
+    !current.APIFY_TOKEN && "APIFY_TOKEN",
+    !current.APIFY_INSTAGRAM_ACTOR_ID && "APIFY_INSTAGRAM_ACTOR_ID",
+    !hasOpenRouterAnalysisKey && "OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA",
+    !hasOpenRouterTranscriptionKey && "OPENROUTER_API_KEY_TRANSCRIPTION",
+  ].filter(Boolean) as string[];
+}
+
 export function isAIAnalysisSkippedForConnection(connectionId: string) {
   const raw = getEnv().SKIP_AI_ANALYSIS_CONNECTIONS;
   if (!raw) return false;
@@ -139,10 +298,6 @@ export function isAIAnalysisSkippedForConnection(connectionId: string) {
 
 export function hasOpenAIConfig() {
   return Boolean(getEnv().OPENAI_API_KEY);
-}
-
-export function hasLmStudioConfig() {
-  return Boolean(getEnv().LMSTUDIO_BASE_URL);
 }
 
 export function hasConnectionCryptoConfig() {

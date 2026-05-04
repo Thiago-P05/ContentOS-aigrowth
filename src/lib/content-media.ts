@@ -1,4 +1,4 @@
-import type { ContentItem, Platform } from "@/lib/types";
+import type { ContentItem, Platform, TextAsset } from "@/lib/types";
 
 type RawInstagramChild = {
   id?: unknown;
@@ -80,6 +80,58 @@ export function getContentKind(
   }
 }
 
+export function isInstagramReelEligibleForTranscript(
+  item: Pick<ContentItem, "platform" | "mediaUrl" | "rawPayload">,
+) {
+  if (item.platform !== "instagram" || !item.mediaUrl) {
+    return false;
+  }
+
+  if (asString(item.rawPayload.media_product_type) === "REELS") {
+    return true;
+  }
+
+  return getContentKind(item.platform, item.rawPayload) === "Reel";
+}
+
+export function isVideoEligibleForTranscript(
+  item: Pick<ContentItem, "platform" | "mediaUrl" | "rawPayload">,
+) {
+  if (!item.mediaUrl) {
+    return false;
+  }
+
+  if (item.platform === "tiktok") {
+    return true;
+  }
+
+  if (item.platform !== "instagram") {
+    return false;
+  }
+
+  const kind = getContentKind(item.platform, item.rawPayload);
+  return kind === "Reel" || kind === "Video";
+}
+
+export function isContentEligibleForAIBackfill(
+  item: Pick<ContentItem, "platform" | "rawPayload">,
+) {
+  const kind = getContentKind(item.platform, item.rawPayload);
+  return kind === "Reel" || kind === "Video" || kind === "Carrusel";
+}
+
+export function getTranscriptTextAsset(
+  textAssets: Array<Pick<TextAsset, "sourceType" | "content"> & Partial<TextAsset>>,
+) {
+  return (
+    textAssets.find(
+      (textAsset) =>
+        textAsset.sourceType === "transcript" &&
+        typeof textAsset.content === "string" &&
+        textAsset.content.trim().length > 0,
+    ) ?? null
+  );
+}
 export function getContentPreviewAssets(
   item: Pick<
     ContentItem,

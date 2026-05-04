@@ -1,0 +1,128 @@
+import { BrainCircuit } from "lucide-react";
+import { getInsightEvidenceModeNote } from "@/lib/ai/insight-display";
+import { formatDateTime } from "@/lib/format";
+import type { AIInsight, AnalysisStatus } from "@/lib/types";
+
+type Props = {
+  insight: AIInsight | null;
+  status: AnalysisStatus;
+  updatedAt: string | null;
+  error?: string | null;
+};
+
+function getStatusLabel(status: AnalysisStatus, hasInsight: boolean) {
+  if (hasInsight && status === "ready") return "Analizado";
+  if (hasInsight && status === "fallback") return "Fallback";
+
+  switch (status) {
+    case "ready":
+      return "Analizado";
+    case "fallback":
+      return "Fallback";
+    case "failed":
+      return "Fallo";
+    default:
+      return "Pendiente";
+  }
+}
+
+function AnalysisList({ label, items }: { label: string; items: string[] }) {
+  if (items.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-secondary">
+        {label}
+      </p>
+      <ul className="space-y-1.5 text-[12px] leading-5 text-foreground">
+        {items.slice(0, 5).map((item) => (
+          <li key={item} className="border-l border-line pl-3">
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function AIAnalysisCard({ insight, status, updatedAt, error }: Props) {
+  const statusLabel = getStatusLabel(status, Boolean(insight));
+  const evidenceNote = insight ? getInsightEvidenceModeNote(insight.evidenceMode) : null;
+
+  return (
+    <div>
+      <div className="mb-4 flex items-center gap-2">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#b3f36d]" />
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+          Analisis de IA
+        </p>
+      </div>
+
+      <div className="glass-panel rounded-[var(--r-md)] px-5 py-4">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-foreground">
+            <BrainCircuit className="size-3" />
+            {statusLabel}
+          </span>
+          {insight?.model ? <span>Modelo: {insight.model}</span> : null}
+          {updatedAt ? <span>Actualizado: {formatDateTime(updatedAt)}</span> : null}
+          {insight ? <span>Confianza: {Math.round(insight.confidence * 100)}%</span> : null}
+        </div>
+
+        {insight ? (
+          <div className="mt-4 space-y-5">
+            <p className="whitespace-pre-wrap text-[13px] leading-6 text-foreground">
+              {insight.summary}
+            </p>
+
+            {evidenceNote ? (
+              <p className="rounded-[var(--r-sm)] border border-line bg-surface-elevated/60 px-3 py-2 text-[11px] leading-5 text-muted">
+                {evidenceNote}
+              </p>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <AnalysisList label="Fortalezas" items={insight.strengths} />
+              <AnalysisList label="Debilidades" items={insight.weaknesses} />
+              <AnalysisList label="Mejoras" items={insight.improvements} />
+              <AnalysisList label="Temas" items={insight.topics} />
+            </div>
+
+            {insight.hooks.length > 0 || insight.hookAssessment ? (
+              <div className="rounded-[var(--r-sm)] border border-line bg-surface-elevated/60 px-3 py-3">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-secondary">
+                  Hook
+                </p>
+                {insight.hooks.length > 0 ? (
+                  <p className="mt-2 text-[13px] leading-5 text-foreground">
+                    {insight.hooks[0]}
+                  </p>
+                ) : null}
+                {insight.hookAssessment ? (
+                  <p className="mt-2 text-[11px] leading-5 text-muted">
+                    {insight.hookAssessment}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+          </div>
+        ) : null}
+
+        {!insight && status === "pending" ? (
+          <p className="mt-4 text-[13px] text-muted">
+            El analisis se generara en la proxima sincronizacion.
+          </p>
+        ) : null}
+
+        {!insight && status === "failed" ? (
+          <p className="mt-4 text-[13px] text-[#f4b8b8]">
+            {error ?? "No se pudo generar el analisis de IA."}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}

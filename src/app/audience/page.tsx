@@ -3,6 +3,7 @@ import { PlatformIcon } from "@/components/platform-icon";
 import { fetchInstagramAudienceOverview } from "@/lib/instagram-live";
 import { normalizePlatformFilter, PLATFORM_OPTIONS } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
+import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listPlatformConnections } from "@/lib/supabase/repository";
 import Link from "next/link";
 
@@ -30,6 +31,8 @@ function getAudienceHref(platform: string, connectionId?: string | null) {
 }
 
 export default async function AudiencePage({ searchParams }: PageProps) {
+  await requireAllowedPageUser();
+
   const params = await searchParams;
   const selectedPlatform = normalizePlatformFilter(params.platform);
   const connections = await listPlatformConnections({ includeDisconnected: false });
@@ -70,7 +73,7 @@ export default async function AudiencePage({ searchParams }: PageProps) {
               href={getAudienceHref(option.value, null)}
               className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[12px] transition ${
                 isActive
-                  ? "border-line-strong bg-white/[0.08] text-foreground"
+                  ? "border-line-strong bg-surface-elevated text-foreground"
                   : "border-line bg-transparent text-muted hover:border-line-strong hover:text-foreground"
               }`}
             >

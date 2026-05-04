@@ -8,7 +8,8 @@ export const metadata: Metadata = {
 
 const messages: Record<string, string> = {
   callback: "No se pudo completar la verificacion del email. Volve a intentar desde el enlace mas reciente.",
-  setup: "Falta configurar Supabase Auth para poder iniciar sesion o crear cuentas.",
+  setup: "Falta configurar Supabase Auth para poder iniciar sesion.",
+  unauthorized: "Tu cuenta no esta autorizada para usar esta aplicacion.",
 };
 
 function getAuthSetupMissingKeys() {

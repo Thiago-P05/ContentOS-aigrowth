@@ -1,11 +1,15 @@
+import { AIAnalysisCard } from "@/components/ai-analysis-card";
 import { ContentPreview } from "@/components/content-preview";
+import { ReelTranscriptionCard } from "@/components/reel-transcription-card";
+import { GlowingCard } from "@/components/ui/glowing-card";
 import {
   buildMainMetricCards,
   buildSecondaryMetricGroups,
 } from "@/lib/content-detail-metrics";
 import { formatCompactNumber, formatDateTime } from "@/lib/format";
-import { getContentKind, getContentPreviewAssets } from "@/lib/content-media";
+import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isInstagramReelEligibleForTranscript } from "@/lib/content-media";
 import { getPlatformLabel } from "@/lib/platforms";
+import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getContentDetail } from "@/lib/supabase/repository";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,7 +23,19 @@ type PageProps = {
 
 export const dynamic = "force-dynamic";
 
+function getAnalysisError(rawPayload: Record<string, unknown>) {
+  const analysisError = rawPayload.analysisError;
+  if (!analysisError || typeof analysisError !== "object") {
+    return null;
+  }
+
+  const message = (analysisError as { message?: unknown }).message;
+  return typeof message === "string" && message.trim() ? message : null;
+}
+
 export default async function ContentDetailPage({ params }: PageProps) {
+  await requireAllowedPageUser();
+
   const { id } = await params;
   const detail = await getContentDetail(id);
 
@@ -35,6 +51,14 @@ export default async function ContentDetailPage({ params }: PageProps) {
   const contentKind = getContentKind(detail.item.platform, detail.item.rawPayload);
   const displayTitle =
     detail.item.title ?? detail.item.caption?.slice(0, 100) ?? "Contenido sin titulo";
+  const transcriptAsset = getTranscriptTextAsset(detail.textAssets);
+  const isTranscriptionEligible = isInstagramReelEligibleForTranscript(detail.item);
+  const transcriptModel =
+    detail.item.transcriptionModel ??
+    (typeof transcriptAsset?.rawPayload?.model === "string" ? transcriptAsset.rawPayload?.model : null);
+  const transcriptGeneratedAt =
+    detail.item.transcriptionUpdatedAt ?? transcriptAsset?.updatedAt ?? null;
+  const analysisError = getAnalysisError(detail.item.rawPayload);
 
   return (
     <div className="space-y-4 py-1">
@@ -53,7 +77,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
                 <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
                   {getPlatformLabel(detail.item.platform)}
                 </span>
-                <span className="rounded-full border border-line bg-white/[0.03] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-muted">
+                <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-muted">
                   {contentKind}
                 </span>
               </div>
@@ -83,6 +107,79 @@ export default async function ContentDetailPage({ params }: PageProps) {
         </div>
       </section>
 
+      <div className="space-y-8">
+        <div>
+          <div className="mb-4 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-foreground" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+              Metricas principales
+            </p>
+          </div>
+          
+          <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {mainMetricCards.map((metric) => (
+              <GlowingCard
+                key={metric.key}
+                label={metric.label}
+                value={formatCompactNumber(metric.value)}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-4 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+              Analisis secundario
+            </p>
+          </div>
+
+          {secondaryMetricGroups.length === 0 ? (
+            <p className="text-[13px] text-muted">Sin metricas almacenadas.</p>
+          ) : (
+            (() => {
+              const secondaryCards = secondaryMetricGroups.flatMap((group) => group.cards);
+              const isCarousel = contentKind === "Carrusel";
+
+              if (isCarousel) {
+                return (
+                  <div
+                    className="grid gap-3"
+                    style={{ gridTemplateColumns: `repeat(${secondaryCards.length}, minmax(0, 1fr))` }}
+                  >
+                    {secondaryCards.map((card) => (
+                      <GlowingCard
+                        key={card.key}
+                        label={card.label}
+                        value={card.formattedValue}
+                        size="sm"
+                      />
+                    ))}
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  className="grid gap-3"
+                  style={{ gridTemplateColumns: `repeat(${secondaryCards.length}, minmax(0, 1fr))` }}
+                >
+                  {secondaryCards.map((card) => (
+                    <GlowingCard
+                      key={card.key}
+                      label={card.label}
+                      value={card.formattedValue}
+                      size="sm"
+                    />
+                  ))}
+                </div>
+              );
+            })()
+          )}
+        </div>
+      </div>
+
       <section className="animate-in delay-1 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <article className="glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
@@ -102,69 +199,20 @@ export default async function ContentDetailPage({ params }: PageProps) {
         </article>
 
         <div className="space-y-8">
-          <div>
-            <div className="mb-4 flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#3DD68C]" />
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
-                Metricas principales
-              </p>
-            </div>
-            
-            <div className="grid gap-3 grid-cols-2">
-              {mainMetricCards.map((metric) => (
-                <div
-                  key={metric.key}
-                  className="glass-panel flex flex-col items-start rounded-[var(--r-md)] px-5 py-4"
-                >
-                  <p className="font-mono text-[10px] uppercase tracking-[0.2em]" style={{ color: "#71717A" }}>
-                    {metric.label}
-                  </p>
-                  <p className="mt-2 text-[1.6rem] font-medium leading-none tracking-[-0.03em] text-foreground">
-                    {formatCompactNumber(metric.value)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-4 flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
-                Analisis secundario
-              </p>
-            </div>
-
-            {secondaryMetricGroups.length === 0 ? (
-              <p className="text-[13px] text-muted">Sin metricas almacenadas.</p>
-            ) : (
-              <div className="space-y-6">
-                {secondaryMetricGroups.map((group) => (
-                  <section key={group.key} className="space-y-3">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-secondary/60">
-                      // {group.label}
-                    </p>
-
-                    <div className="grid gap-3 grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
-                      {group.cards.map((card) => (
-                        <div
-                          key={card.key}
-                          className="glass-panel flex flex-col items-start rounded-[var(--r-md)] px-5 py-3.5"
-                        >
-                          <p className="font-mono text-[9px] uppercase tracking-[0.16em]" style={{ color: "#71717A" }}>
-                            {card.label}
-                          </p>
-                          <p className="mt-1.5 text-[1.2rem] font-medium leading-none tracking-[-0.02em] text-foreground">
-                            {card.formattedValue}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            )}
-          </div>
+          <AIAnalysisCard
+            insight={detail.insight}
+            status={detail.item.analysisStatus}
+            updatedAt={detail.insight?.updatedAt ?? detail.item.updatedAt}
+            error={analysisError}
+          />
+          <ReelTranscriptionCard
+            eligible={isTranscriptionEligible}
+            status={detail.item.transcriptionStatus}
+            model={transcriptModel}
+            updatedAt={transcriptGeneratedAt}
+            transcript={transcriptAsset?.content ?? null}
+            error={detail.item.transcriptionError}
+          />
         </div>
       </section>
     </div>

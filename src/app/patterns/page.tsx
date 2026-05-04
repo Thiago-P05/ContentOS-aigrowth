@@ -9,7 +9,7 @@ export default function PatternsPage() {
         </p>
         <h1 className="mt-2 flex items-baseline gap-2 text-[1.75rem] font-semibold leading-tight tracking-[-0.04em] text-foreground">
           Patrones que{" "}
-          <em className="font-[family:var(--font-cormorant)] text-[2.1rem] font-semibold not-italic tracking-[-0.02em]">
+          <em className="text-[2.1rem] font-semibold not-italic tracking-[-0.02em]">
             funcionan
           </em>
         </h1>
@@ -20,7 +20,7 @@ export default function PatternsPage() {
           <p className="font-mono text-[8px] uppercase tracking-[0.32em] text-muted">
             Próximamente
           </p>
-          <p className="mt-5 font-[family:var(--font-cormorant)] text-[2.8rem] font-semibold leading-tight tracking-[-0.03em] text-foreground">
+          <p className="mt-5 text-[2.8rem] font-semibold leading-tight tracking-[-0.03em] text-foreground">
             En construcción
           </p>
           <div className="mt-6 h-[1px] w-12 bg-[var(--line-accent)]" />

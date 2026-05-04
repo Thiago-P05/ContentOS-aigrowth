@@ -53,7 +53,7 @@ function PreviewCard({
 
   return (
     <article
-      className={`overflow-hidden rounded-[var(--r-md)] border border-line bg-[#0d0d0c] ${frameClass}`}
+      className={`overflow-hidden rounded-[var(--r-md)] border border-line bg-surface-elevated ${frameClass}`}
     >
       <div
         className={`flex items-center justify-center bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.035),transparent_58%)] px-5 py-5 ${mediaWrapperClass}`}
@@ -70,6 +70,7 @@ function PreviewCard({
             <source src={asset.mediaUrl} />
           </video>
         ) : asset.mediaUrl || asset.thumbnailUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={asset.mediaUrl ?? asset.thumbnailUrl ?? ""}
             alt={alt}
@@ -98,6 +99,8 @@ export function ContentPreview({
   variant = "default",
   layout = "grid",
 }: ContentPreviewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
   if (assets.length === 0) {
     return (
       <div className="rounded-[var(--r-md)] border border-dashed border-line px-6 py-14 text-center text-[13px] text-muted">
@@ -115,8 +118,6 @@ export function ContentPreview({
       ? "grid grid-cols-1"
       : "grid gap-3 md:grid-cols-2 xl:grid-cols-2";
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-
   const scrollBy = (offset: number) => {
     if (scrollRef.current) {
       scrollRef.current.scrollBy({ left: offset, behavior: "smooth" });
@@ -130,14 +131,14 @@ export function ContentPreview({
           <button
             type="button"
             onClick={() => scrollBy(-320)}
-            className="pointer-events-auto rounded-full bg-surface-elevated/90 border border-line p-2 text-white shadow-lg backdrop-blur opacity-0 transition group-hover:opacity-100 hover:bg-surface-hover"
+            className="pointer-events-auto rounded-full bg-surface-elevated/90 border border-line p-2 text-foreground shadow-lg backdrop-blur opacity-0 transition group-hover:opacity-100 hover:bg-surface-hover"
           >
             <ChevronLeft size={20} />
           </button>
           <button
             type="button"
             onClick={() => scrollBy(320)}
-            className="pointer-events-auto rounded-full bg-surface-elevated/90 border border-line p-2 text-white shadow-lg backdrop-blur opacity-0 transition group-hover:opacity-100 hover:bg-surface-hover"
+            className="pointer-events-auto rounded-full bg-surface-elevated/90 border border-line p-2 text-foreground shadow-lg backdrop-blur opacity-0 transition group-hover:opacity-100 hover:bg-surface-hover"
           >
             <ChevronRight size={20} />
           </button>

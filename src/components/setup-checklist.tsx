@@ -1,4 +1,4 @@
-export function SetupChecklist({
+﻿export function SetupChecklist({
   missingEnv,
   setupIssues = [],
 }: {
@@ -6,10 +6,10 @@ export function SetupChecklist({
   setupIssues?: string[];
 }) {
   return (
-    <section className="animate-in delay-1 rounded-[var(--r-md)] border border-warning/20 bg-warning/[0.04] px-5 py-4">
+    <section className="ds-card animate-in delay-1 rounded-[var(--r-md)] px-5 py-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-6">
         <div className="shrink-0">
-          <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-warning/70">
+          <p className="ds-label">
             Setup pendiente
           </p>
           <p className="mt-1.5 text-[13px] text-muted">
@@ -21,7 +21,7 @@ export function SetupChecklist({
           {missingEnv.map((key) => (
             <span
               key={key}
-              className="rounded-[var(--r-sm)] border border-line bg-surface px-3 py-1.5 font-mono text-[11px] text-foreground"
+              className="ds-pill font-mono text-[11px]"
             >
               {key}
             </span>
@@ -29,7 +29,7 @@ export function SetupChecklist({
           {setupIssues.map((issue) => (
             <span
               key={issue}
-              className="rounded-[var(--r-sm)] border border-warning/25 bg-warning/[0.06] px-3 py-1.5 text-[11px] text-warning"
+              className="inline-flex min-h-6 items-center rounded-[9999px] bg-surface-elevated px-3 text-[11px] text-secondary shadow-[var(--shadow-ring-light)]"
             >
               {issue}
             </span>

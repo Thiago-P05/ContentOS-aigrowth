@@ -6,6 +6,7 @@ import {
 import { getPlatformOAuthMissingKeys } from "@/lib/env";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { getPlatformLabel } from "@/lib/platforms";
+import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getRecentSyncRuns, listPlatformConnections } from "@/lib/supabase/repository";
 import type { Platform, PlatformConnection, SyncRun } from "@/lib/types";
 
@@ -18,6 +19,12 @@ type PageProps = {
     briefSaved?: string;
     error?: string;
   }>;
+};
+
+const accountMessages: Record<string, string> = {
+  brief: "No se pudo guardar el brief de la cuenta.",
+  disconnect: "No se pudo desconectar la cuenta.",
+  oauth: "No se pudo completar la conexion OAuth.",
 };
 
 function getConnectionLabel(connection: PlatformConnection) {
@@ -114,7 +121,7 @@ function PlatformCard({
             return (
               <div
                 key={connection.id}
-                className="rounded-[var(--r-md)] border border-line bg-black/10 p-4"
+                className="rounded-[var(--r-md)] border border-line bg-surface-elevated p-4"
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -187,6 +194,8 @@ function PlatformCard({
 }
 
 export default async function AccountPage({ searchParams }: PageProps) {
+  await requireAllowedPageUser();
+
   const params = await searchParams;
   const [connections, syncRuns] = await Promise.all([
     listPlatformConnections({ includeDisconnected: false }),
@@ -228,7 +237,7 @@ export default async function AccountPage({ searchParams }: PageProps) {
 
       {params.error ? (
         <section className="animate-in delay-1 rounded-[var(--r-md)] border border-danger/20 bg-danger/[0.06] px-5 py-4 text-[13px] text-danger">
-          {decodeURIComponent(params.error)}
+          {accountMessages[params.error] ?? "No se pudo completar la operacion."}
         </section>
       ) : null}
 

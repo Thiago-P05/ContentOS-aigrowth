@@ -3,6 +3,7 @@ import {
   getOAuthStateCookieConfig,
   isOAuthConfiguredForPlatform,
 } from "@/lib/oauth";
+import { enforceApiRouteSecurity, logRouteError } from "@/lib/request-security";
 import { normalizePlatform } from "@/lib/platforms";
 import { createSignedPayload } from "@/lib/secure";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -40,38 +41,48 @@ function getTikTokPkceCookieConfig(value: string) {
 }
 
 export async function GET(request: NextRequest, { params }: RouteProps) {
-  const { platform: rawPlatform } = await params;
-  const platform = normalizePlatform(rawPlatform);
+  try {
+    await enforceApiRouteSecurity(request, {
+      bucket: "oauth-start",
+      rateLimit: { limit: 10, windowSeconds: 300 },
+      requireOrigin: false,
+    });
 
-  if (!platform) {
-    return NextResponse.redirect(new URL("/account?error=platform", request.url));
-  }
+    const { platform: rawPlatform } = await params;
+    const platform = normalizePlatform(rawPlatform);
 
-  if (!isOAuthConfiguredForPlatform(platform)) {
-    return NextResponse.redirect(new URL(`/account?error=${platform}-config`, request.url));
-  }
+    if (!platform) {
+      return NextResponse.redirect(new URL("/account?error=oauth", request.url));
+    }
 
-  const state = createSignedPayload({
-    platform,
-    nonce: randomUUID(),
-    createdAt: new Date().toISOString(),
-  });
-  const pkcePair = platform === "tiktok" ? createTikTokPkcePair() : null;
-  const response = NextResponse.redirect(
-    buildOAuthAuthorizationUrl(
+    if (!isOAuthConfiguredForPlatform(platform)) {
+      return NextResponse.redirect(new URL("/account?error=oauth", request.url));
+    }
+
+    const state = createSignedPayload({
       platform,
-      state,
-      request.nextUrl.origin,
-      pkcePair ? { codeChallenge: pkcePair.codeChallenge } : undefined,
-    ),
-  );
+      nonce: randomUUID(),
+      createdAt: new Date().toISOString(),
+    });
+    const pkcePair = platform === "tiktok" ? createTikTokPkcePair() : null;
+    const response = NextResponse.redirect(
+      buildOAuthAuthorizationUrl(
+        platform,
+        state,
+        undefined,
+        pkcePair ? { codeChallenge: pkcePair.codeChallenge } : undefined,
+      ),
+    );
 
+    response.cookies.set(getOAuthStateCookieConfig(platform, state));
 
-  response.cookies.set(getOAuthStateCookieConfig(platform, state));
+    if (pkcePair) {
+      response.cookies.set(getTikTokPkceCookieConfig(pkcePair.codeVerifier));
+    }
 
-  if (pkcePair) {
-    response.cookies.set(getTikTokPkceCookieConfig(pkcePair.codeVerifier));
+    return response;
+  } catch (error) {
+    logRouteError("oauth-start", error);
+    return NextResponse.redirect(new URL("/account?error=oauth", request.url));
   }
-
-  return response;
 }

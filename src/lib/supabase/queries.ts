@@ -8,12 +8,18 @@ import type {
   PlatformCommentRow,
   PlatformDailyInsightRow,
   SnapshotRow,
-  SparkMessageRow,
-  SparkThreadRow,
+  AgentMessageRow,
+  AgentThreadRow,
+  AutomationOutputRow,
+  AutomationRunRow,
+  AutomationRunItemRow,
   SyncRunRow,
   TextAssetRow,
+  CompetitorAnalysisRunRow,
+  CompetitorContentSnapshotRow,
+  CompetitorProfileRow,
 } from "@/lib/supabase/types";
-import type { PlatformFilter } from "@/lib/types";
+import type { AutomationType, PlatformFilter } from "@/lib/types";
 
 const SUPPORTED_PLATFORMS = ["instagram", "tiktok"] as const;
 
@@ -24,6 +30,7 @@ export type ContentRowsFilters = {
   contentItemIds?: string[];
   limit?: number;
   offset?: number;
+  publishedAfter?: string;
 };
 
 function normalizeSearchQuery(value: string | undefined) {
@@ -73,6 +80,10 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
         `caption.ilike.%${normalizedQuery}%`,
       ].join(","),
     );
+  }
+
+  if (filters?.publishedAfter) {
+    query = query.gte("published_at", filters.publishedAfter);
   }
 
   query = query.order("published_at", { ascending: false });
@@ -397,7 +408,7 @@ export async function fetchPlatformCommentRows(filters?: {
 }
 
 
-export async function fetchSparkThreadRows(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
+export async function fetchAgentThreadRows(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
   const supabase = getSupabaseAdmin();
   let query = supabase
     .from("spark_threads")
@@ -413,10 +424,10 @@ export async function fetchSparkThreadRows(limit = 50, filters?: { agentType?: i
   const { data, error } = await query;
 
   assertNoError(error);
-  return (data ?? []) as SparkThreadRow[];
+  return (data ?? []) as AgentThreadRow[];
 }
 
-export async function fetchSparkThreadRow(threadId: string) {
+export async function fetchAgentThreadRow(threadId: string) {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("spark_threads")
@@ -426,17 +437,170 @@ export async function fetchSparkThreadRow(threadId: string) {
     .maybeSingle();
 
   assertNoError(error);
-  return data ? (data as SparkThreadRow) : null;
+  return data ? (data as AgentThreadRow) : null;
 }
 
-export async function fetchSparkMessageRows(threadId: string) {
+export async function fetchAgentMessageRows(
+  threadId: string,
+  options?: {
+    limit?: number;
+  },
+) {
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
+
+  const limit =
+    typeof options?.limit === "number" && Number.isFinite(options.limit)
+      ? Math.max(1, Math.trunc(options.limit))
+      : null;
+
+  const query = supabase
     .from("spark_messages")
     .select("*")
-    .eq("thread_id", threadId)
+    .eq("thread_id", threadId);
+
+  if (limit) {
+    const { data, error } = await query.order("created_at", { ascending: false }).limit(limit);
+
+    assertNoError(error);
+    return [...((data ?? []) as AgentMessageRow[])].reverse();
+  }
+
+  const { data, error } = await query.order("created_at", { ascending: true });
+
+  assertNoError(error);
+  return (data ?? []) as AgentMessageRow[];
+}
+
+export async function fetchCompetitorProfileByUsername(platform: "instagram", username: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("competitor_profiles")
+    .select("*")
+    .eq("platform", platform)
+    .eq("username", username)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as CompetitorProfileRow) : null;
+}
+
+export async function fetchCompetitorProfileById(profileId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("competitor_profiles")
+    .select("*")
+    .eq("id", profileId)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as CompetitorProfileRow) : null;
+}
+
+export async function fetchCompetitorProfileRows(profileIds?: string[]) {
+  const supabase = getSupabaseAdmin();
+
+  if (profileIds && profileIds.length === 0) {
+    return [];
+  }
+
+  let query = supabase.from("competitor_profiles").select("*");
+
+  if (profileIds) {
+    query = query.in("id", profileIds);
+  }
+
+  const { data, error } = await query.order("updated_at", { ascending: false });
+
+  assertNoError(error);
+  return (data ?? []) as CompetitorProfileRow[];
+}
+
+export async function fetchCompetitorAnalysisRunRow(runId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("competitor_analysis_runs")
+    .select("*")
+    .eq("id", runId)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as CompetitorAnalysisRunRow) : null;
+}
+
+export async function fetchCompetitorAnalysisRunRows(limit = 10) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("competitor_analysis_runs")
+    .select("*")
+    .order("started_at", { ascending: false })
+    .limit(limit);
+
+  assertNoError(error);
+  return (data ?? []) as CompetitorAnalysisRunRow[];
+}
+
+export async function fetchCompetitorContentSnapshotRows(analysisRunId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("competitor_content_snapshots")
+    .select("*")
+    .eq("analysis_run_id", analysisRunId)
+    .order("published_at", { ascending: false, nullsFirst: false });
+
+  assertNoError(error);
+  return (data ?? []) as CompetitorContentSnapshotRow[];
+}
+
+export async function fetchAutomationRunRows(limit = 20, filters?: { type?: AutomationType }) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("automation_runs")
+    .select("*")
+    .order("started_at", { ascending: false })
+    .limit(limit);
+
+  if (filters?.type) {
+    query = query.eq("type", filters.type);
+  }
+
+  const { data, error } = await query;
+
+  assertNoError(error);
+  return (data ?? []) as AutomationRunRow[];
+}
+
+export async function fetchAutomationRunRow(runId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("automation_runs")
+    .select("*")
+    .eq("id", runId)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as AutomationRunRow) : null;
+}
+
+export async function fetchAutomationOutputRows(runId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("automation_outputs")
+    .select("*")
+    .eq("run_id", runId)
     .order("created_at", { ascending: true });
 
   assertNoError(error);
-  return (data ?? []) as SparkMessageRow[];
+  return (data ?? []) as AutomationOutputRow[];
+}
+
+export async function fetchAutomationRunItemRows(runId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("automation_run_items")
+    .select("*")
+    .eq("run_id", runId)
+    .order("position", { ascending: true });
+
+  assertNoError(error);
+  return (data ?? []) as AutomationRunItemRow[];
 }

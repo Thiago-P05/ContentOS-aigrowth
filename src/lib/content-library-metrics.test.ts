@@ -43,6 +43,12 @@ describe("content library metrics", () => {
     expect(summary.weightedEngagementRate).toBeCloseTo((35 / 150) * 100, 5);
   });
 
+  it("prioriza views sobre reach cuando ambas metricas existen", () => {
+    const item = buildItem(1, { views: 70321, reach: 50260 });
+
+    expect(getLibraryItemViews(item)).toBe(70321);
+  });
+
   it("agrega serie de views por fecha en orden ascendente", () => {
     const summary = buildLibrarySummary(
       [

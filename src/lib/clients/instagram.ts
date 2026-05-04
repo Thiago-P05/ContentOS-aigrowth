@@ -1,4 +1,8 @@
-import { BACKFILL_START_ISO, INSTAGRAM_INSIGHT_METRICS } from "@/lib/constants";
+import {
+  BACKFILL_START_ISO,
+  INSTAGRAM_CAROUSEL_INSIGHT_METRIC_CANDIDATES,
+  INSTAGRAM_INSIGHT_METRICS,
+} from "@/lib/constants";
 import { env } from "@/lib/env";
 import { getContentPreviewAssets } from "@/lib/content-media";
 import type { MetricMap, NormalizedContentInput, PlatformConnectionCredentials } from "@/lib/types";
@@ -85,12 +89,7 @@ async function fetchInsights(connection: PlatformConnectionCredentials, mediaId:
 }
 
 async function fetchCarouselInsights(connection: PlatformConnectionCredentials, mediaId: string) {
-  const metricCandidates = [
-    ["reach", "likes", "comments", "saved", "total_interactions"],
-    ["reach", "likes", "comments", "saved"],
-  ];
-
-  for (const candidate of metricCandidates) {
+  for (const candidate of INSTAGRAM_CAROUSEL_INSIGHT_METRIC_CANDIDATES) {
     const url = new URL(
       (connection.id === "legacy-instagram-env" ? env.INSTAGRAM_API_BASE_URL + "/" + env.INSTAGRAM_GRAPH_API_VERSION : "https://graph.instagram.com/" + env.INSTAGRAM_GRAPH_API_VERSION) + "/" + mediaId + "/insights",
     );

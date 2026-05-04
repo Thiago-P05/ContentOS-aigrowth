@@ -110,7 +110,7 @@ describe("dashboard trends", () => {
     expect(day09?.isPending).toBe(true);
     expect(day10?.isPending).toBe(true);
     expect(day10?.observedMetrics).not.toContain("views");
-    expect(performance.totals.totalViews).toBe(50);
+    expect(performance.totals.totalViews).toBe(150);
   });
 
   it("devuelve serie pendiente cuando todavia no hay datos consolidados", () => {

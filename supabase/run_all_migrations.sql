@@ -1,7 +1,7 @@
 -- ============================================================
 -- Content OS Local — Migrations combinadas
--- Ejecutar en: https://supabase.com/dashboard/project/aidpkymxsjwsveotppcw/sql/new
--- Orden: 1 → 8 (todas usan IF NOT EXISTS / IF EXISTS → son idempotentes)
+-- Ejecutar en el SQL Editor de tu proyecto Supabase
+-- Orden: aplicar todas las migraciones de supabase/migrations en orden cronologico
 -- ============================================================
 
 
@@ -306,21 +306,24 @@ alter table public.spark_threads
   add column if not exists agent_type text;
 
 update public.spark_threads
-set agent_type = coalesce(agent_type, 'copywriting')
+set agent_type = coalesce(agent_type, 'content_assistant')
 where agent_type is null;
 
 alter table public.spark_threads
-  alter column agent_type set default 'copywriting';
+  alter column agent_type set default 'content_assistant';
 
 alter table public.spark_threads
   alter column agent_type set not null;
+
+delete from public.spark_threads
+where agent_type in ('brainstormer', 'copywriting', 'video_editor');
 
 alter table public.spark_threads
   drop constraint if exists spark_threads_agent_type_check;
 
 alter table public.spark_threads
   add constraint spark_threads_agent_type_check
-  check (agent_type in ('brainstormer', 'copywriting', 'designer', 'video_editor'));
+  check (agent_type in ('content_assistant', 'designer'));
 
 create index if not exists spark_threads_agent_type_updated_at_idx
   on public.spark_threads (agent_type, updated_at desc);
@@ -467,3 +470,225 @@ alter table if exists public.platform_daily_insights
 alter table if exists public.platform_daily_insights
   add constraint platform_daily_insights_platform_check
   check (platform in ('instagram', 'tiktok'));
+
+-- 10. 20260422_reel_transcription_status.sql
+alter table public.content_items
+  add column if not exists transcription_status text not null default 'not_applicable';
+alter table public.content_items
+  add column if not exists transcription_model text;
+alter table public.content_items
+  add column if not exists transcription_error text;
+alter table public.content_items
+  add column if not exists transcription_updated_at timestamptz;
+alter table public.content_items
+  drop constraint if exists content_items_transcription_status_check;
+alter table public.content_items
+  add constraint content_items_transcription_status_check
+  check (transcription_status in ('not_applicable', 'pending', 'processing', 'ready', 'failed'));
+update public.content_items as ci
+set
+  transcription_status = 'ready',
+  transcription_model = coalesce(nullif(ci.transcription_model, ''), nullif(cta.raw_payload ->> 'model', '')),
+  transcription_error = null,
+  transcription_updated_at = coalesce(ci.transcription_updated_at, cta.updated_at)
+from public.content_text_assets as cta
+where cta.content_item_id = ci.id
+  and cta.source_type = 'transcript'
+  and length(trim(cta.content)) > 0;
+update public.content_items
+set
+  transcription_status = 'pending',
+  transcription_error = null
+where transcription_status = 'not_applicable'
+  and platform = 'instagram'
+  and media_url is not null
+  and coalesce(raw_payload ->> 'media_product_type', '') = 'REELS';
+
+-- 11. 20260424_two_agents_only.sql
+delete from public.spark_threads
+where agent_type in ('brainstormer', 'copywriting', 'video_editor');
+
+alter table public.spark_threads
+  alter column agent_type set default 'content_assistant';
+
+alter table public.spark_threads
+  drop constraint if exists spark_threads_agent_type_check;
+
+alter table public.spark_threads
+  add constraint spark_threads_agent_type_check
+  check (agent_type in ('content_assistant', 'designer'));
+
+-- 12. 20260424_competition_analysis.sql
+create table if not exists public.competitor_profiles (
+  id uuid primary key default gen_random_uuid(),
+  platform text not null check (platform in ('instagram')),
+  username text not null,
+  source_url text not null,
+  display_name text,
+  biography text,
+  profile_image_url text,
+  follower_count bigint,
+  following_count bigint,
+  posts_count bigint,
+  raw_payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  unique (platform, username)
+);
+
+drop trigger if exists set_competitor_profiles_updated_at on public.competitor_profiles;
+create trigger set_competitor_profiles_updated_at
+before update on public.competitor_profiles
+for each row execute function public.set_updated_at();
+
+create index if not exists competitor_profiles_platform_username_idx
+  on public.competitor_profiles (platform, username);
+
+create table if not exists public.competitor_analysis_runs (
+  id uuid primary key default gen_random_uuid(),
+  profile_id uuid not null references public.competitor_profiles(id) on delete cascade,
+  requested_url text not null,
+  status text not null default 'running' check (status in ('running', 'completed', 'failed')),
+  started_at timestamptz not null default timezone('utc', now()),
+  completed_at timestamptz,
+  error_message text,
+  source_provider text not null default 'apify',
+  report_payload jsonb not null default '{}'::jsonb,
+  raw_payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+drop trigger if exists set_competitor_analysis_runs_updated_at on public.competitor_analysis_runs;
+create trigger set_competitor_analysis_runs_updated_at
+before update on public.competitor_analysis_runs
+for each row execute function public.set_updated_at();
+
+create index if not exists competitor_analysis_runs_profile_started_idx
+  on public.competitor_analysis_runs (profile_id, started_at desc);
+
+create index if not exists competitor_analysis_runs_status_started_idx
+  on public.competitor_analysis_runs (status, started_at desc);
+
+create table if not exists public.competitor_content_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  analysis_run_id uuid not null references public.competitor_analysis_runs(id) on delete cascade,
+  external_post_id text not null,
+  permalink text,
+  caption text,
+  media_type text not null default 'unknown'
+    check (media_type in ('reel', 'carousel', 'image', 'video', 'unknown')),
+  published_at timestamptz,
+  thumbnail_url text,
+  like_count bigint,
+  comment_count bigint,
+  view_count bigint,
+  raw_payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  unique (analysis_run_id, external_post_id)
+);
+
+create index if not exists competitor_content_snapshots_run_published_idx
+  on public.competitor_content_snapshots (analysis_run_id, published_at desc);
+
+-- 13. 20260426_automations.sql
+create table if not exists public.automation_runs (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type in ('opusclip_video_clipper')),
+  status text not null default 'created'
+    check (status in ('created', 'uploading', 'queued', 'processing', 'ready', 'failed')),
+  title text not null,
+  source_filename text,
+  source_mime_type text,
+  source_size_bytes bigint,
+  provider text not null default 'opusclip',
+  provider_project_id text,
+  provider_upload_id text,
+  started_at timestamptz not null default timezone('utc', now()),
+  completed_at timestamptz,
+  error_message text,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+drop trigger if exists set_automation_runs_updated_at on public.automation_runs;
+create trigger set_automation_runs_updated_at
+before update on public.automation_runs
+for each row execute function public.set_updated_at();
+
+create index if not exists automation_runs_type_started_idx
+  on public.automation_runs (type, started_at desc);
+
+create index if not exists automation_runs_status_started_idx
+  on public.automation_runs (status, started_at desc);
+
+create table if not exists public.automation_outputs (
+  id uuid primary key default gen_random_uuid(),
+  run_id uuid not null references public.automation_runs(id) on delete cascade,
+  type text not null default 'opusclip_clip' check (type in ('opusclip_clip')),
+  provider_output_id text not null,
+  title text,
+  description text,
+  hashtags text,
+  preview_url text,
+  export_url text,
+  duration_ms bigint,
+  time_ranges jsonb not null default '[]'::jsonb,
+  raw_payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  unique (run_id, provider_output_id)
+);
+
+create index if not exists automation_outputs_run_created_idx
+  on public.automation_outputs (run_id, created_at asc);
+
+alter table public.automation_runs
+  drop constraint if exists automation_runs_type_check;
+
+alter table public.automation_runs
+  add constraint automation_runs_type_check
+  check (type in ('opusclip_video_clipper', 'super_assistant'));
+
+alter table public.automation_outputs
+  drop constraint if exists automation_outputs_type_check;
+
+alter table public.automation_outputs
+  add constraint automation_outputs_type_check
+  check (type in ('opusclip_clip', 'super_assistant_script'));
+
+create table if not exists public.automation_run_items (
+  id uuid primary key default gen_random_uuid(),
+  run_id uuid not null references public.automation_runs(id) on delete cascade,
+  type text not null default 'instagram_reel' check (type in ('instagram_reel')),
+  position integer not null check (position >= 1 and position <= 6),
+  source_url text not null,
+  normalized_url text,
+  status text not null default 'pending'
+    check (status in ('pending', 'extracting', 'transcribing', 'analyzing', 'ready', 'failed')),
+  external_id text,
+  title text,
+  caption text,
+  media_url text,
+  thumbnail_url text,
+  duration_seconds integer,
+  metrics jsonb not null default '{}'::jsonb,
+  transcript text,
+  analysis jsonb,
+  error_message text,
+  raw_payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  unique (run_id, position)
+);
+
+drop trigger if exists set_automation_run_items_updated_at on public.automation_run_items;
+create trigger set_automation_run_items_updated_at
+before update on public.automation_run_items
+for each row execute function public.set_updated_at();
+
+create index if not exists automation_run_items_run_position_idx
+  on public.automation_run_items (run_id, position asc);
+
+create index if not exists automation_run_items_status_idx
+  on public.automation_run_items (status);
