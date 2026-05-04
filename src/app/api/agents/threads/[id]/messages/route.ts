@@ -1,4 +1,3 @@
-import { GoogleGenAI } from "@google/genai";
 import {
   AGENT_PROMPT_HISTORY_LIMIT,
   buildAgentContext,
@@ -16,6 +15,7 @@ import {
   hasGeminiConfig,
   hasOpenAIConfig,
 } from "@/lib/env";
+import { generateGeminiContent } from "@/lib/gemini";
 import {
   getContentAssistantModelOption,
   isContentAssistantModelKey,
@@ -41,8 +41,6 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-let geminiClient: GoogleGenAI | null = null;
-
 type ResolvedAgentModel = {
   provider: AgentProvider;
   model: string;
@@ -50,18 +48,6 @@ type ResolvedAgentModel = {
   modelKey: ContentAssistantModelKey | "gemini";
   reasoningEnabled?: boolean;
 };
-
-function getGeminiClient() {
-  if (!hasGeminiConfig()) {
-    throw new Error("Gemini no esta configurado.");
-  }
-
-  if (!geminiClient) {
-    geminiClient = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-  }
-
-  return geminiClient;
-}
 
 function isAgentProvider(value: unknown): value is AgentProvider {
   return value === "gemini" || value === "openai" || value === "xai" || value === "anthropic";
@@ -467,7 +453,6 @@ export async function POST(
           if (!hasGeminiConfig()) {
             throw new Error("Gemini no esta configurado.");
           }
-          const client = getGeminiClient();
           const startedAt = Date.now();
           const modelResponse = await withLangfuseGeneration(
             {
@@ -479,10 +464,11 @@ export async function POST(
               output: (result) => result.text?.trim() ?? "",
               usage: (result) => normalizeAgentUsage("gemini", selectedModel.model, 0, (result as { usageMetadata?: unknown }).usageMetadata),
             },
-            () => client.models.generateContent({
+            () => generateGeminiContent({
               model: selectedModel.model,
-              contents: [{ text: promptParts.user }],
-              config: { systemInstruction: promptParts.system, temperature: 0.35 },
+              userText: promptParts.user,
+              systemInstruction: promptParts.system,
+              temperature: 0.35,
             }),
           );
           const durationMs = Date.now() - startedAt;

@@ -1,5 +1,5 @@
-import { GoogleGenAI } from "@google/genai";
 import { env, hasGeminiConfig } from "@/lib/env";
+import { generateGeminiContent } from "@/lib/gemini";
 import { fetchInstagramAudienceOverview } from "@/lib/instagram-live";
 import { fetchPlatformDailyInsightRows } from "@/lib/supabase/queries";
 import {
@@ -46,20 +46,6 @@ export type AgentUsageMetadata = {
   outputCostUsd: number | null;
   totalCostUsd: number | null;
 };
-
-let agentClient: GoogleGenAI | null = null;
-
-function getAgentClient() {
-  if (!hasGeminiConfig()) {
-    throw new Error("Gemini no esta configurado.");
-  }
-
-  if (!agentClient) {
-    agentClient = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-  }
-
-  return agentClient;
-}
 
 function toAudienceSummary(audience: AudienceOverview | null) {
   if (!audience) return null;
@@ -417,7 +403,10 @@ export function normalizeAgentUsage(
 }
 
 export async function generateAgentReply(thread: AgentThread, messages: AgentMessage[]) {
-  const client = getAgentClient();
+  if (!hasGeminiConfig()) {
+    throw new Error("Gemini no esta configurado.");
+  }
+
   const context = await buildAgentContext(thread.platform, thread.connectionId, thread.agentType);
   const promptParts = buildAgentPromptParts(thread, messages, context);
   const startedAt = Date.now();
@@ -437,13 +426,11 @@ export async function generateAgentReply(thread: AgentThread, messages: AgentMes
           (result as { usageMetadata?: unknown }).usageMetadata,
         ),
     },
-    () => client.models.generateContent({
+    () => generateGeminiContent({
       model: env.GEMINI_TEXT_MODEL,
-      contents: [{ text: promptParts.user }],
-      config: {
-        systemInstruction: promptParts.system,
-        temperature: 0.35,
-      },
+      userText: promptParts.user,
+      systemInstruction: promptParts.system,
+      temperature: 0.35,
     }),
   );
   const durationMs = Date.now() - startedAt;
@@ -486,7 +473,6 @@ export async function generateAgentThreadTitle(firstMessage: string) {
   }
 
   try {
-    const client = getAgentClient();
     const prompt = [
       "Genera un titulo corto para un chat.",
       "Reglas: 3 a 6 palabras, util y descriptivo, sin comillas, sin punto final.",
@@ -509,10 +495,10 @@ export async function generateAgentThreadTitle(firstMessage: string) {
             (result as { usageMetadata?: unknown }).usageMetadata,
           ),
       },
-      () => client.models.generateContent({
+      () => generateGeminiContent({
         model: env.GEMINI_TEXT_MODEL,
-        contents: [{ text: prompt }],
-        config: { temperature: 0.2 },
+        userText: prompt,
+        temperature: 0.2,
       }),
     );
 
