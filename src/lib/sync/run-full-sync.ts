@@ -29,6 +29,7 @@ import {
   upsertPlatformDailyInsights,
 } from "@/lib/supabase/platform-daily-insights";
 import { withLangfuseTrace } from "@/lib/observability/langfuse";
+import { SecurityError } from "@/lib/security-error";
 import type {
   NormalizedContentInput,
   PlatformConnection,
@@ -49,6 +50,30 @@ type SyncExecutionOptions = {
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown error";
+}
+
+function isConnectionSecretError(error: unknown) {
+  const message = getErrorMessage(error);
+  return (
+    message.includes("Unsupported state or unable to authenticate data") ||
+    message.includes("Encrypted secret has an invalid format")
+  );
+}
+
+function toConnectionSecretError(connection: PlatformConnection, error: unknown) {
+  const connectionLabel = connection.accountUsername
+    ? `@${connection.accountUsername}`
+    : connection.displayName ?? connection.accountExternalId;
+
+  console.error(
+    `[sync-connection-secret:${connection.id}] No se pudieron descifrar las credenciales de ${connection.platform}:${connectionLabel}`,
+    error,
+  );
+
+  return new SecurityError(
+    400,
+    `La conexion ${connection.platform} ${connectionLabel} no se puede descifrar con la configuracion actual. Desconectala y volvela a conectar, o revisa CONNECTION_ENCRYPTION_SECRET en Vercel.`,
+  );
 }
 
 function startOfUtcDay(value: Date) {
@@ -151,7 +176,17 @@ async function getConnectionWithFreshTokens(connection: PlatformConnection) {
     return connection as PlatformConnectionCredentials;
   }
 
-  const fullConnection = await getPlatformConnectionCredentials(connection.id);
+  let fullConnection: PlatformConnectionCredentials | null;
+
+  try {
+    fullConnection = await getPlatformConnectionCredentials(connection.id);
+  } catch (error) {
+    if (isConnectionSecretError(error)) {
+      throw toConnectionSecretError(connection, error);
+    }
+
+    throw error;
+  }
 
   if (!fullConnection) {
     throw new Error(`No se encontro la conexion ${connection.id}.`);
@@ -373,9 +408,20 @@ async function runSyncInternal(
   }
 
   const results = [];
+  const connectionErrors: Error[] = [];
 
   for (const connection of activeConnections) {
-    const hydratedConnection = await getConnectionWithFreshTokens(connection);
+    let hydratedConnection: PlatformConnectionCredentials;
+
+    try {
+      hydratedConnection = await getConnectionWithFreshTokens(connection);
+    } catch (error) {
+      connectionErrors.push(error instanceof Error ? error : new Error(getErrorMessage(error)));
+      console.warn(
+        `Se omitio la conexion ${connection.platform}:${connection.accountExternalId} por error de credenciales: ${getErrorMessage(error)}`,
+      );
+      continue;
+    }
 
     try {
       await refreshConnectionDailyInsights(hydratedConnection);
@@ -387,6 +433,10 @@ async function runSyncInternal(
 
     const items = await fetchConnectionContent(hydratedConnection);
     results.push(await syncConnection(hydratedConnection, items, options));
+  }
+
+  if (results.length === 0 && connectionErrors.length > 0) {
+    throw connectionErrors[0];
   }
 
   return {
