@@ -1331,6 +1331,11 @@ export async function getDashboardOverview(
       next[metricKey as keyof typeof next] = typeof value === "number" ? value : null;
     }
 
+    // Guardia final: follows nunca puede ser negativo (es "seguidores ganados", no neto)
+    if (typeof next.follows === "number" && next.follows < 0) {
+      next.follows = null;
+    }
+
     return next;
   })();
   const catalogPerformanceSeries = buildCatalogPerformanceSeries(topContentCatalog);
