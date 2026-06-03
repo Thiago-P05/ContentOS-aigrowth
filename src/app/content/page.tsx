@@ -1,15 +1,15 @@
 import {
   BrainCircuit,
   Eye,
-  Heart,
   MessageCircle,
+  Play,
 } from "lucide-react";
 import Link from "next/link";
 import { SetupChecklist } from "@/components/setup-checklist";
 import {
   getLibraryItemComments as getItemComments,
   getLibraryItemEngagementRate as getItemEngagement,
-  getLibraryItemLikes as getItemLikes,
+  getLibraryItemReach as getItemReach,
   getLibraryItemViews as getItemViews,
 } from "@/lib/content-library-metrics";
 import { formatCompactNumber, formatDateOnly } from "@/lib/format";
@@ -288,7 +288,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
           <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
             {visibleReels.map((item, index) => {
               const views = getItemViews(item);
-              const likes = getItemLikes(item);
+              const reach = getItemReach(item);
               const comments = getItemComments(item);
               const engagement = getItemEngagement(item);
               const title = item.title ?? item.caption ?? "Reel sin titulo";
@@ -300,8 +300,9 @@ export default async function ContentPage({ searchParams }: PageProps) {
                 <Link
                   key={item.id}
                   href={`/content/${item.id}`}
-                  className="glass-panel group overflow-hidden rounded-[12px] transition-all hover:border-line-strong"
+                  className="group flex flex-col overflow-hidden border border-border bg-card transition-colors hover:bg-surface-elevated"
                 >
+                  {/* Thumbnail */}
                   <div className="relative aspect-[4/5] overflow-hidden bg-surface-elevated">
                     {item.thumbnailUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -311,47 +312,66 @@ export default async function ContentPage({ searchParams }: PageProps) {
                         className="h-full w-full object-cover object-center transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-surface-elevated text-[11px] text-muted">
+                      <div className="flex h-full w-full items-center justify-center text-[11px] text-muted">
                         Sin preview
                       </div>
                     )}
-
-                    <span className="absolute left-2 top-2 rounded-full border border-line bg-surface/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-foreground">
+                    {/* Overlays */}
+                    <span className="absolute left-2 top-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-green-500">
                       +{(engagement / 2).toFixed(1)}
                     </span>
-                    <span className="absolute bottom-1.5 left-2 rounded-full border border-line bg-surface/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-foreground">
+                    <span className="absolute bottom-2 left-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-muted">
                       {ageLabel}
                     </span>
-                    <span className="absolute right-2 top-2 rounded-full border border-line bg-surface/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-foreground">
+                    <span className="absolute right-2 top-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-muted">
                       #{index + 1}
                     </span>
                   </div>
 
-                    <div className="space-y-1.5 p-2.5">
-                      <p className="truncate text-[12px] font-medium text-foreground">{title}</p>
-                      <div className="flex flex-wrap items-center gap-1">
-                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] ${analysisClass}`}>
-                          <BrainCircuit className="size-3" />
-                          {analysisLabel}
-                        </span>
+                  {/* Info */}
+                  <div className="flex flex-col gap-2 p-3">
+                    <p className="truncate text-[12px] font-medium text-foreground">{title}</p>
+
+                    {/* Analysis badge */}
+                    <div>
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] ${analysisClass}`}>
+                        <BrainCircuit className="size-3" />
+                        {analysisLabel}
+                      </span>
+                    </div>
+
+                    {/* Metrics — 3 stat cards in a row */}
+                    <div className="grid grid-cols-3 border border-border">
+                      <div className="border-r border-border px-2 py-2">
+                        <div className="flex items-center gap-1 text-[9px] text-muted">
+                          <Play className="size-2.5" />
+                          <span>Views</span>
+                        </div>
+                        <p className="mt-1 text-[13px] font-semibold tabular-nums text-foreground">
+                          {formatCompactNumber(views)}
+                        </p>
                       </div>
-                    <div className="flex items-center gap-3 text-[10px] text-secondary">
-                      <span className="inline-flex items-center gap-1">
-                        <Eye className="size-3" />
-                        {formatCompactNumber(views)}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Heart className="size-3" />
-                        {formatCompactNumber(likes)}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <MessageCircle className="size-3" />
-                        {formatCompactNumber(comments)}
-                      </span>
+                      <div className="border-r border-border px-2 py-2">
+                        <div className="flex items-center gap-1 text-[9px] text-muted">
+                          <Eye className="size-2.5" />
+                          <span>Alcance</span>
+                        </div>
+                        <p className="mt-1 text-[13px] font-semibold tabular-nums text-foreground">
+                          {formatCompactNumber(reach)}
+                        </p>
+                      </div>
+                      <div className="px-2 py-2">
+                        <div className="flex items-center gap-1 text-[9px] text-muted">
+                          <MessageCircle className="size-2.5" />
+                          <span>Comentarios</span>
+                        </div>
+                        <p className="mt-1 text-[13px] font-semibold tabular-nums text-foreground">
+                          {formatCompactNumber(comments)}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between text-[9.5px] text-muted">
-                      <span>{formatDateOnly(item.publishedAt)}</span>
-                    </div>
+
+                    <p className="text-[10px] text-muted">{formatDateOnly(item.publishedAt)}</p>
                   </div>
                 </Link>
               );

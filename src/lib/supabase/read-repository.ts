@@ -581,16 +581,34 @@ function buildMonthPerformanceTotals(
 function toDailyPerformanceInput(
   rows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
 ) {
-  return rows.map((row) => ({
-    insightDate: row.insight_date,
-    platform: row.platform,
-    connectionId: row.connection_id,
-    metrics: (() => {
-      const rawPayload = row.raw_payload ?? {};
-      const followerCount = row.follower_count;
-      const followsFromApi = row.follows ?? rawPayloadFollowsValue(rawPayload);
+  const sorted = [...rows].sort(
+    (a, b) =>
+      (a.connection_id ?? "").localeCompare(b.connection_id ?? "") ||
+      a.insight_date.localeCompare(b.insight_date),
+  );
 
-      return {
+  const prevFollowerCount = new Map<string, number>();
+
+  return sorted.map((row) => {
+    const rawPayload = row.raw_payload ?? {};
+    const followerCount = row.follower_count;
+    const followsFromApi = row.follows ?? rawPayloadFollowsValue(rawPayload);
+    const connKey = row.connection_id ?? "unknown";
+
+    let dailyFollowsDelta: number | null = null;
+    if (followerCount !== null) {
+      const prev = prevFollowerCount.get(connKey);
+      if (prev !== undefined) {
+        dailyFollowsDelta = followerCount - prev;
+      }
+      prevFollowerCount.set(connKey, followerCount);
+    }
+
+    return {
+      insightDate: row.insight_date,
+      platform: row.platform,
+      connectionId: row.connection_id,
+      metrics: {
         views:
           row.views ??
           row.impressions ??
@@ -616,7 +634,7 @@ function toDailyPerformanceInput(
         linkClicks:
           row.link_clicks ??
           rawPayloadMetricValue(rawPayload, ["website_clicks", "profile_links_taps"]),
-        follows: followerCount ?? followsFromApi,
+        follows: dailyFollowsDelta ?? followsFromApi,
         followerCount: followerCount,
         watchTimeMinutes:
           (row as { watch_time_minutes?: number | null }).watch_time_minutes ??
@@ -632,9 +650,9 @@ function toDailyPerformanceInput(
           rawPayloadMetricValue(rawPayload, ["subscribersLost", "subscribers_lost"]),
         avgWatchTimeMs: rawPayloadMetricValue(rawPayload, ["ig_reels_avg_watch_time", "avg_watch_time"]),
         skipRate: rawPayloadMetricValue(rawPayload, ["reels_skip_rate", "skip_rate"]),
-      };
-    })(),
-  }));
+      },
+    };
+  });
 }
 
 function buildSuspiciousFollowerCountKeySet(
@@ -738,6 +756,7 @@ function emptyOverview(
     topContent: [],
     recentComments: [],
     lastSyncRuns: [],
+    followersLost: null,
   };
 }
 
@@ -1225,6 +1244,7 @@ export async function getDashboardOverview(
           },
         ];
 
+  let followersLostCount: number | null = null;
   const performanceTotals = (() => {
     const next = createNullableDashboardMetricRecord(null);
 
@@ -1279,16 +1299,25 @@ export async function getDashboardOverview(
     if (insightSums.follows             > 0) next.follows             = insightSums.follows;
     if (insightSums.contentInteractions > 0) next.contentInteractions = insightSums.contentInteractions;
 
-    // Nuevos seguidores: diferencia entre el último y primer follower_count del rango
-    const followerRows = dailyInsightRows
-      .filter((r) => r.follower_count !== null)
-      .sort((a, b) => a.insight_date.localeCompare(b.insight_date));
-    if (followerRows.length >= 2) {
-      const firstCount = followerRows[0]!.follower_count!;
-      const lastCount  = followerRows[followerRows.length - 1]!.follower_count!;
-      const diff = lastCount - firstCount;
-      next.follows = diff > 0 ? diff : (insightSums.follows > 0 ? insightSums.follows : next.follows);
+    // Seguidores ganados/perdidos desde la serie de performance (deltas de follower_count)
+    let seriesGained = 0;
+    let seriesLost = 0;
+    for (const point of rawPerformance.series) {
+      if (!point.observedMetrics.includes("follows")) continue;
+      const val = point.metrics.follows ?? 0;
+      if (val > 0) seriesGained += val;
+      else if (val < 0) seriesLost += Math.abs(val);
     }
+    // Preferir API de follows_and_unfollows si tiene datos
+    if (insightSums.follows > 0) {
+      next.follows = insightSums.follows;
+    } else if (seriesGained > 0) {
+      next.follows = seriesGained;
+    } else {
+      // Sin datos positivos confiables: no mostrar número negativo
+      next.follows = null;
+    }
+    followersLostCount = seriesLost > 0 ? seriesLost : null;
 
     const derived = computeDerivedMetrics(next, { publishedItems: breakdownCatalog.length });
     for (const [metricKey, value] of Object.entries(derived)) {
@@ -1698,6 +1727,7 @@ export async function getDashboardOverview(
     topContent: topContentCatalog,
     recentComments,
     lastSyncRuns: syncRuns,
+    followersLost: followersLostCount,
   };
 }
 

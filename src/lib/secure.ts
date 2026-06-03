@@ -9,6 +9,10 @@ function fromBase64Url(value: string) {
   return Buffer.from(value, "base64url");
 }
 
+function toKey(secret: string) {
+  return createHash("sha256").update(secret).digest();
+}
+
 function getSecretKey() {
   const secret = env.CONNECTION_ENCRYPTION_SECRET ?? env.AUTH_SECRET;
 
@@ -16,7 +20,15 @@ function getSecretKey() {
     throw new Error("Missing environment variable: CONNECTION_ENCRYPTION_SECRET");
   }
 
-  return createHash("sha256").update(secret).digest();
+  return toKey(secret);
+}
+
+function getCandidateKeys(): Buffer[] {
+  const keys: Buffer[] = [];
+  if (env.CONNECTION_ENCRYPTION_SECRET) keys.push(toKey(env.CONNECTION_ENCRYPTION_SECRET));
+  if (env.AUTH_SECRET) keys.push(toKey(env.AUTH_SECRET));
+  if (keys.length === 0) throw new Error("Missing environment variable: CONNECTION_ENCRYPTION_SECRET");
+  return keys;
 }
 
 export function encryptSecret(value: string) {
@@ -39,11 +51,18 @@ export function decryptSecret(value: string) {
   const iv = fromBase64Url(ivSegment);
   const tag = fromBase64Url(tagSegment);
   const encrypted = fromBase64Url(encryptedSegment);
-  const decipher = createDecipheriv("aes-256-gcm", getSecretKey(), iv);
 
-  decipher.setAuthTag(tag);
+  for (const key of getCandidateKeys()) {
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+    } catch {
+      // try next key
+    }
+  }
 
-  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+  throw new Error("Unable to decrypt secret: no matching key found.");
 }
 
 export function createSignedPayload(payload: Record<string, unknown>) {

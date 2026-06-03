@@ -45,10 +45,10 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
           </button>
           <div className="flex items-center overflow-hidden rounded-[6px] bg-surface shadow-[var(--shadow-ring-light)]">
             <button onClick={prevMonth} className="p-2 transition-colors hover:bg-surface-elevated">
-              <ChevronLeft className="h-4 w-4 text-secondary hover:text-foreground" />
+              <ChevronLeft className="h-4 w-4 text-muted hover:text-foreground" />
             </button>
             <button onClick={nextMonth} className="p-2 hover:bg-surface-elevated transition-colors">
-              <ChevronRight className="h-4 w-4 text-secondary hover:text-foreground" />
+              <ChevronRight className="h-4 w-4 text-muted hover:text-foreground" />
             </button>
           </div>
           <button 

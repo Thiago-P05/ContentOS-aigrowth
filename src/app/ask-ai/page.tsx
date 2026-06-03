@@ -9,7 +9,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { MarkdownMessage } from "@/components/markdown-message";
-import { Button } from "@/components/ui/button";
+import { AnimatedAIChatInput } from "@/components/ui/animated-ai-chat";
 import RuixenMoonChat from "@/components/ui/ruixen-moon-chat";
 import { getAgentDefinition } from "@/lib/agents/definitions";
 import {
@@ -115,6 +115,7 @@ function AskAIPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [chatPanelHidden, setChatPanelHidden] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [selectedModelKey, setSelectedModelKey] =
     useState<ContentAssistantModelKey>("openai");
   const messagesViewportRef = useRef<HTMLDivElement | null>(null);
@@ -304,28 +305,26 @@ function AskAIPageInner() {
 
   const topLeft = (
     <div className="flex items-center gap-2">
-      <Button
+      <button
         type="button"
-        variant="outline"
         onClick={handleNewChat}
-        className="rounded-full border-neutral-700 bg-black/50 text-neutral-300 hover:text-white hover:bg-neutral-700"
+        className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-white/50 backdrop-blur-xl transition hover:bg-white/[0.07] hover:text-white/90"
       >
-        <PlusIcon className="w-4 h-4" />
-        <span className="text-xs">Nuevo</span>
-      </Button>
-      <Button
+        <PlusIcon className="size-4" />
+        <span>Nuevo</span>
+      </button>
+      <button
         type="button"
-        variant="outline"
         onClick={() => setChatPanelHidden((current) => !current)}
-        className="rounded-full border-neutral-700 bg-black/50 text-neutral-300 hover:text-white hover:bg-neutral-700"
+        className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-white/50 backdrop-blur-xl transition hover:bg-white/[0.07] hover:text-white/90"
       >
         {chatPanelHidden ? (
-          <PanelRightOpen className="w-4 h-4" />
+          <PanelRightOpen className="size-4" />
         ) : (
-          <PanelRightClose className="w-4 h-4" />
+          <PanelRightClose className="size-4" />
         )}
-        <span className="text-xs">Chats</span>
-      </Button>
+        <span>Chats</span>
+      </button>
     </div>
   );
 
@@ -387,36 +386,39 @@ function AskAIPageInner() {
   ) : null;
 
   const chatPanel = !chatPanelHidden ? (
-    <aside className="absolute left-0 top-0 bottom-0 z-20 hidden w-[280px] flex-col border-r border-neutral-800 bg-black lg:flex">
-      <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-4">
+    <aside className="absolute bottom-0 left-0 top-0 z-20 hidden w-[260px] flex-col border-r border-white/[0.06] bg-black/60 backdrop-blur-xl lg:flex">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-4">
         <div>
-          <p className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">
+          <p className="text-[10px] uppercase tracking-[0.18em] text-white/30">
             Historial
           </p>
-          <p className="mt-1 text-sm font-medium text-white">
+          <p className="mt-1 text-sm font-medium text-white/80">
             Chats
           </p>
         </div>
         <button
           type="button"
           onClick={() => setChatPanelHidden(true)}
-          className="flex size-7 items-center justify-center rounded-md text-neutral-500 transition hover:bg-white/10 hover:text-white"
+          className="flex size-7 items-center justify-center rounded-lg text-white/30 transition hover:bg-white/[0.06] hover:text-white/80"
           aria-label="Ocultar panel de chats"
         >
           <PanelRightClose className="size-4" />
         </button>
       </div>
 
+      {/* Thread list */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <div className="space-y-0.5">
+          {/* New chat */}
           <button
             type="button"
             onClick={handleNewChat}
             className={cn(
-              "flex w-full items-center gap-2 rounded-[12px] px-3 py-2.5 text-left transition",
+              "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition",
               !selectedThreadId
                 ? "bg-white/10 text-white"
-                : "text-neutral-400 hover:bg-white/5 hover:text-white",
+                : "text-white/40 hover:bg-white/[0.05] hover:text-white/80",
             )}
           >
             <PlusIcon className="size-4 shrink-0" />
@@ -425,22 +427,56 @@ function AskAIPageInner() {
 
           {threads.map((thread) => {
             const isActive = thread.id === selectedThreadId;
+            const isPendingDelete = confirmDeleteId === thread.id;
+
+            if (isPendingDelete) {
+              return (
+                <div key={thread.id} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5">
+                  <p className="mb-2 truncate text-[12px] font-medium text-white/70">
+                    {thread.title}
+                  </p>
+                  <p className="mb-2.5 text-[11px] text-white/40">
+                    ¿Eliminar este chat? No se puede deshacer.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="flex-1 rounded-lg border border-white/[0.08] bg-white/[0.04] py-1.5 text-[11px] text-white/60 transition hover:bg-white/[0.08] hover:text-white/90"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        void handleDeleteThread(thread.id);
+                      }}
+                      className="flex-1 rounded-lg bg-red-500/80 py-1.5 text-[11px] font-medium text-white transition hover:bg-red-500"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <div key={thread.id} className="group relative">
                 <button
                   type="button"
                   onClick={() => handleSelectThread(thread.id)}
                   className={cn(
-                    "flex w-full flex-col rounded-[12px] px-3 py-2.5 text-left transition",
+                    "flex w-full flex-col rounded-xl px-3 py-2.5 text-left transition",
                     isActive
                       ? "bg-white/10 text-white"
-                      : "text-neutral-400 hover:bg-white/5 hover:text-white",
+                      : "text-white/40 hover:bg-white/[0.05] hover:text-white/80",
                   )}
                 >
                   <span className="truncate text-[13px] font-medium">
                     {thread.title}
                   </span>
-                  <span className="mt-0.5 text-[11px] text-neutral-500">
+                  <span className="mt-0.5 text-[11px] text-white/25">
                     {formatThreadDate(thread.updatedAt)}
                   </span>
                 </button>
@@ -448,9 +484,9 @@ function AskAIPageInner() {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleDeleteThread(thread.id);
+                    setConfirmDeleteId(thread.id);
                   }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 flex size-7 items-center justify-center rounded-md text-neutral-600 opacity-0 transition hover:bg-white/10 hover:text-red-400 group-hover:opacity-100"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 flex size-7 items-center justify-center rounded-lg text-white/20 opacity-0 transition hover:bg-white/[0.06] hover:text-red-400 group-hover:opacity-100"
                   aria-label="Eliminar chat"
                 >
                   <Trash2 className="size-3.5" />
@@ -463,6 +499,37 @@ function AskAIPageInner() {
     </aside>
   ) : null;
 
+  /* ── Welcome screen (no messages yet) ── */
+  if (!hasMessages) {
+    return (
+      <div className="relative -mx-4 -my-5 sm:-mx-6 sm:-my-6 xl:-mx-8 xl:-my-8">
+        {chatPanel}
+        <div className={cn("transition-all", !chatPanelHidden ? "lg:pl-[260px]" : "")}>
+          {/* Top bar */}
+          <div className="flex items-center gap-2 p-4">
+            {topLeft}
+          </div>
+          {error ? (
+            <div className="mx-6 mb-2 rounded-lg border border-red-400/20 bg-red-500/10 px-4 py-3 text-[13px] text-red-100">
+              {error}
+            </div>
+          ) : null}
+          <AnimatedAIChatInput
+            value={draft}
+            onChange={setDraft}
+            onSend={(content) => { void handleSend(content); }}
+            disabled={isSending}
+            isLoading={isSending}
+            modelOptions={modelOptions}
+            selectedModelKey={selectedModelKey}
+            onModelChange={(key) => setSelectedModelKey(key as ContentAssistantModelKey)}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  /* ── Active chat (has messages) ── */
   return (
     <div className="relative">
       <RuixenMoonChat
@@ -474,7 +541,7 @@ function AskAIPageInner() {
         placeholder="Pregunta lo que quieras..."
         disabled={isSending}
         isLoading={isSending}
-        showWelcome={!hasMessages}
+        showWelcome={false}
         content={content}
         contentRef={messagesViewportRef}
         topLeft={topLeft}

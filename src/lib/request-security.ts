@@ -120,7 +120,20 @@ async function enforceRateLimit(
 export function assertAllowedOrigin(request: Request) {
   const requestOrigin = getRequestOrigin(request);
 
-  if (!requestOrigin || requestOrigin !== getAppOrigin()) {
+  if (!requestOrigin) {
+    throw new SecurityError(403, "Forbidden");
+  }
+
+  // Accept both the configured APP_URL origin and the request URL's own origin
+  // to handle reverse-proxy and dev-proxy setups where the port may differ.
+  const appOrigin = env.APP_URL ? new URL(env.APP_URL).origin : null;
+  const requestUrlOrigin = (() => {
+    try { return new URL(request.url).origin; } catch { return null; }
+  })();
+
+  const validOrigins = new Set([appOrigin, requestUrlOrigin].filter(Boolean));
+
+  if (!validOrigins.has(requestOrigin)) {
     throw new SecurityError(403, "Forbidden");
   }
 }

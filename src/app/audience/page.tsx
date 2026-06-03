@@ -45,12 +45,14 @@ export default async function AudiencePage({ searchParams }: PageProps) {
     params.connection ?? null,
   );
   let audience = null;
+  let audienceError: string | null = null;
 
   if (selectedPlatform !== "tiktok") {
     try {
       audience = await fetchInstagramAudienceOverview(selectedConnectionId);
     } catch (error) {
-      console.warn("No se pudo cargar la audiencia de Instagram.", error);
+      audienceError = error instanceof Error ? error.message : "Error al cargar datos de audiencia.";
+      console.error("No se pudo cargar la audiencia de Instagram.", error);
     }
   }
 
@@ -116,7 +118,7 @@ export default async function AudiencePage({ searchParams }: PageProps) {
 
 
       <section className="animate-in delay-2">
-        <AudiencePanel audience={audience} selectedPlatform={selectedPlatform} />
+        <AudiencePanel audience={audience} selectedPlatform={selectedPlatform} error={audienceError} />
       </section>
     </div>
   );

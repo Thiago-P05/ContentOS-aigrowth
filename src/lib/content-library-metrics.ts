@@ -14,6 +14,7 @@ const VIEW_ALIASES = [
   "play_count",
   "reach",
 ] as const;
+const REACH_ALIASES = ["reach", "impressions", "views", "viewCount", "view_count"] as const;
 const LIKE_ALIASES = ["likes", "likeCount", "like_count"] as const;
 const COMMENT_ALIASES = ["comments", "commentCount", "comment_count"] as const;
 const SHARE_ALIASES = ["shares", "shareCount", "share_count"] as const;
@@ -58,6 +59,10 @@ function toDateBucket(value: string) {
 
 export function getLibraryItemViews(item: LibraryMetricItem) {
   return getMetricWithAliases(item.latestMetrics, VIEW_ALIASES);
+}
+
+export function getLibraryItemReach(item: LibraryMetricItem) {
+  return getMetricWithAliases(item.latestMetrics, REACH_ALIASES);
 }
 
 export function getLibraryItemLikes(item: LibraryMetricItem) {

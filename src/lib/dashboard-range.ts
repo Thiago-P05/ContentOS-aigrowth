@@ -5,6 +5,9 @@ export const DASHBOARD_RANGE_OPTIONS = [
   { value: "month", label: "Mes" },
   { value: "quarter", label: "Trimestre" },
   { value: "year", label: "Anual" },
+  { value: "last30", label: "30 Dias" },
+  { value: "last60", label: "60 Dias" },
+  { value: "last90", label: "90 Dias" },
 ] as const;
 
 const DASHBOARD_TIMEZONE = "America/Buenos_Aires";
@@ -105,6 +108,13 @@ function getRangeStart(range: DashboardRange, now = new Date()) {
       return new Date(Date.UTC(year, Math.floor(month / 3) * 3, 1));
     case "year":
       return new Date(Date.UTC(year, 0, 1));
+    // Rolling windows: end = today - 2, so start = (today - 2) - (N - 1)
+    case "last30":
+      return subtractUtcDays(currentDate, 31);
+    case "last60":
+      return subtractUtcDays(currentDate, 61);
+    case "last90":
+      return subtractUtcDays(currentDate, 91);
     default:
       return null;
   }
@@ -130,6 +140,10 @@ function getSeriesConfig(range: DashboardRange) {
       return { bucketType: "month" as const };
     case "all":
       return { bucketType: "month" as const };
+    case "last30":
+    case "last60":
+    case "last90":
+      return { bucketType: "day" as const };
     default:
       return { bucketType: "day" as const };
   }
@@ -200,9 +214,14 @@ function getRangeBounds(items: PerformanceSource[], range: DashboardRange, now =
     };
   }
 
+  const isRolling = range === "last30" || range === "last60" || range === "last90";
+  const seriesEnd = isRolling
+    ? getBucketStart(subtractUtcDays(getCurrentDateOnly(now), 2), bucketType)
+    : getBucketStart(now, bucketType);
+
   return {
     start: rangeStart,
-    end: getBucketStart(now, bucketType),
+    end: seriesEnd,
     bucketType,
   };
 }
@@ -225,7 +244,7 @@ function getNextBucketDate(value: Date, bucketType: SeriesBucketType) {
 export function normalizeDashboardRange(value: string | null | undefined): DashboardRange {
   return DASHBOARD_RANGE_OPTIONS.some((option) => option.value === value)
     ? (value as DashboardRange)
-    : "month";
+    : "last30";
 }
 
 function formatAnchorValue(value: Date) {
@@ -270,6 +289,13 @@ function startOfRangeFromAnchor(range: DashboardRange, anchorDate: Date) {
       return new Date(Date.UTC(year, Math.floor(month / 3) * 3, 1));
     case "year":
       return new Date(Date.UTC(year, 0, 1));
+    // Rolling windows: anchor = end date, start = anchor - (N-1) days
+    case "last30":
+      return subtractUtcDays(anchorDate, 29);
+    case "last60":
+      return subtractUtcDays(anchorDate, 59);
+    case "last90":
+      return subtractUtcDays(anchorDate, 89);
     default:
       return anchorDate;
   }
@@ -287,6 +313,13 @@ function endOfRangeFromAnchor(range: DashboardRange, start: Date) {
       return endOfQuarter(start);
     case "year":
       return endOfYear(start);
+    // Rolling windows: end = start + (N-1) days = original anchor
+    case "last30":
+      return addUtcDays(start, 29);
+    case "last60":
+      return addUtcDays(start, 59);
+    case "last90":
+      return addUtcDays(start, 89);
     default:
       return start;
   }
@@ -328,6 +361,15 @@ export function getDashboardPreviousAnchor(
     case "all":
       previous.setUTCMonth(previous.getUTCMonth() - 1);
       break;
+    case "last30":
+      previous.setUTCDate(previous.getUTCDate() - 30);
+      break;
+    case "last60":
+      previous.setUTCDate(previous.getUTCDate() - 60);
+      break;
+    case "last90":
+      previous.setUTCDate(previous.getUTCDate() - 90);
+      break;
   }
 
   return formatAnchorValue(previous);
@@ -347,13 +389,21 @@ export function getDashboardRangeBounds(
   }
 
   const currentDate = getCurrentDateOnly(now);
-  const anchorDate = parseAnchorValue(anchor) ?? currentDate;
+  const isRolling = range === "last30" || range === "last60" || range === "last90";
+  // Rolling windows end 2 days before today (platform data takes 1-2 days to finalize)
+  const defaultAnchor = isRolling ? subtractUtcDays(currentDate, 2) : currentDate;
+  const requestedAnchor = parseAnchorValue(anchor) ?? defaultAnchor;
+  // For rolling ranges, cap anchor at defaultAnchor so latestDataAnchor never pushes end past today-2
+  const anchorDate =
+    isRolling && requestedAnchor.getTime() > defaultAnchor.getTime()
+      ? defaultAnchor
+      : requestedAnchor;
   const start = startOfRangeFromAnchor(range, anchorDate);
   let end = endOfRangeFromAnchor(range, start);
-  const currentStart = startOfRangeFromAnchor(range, currentDate);
+  const currentStart = startOfRangeFromAnchor(range, defaultAnchor);
 
-  if (start.getTime() === currentStart.getTime() && end.getTime() > currentDate.getTime()) {
-    end = currentDate;
+  if (start.getTime() === currentStart.getTime() && end.getTime() > defaultAnchor.getTime()) {
+    end = defaultAnchor;
   }
 
   return {

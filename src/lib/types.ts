@@ -8,7 +8,7 @@ export type TranscriptionStatus =
   | "processing"
   | "ready"
   | "failed";
-export type DashboardRange = "day" | "week" | "month" | "quarter" | "year" | "all";
+export type DashboardRange = "day" | "week" | "month" | "quarter" | "year" | "all" | "last30" | "last60" | "last90";
 export type ConnectionStatus = "active" | "disconnected" | "error";
 export type DashboardPerformanceAvailabilityStatus = "ok" | "partial" | "empty";
 export type DashboardTrendMetricKey =
@@ -258,6 +258,7 @@ export interface DashboardOverview {
   topContent: ContentListItem[];
   recentComments: PlatformComment[];
   lastSyncRuns: SyncRun[];
+  followersLost: number | null;
 }
 export interface PlatformDailyInsightInput {
   platform: Platform;
