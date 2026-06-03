@@ -333,8 +333,7 @@ export async function fetchInstagramDailyInsights(
     },
     {
       target: "follows",
-      candidates: ["follows_and_unfollows"],
-      metricType: "total_value",
+      candidates: ["follows_and_unfollows", "follows"],
     },
     { target: "followerCount", candidates: ["follower_count"] },
   ];
