@@ -9,6 +9,7 @@ type Props = {
   platform: Platform;
   availableConnections: PlatformConnection[];
   selectedConnectionId: string | null;
+  connectionViewTotals: Array<{ connectionId: string; views: number }>;
 };
 
 const CONNECTION_COLORS = ["#0EA5E9", "#06B6D4", "#14B8A6", "#38BDF8", "#67E8F9"];
@@ -19,6 +20,7 @@ export function AccountViewsChart({
   platform,
   availableConnections,
   selectedConnectionId,
+  connectionViewTotals,
 }: Props) {
   const totalViews = performanceTotals.views ?? 0;
   const colors = platform === "instagram" ? IG_COLORS : CONNECTION_COLORS;
@@ -39,13 +41,14 @@ export function AccountViewsChart({
       },
     ];
   } else {
-    // Multiple connections: distribute views equally (real per-connection data not available)
-    const perConn = Math.round(totalViews / connections.length) || 1;
-    data = connections.map((conn, i) => ({
-      name: conn.accountUsername ?? conn.displayName ?? conn.accountExternalId,
-      value: perConn,
-      color: colors[i % colors.length],
-    }));
+    data = connections.map((conn, i) => {
+      const connViews = connectionViewTotals.find((t) => t.connectionId === conn.id)?.views ?? 0;
+      return {
+        name: conn.accountUsername ?? conn.displayName ?? conn.accountExternalId,
+        value: connViews || 1,
+        color: colors[i % colors.length],
+      };
+    });
   }
 
   const total = data.reduce((s, d) => s + d.value, 0);

@@ -757,6 +757,7 @@ function emptyOverview(
     recentComments: [],
     lastSyncRuns: [],
     followersLost: null,
+    connectionViewTotals: [],
   };
 }
 
@@ -1070,7 +1071,13 @@ export async function getDashboardOverview(
   }
 
   const latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
-  const selectedAnchor = resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
+  const isRollingRange = range === "last30" || range === "last60" || range === "last90";
+  // For rolling ranges without an explicit URL anchor, always use today-2 as the end date.
+  // Using latestDataAnchor would shift the period backwards when a newly-added account
+  // has older data (e.g. a second account with posts from April would move 30-day window to March-April).
+  const selectedAnchor = isRollingRange && !anchor
+    ? null
+    : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
   const filteredCatalog = filterCatalogByRange(allCatalog, range, selectedAnchor);
 
   const totalViews = filteredCatalog.reduce((sum, item) => {
@@ -1728,6 +1735,16 @@ export async function getDashboardOverview(
     recentComments,
     lastSyncRuns: syncRuns,
     followersLost: followersLostCount,
+    connectionViewTotals: dailyInsightRows.reduce<Array<{ connectionId: string; views: number }>>(
+      (acc, row) => {
+        const views = row.views ?? row.impressions ?? 0;
+        if (!views) return acc;
+        const entry = acc.find((e) => e.connectionId === row.connection_id);
+        if (entry) { entry.views += views; } else { acc.push({ connectionId: row.connection_id, views }); }
+        return acc;
+      },
+      [],
+    ),
   };
 }
 

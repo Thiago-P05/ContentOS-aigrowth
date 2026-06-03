@@ -259,6 +259,7 @@ export interface DashboardOverview {
   recentComments: PlatformComment[];
   lastSyncRuns: SyncRun[];
   followersLost: number | null;
+  connectionViewTotals: Array<{ connectionId: string; views: number }>;
 }
 export interface PlatformDailyInsightInput {
   platform: Platform;

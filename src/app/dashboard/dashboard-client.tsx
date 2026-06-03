@@ -229,6 +229,7 @@ export function DashboardClient({
           platform={activePlatform}
           availableConnections={overview.availableConnections}
           selectedConnectionId={overview.selectedConnectionId}
+          connectionViewTotals={overview.connectionViewTotals}
         />
       </div>
 
