@@ -613,7 +613,7 @@ function toDailyPerformanceInput(
           row.views ??
           row.impressions ??
           rawPayloadMetricValue(rawPayload, ["views", "content_views"]),
-        reach: row.reach ?? rawPayloadMetricValue(rawPayload, ["reach"]),
+        reach: (row.reach || null) ?? rawPayloadMetricValue(rawPayload, ["reach"]),
         likes:
           (row as { likes?: number | null }).likes ??
           rawPayloadMetricValue(rawPayload, ["likes"]),
@@ -1054,13 +1054,19 @@ export async function getDashboardOverview(
     selectedConnectionId,
   );
   let allDailyInsightRows = [] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>;
+  // Separate fetch without connection filter — always covers all accounts, used for per-account breakdowns.
+  let allConnectionsDailyRows = [] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>;
 
   if (range !== "all") {
     try {
-      allDailyInsightRows = await fetchPlatformDailyInsightRows({
-        platform,
-        connectionId: selectedConnectionId,
-      });
+      const [filtered, allConns] = await Promise.all([
+        fetchPlatformDailyInsightRows({ platform, connectionId: selectedConnectionId }),
+        selectedConnectionId !== null
+          ? fetchPlatformDailyInsightRows({ platform, connectionId: null })
+          : Promise.resolve([] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>),
+      ]);
+      allDailyInsightRows = filtered;
+      allConnectionsDailyRows = selectedConnectionId !== null ? allConns : filtered;
     } catch (error) {
       if (isRecoverableSetupError(error)) {
         appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
@@ -1306,25 +1312,19 @@ export async function getDashboardOverview(
     if (insightSums.follows             > 0) next.follows             = insightSums.follows;
     if (insightSums.contentInteractions > 0) next.contentInteractions = insightSums.contentInteractions;
 
-    // Seguidores ganados/perdidos desde la serie de performance (deltas de follower_count)
-    let seriesGained = 0;
+    // Seguidores perdidos: suma de deltas negativos de follower_count (para la card roja)
     let seriesLost = 0;
     for (const point of rawPerformance.series) {
       if (!point.observedMetrics.includes("follows")) continue;
       const val = point.metrics.follows ?? 0;
-      if (val > 0) seriesGained += val;
-      else if (val < 0) seriesLost += Math.abs(val);
-    }
-    // Preferir API de follows_and_unfollows si tiene datos
-    if (insightSums.follows > 0) {
-      next.follows = insightSums.follows;
-    } else if (seriesGained > 0) {
-      next.follows = seriesGained;
-    } else {
-      // Sin datos positivos confiables: no mostrar número negativo
-      next.follows = null;
+      if (val < 0) seriesLost += Math.abs(val);
     }
     followersLostCount = seriesLost > 0 ? seriesLost : null;
+
+    // Seguidores ganados: usar SOLO la API follows_and_unfollows (fuente de verdad).
+    // follower_count delta es el neto (ganados - perdidos) y no sirve como proxy.
+    // Si la API no tiene datos (follows=null en DB), mostrar — en vez de un número incorrecto.
+    next.follows = insightSums.follows > 0 ? insightSums.follows : null;
 
     const derived = computeDerivedMetrics(next, { publishedItems: breakdownCatalog.length });
     for (const [metricKey, value] of Object.entries(derived)) {
@@ -1740,16 +1740,17 @@ export async function getDashboardOverview(
     recentComments,
     lastSyncRuns: syncRuns,
     followersLost: followersLostCount,
-    connectionViewTotals: dailyInsightRows.reduce<Array<{ connectionId: string; views: number }>>(
-      (acc, row) => {
-        const views = row.views ?? row.impressions ?? 0;
-        if (!views) return acc;
-        const entry = acc.find((e) => e.connectionId === row.connection_id);
-        if (entry) { entry.views += views; } else { acc.push({ connectionId: row.connection_id, views }); }
-        return acc;
-      },
-      [],
-    ),
+    connectionViewTotals: filterDailyInsightRowsByRange(allConnectionsDailyRows, rangeStartIso, rangeEndIso)
+      .reduce<Array<{ connectionId: string; views: number }>>(
+        (acc, row) => {
+          const views = row.views ?? row.impressions ?? 0;
+          if (!views) return acc;
+          const entry = acc.find((e) => e.connectionId === row.connection_id);
+          if (entry) { entry.views += views; } else { acc.push({ connectionId: row.connection_id, views }); }
+          return acc;
+        },
+        [],
+      ),
   };
 }
 

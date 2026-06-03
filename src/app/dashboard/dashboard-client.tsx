@@ -76,7 +76,7 @@ function SegmentedSelector({
             href={buildHref(opt.value)}
             className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
               isActive
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-[oklch(0.28_0_0)] text-foreground shadow-sm"
                 : "text-muted hover:text-foreground"
             }`}
           >
