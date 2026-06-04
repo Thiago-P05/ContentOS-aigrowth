@@ -7,7 +7,6 @@ import { DashboardSectionCards } from "@/components/dashboard-section-cards";
 import { MetricAreaChart } from "@/components/metric-area-chart";
 import { PlatformSplitChart } from "@/components/platform-split-chart";
 import { FollowersSparklineCard } from "@/components/followers-sparkline-card";
-import { FollowersLostCard } from "@/components/followers-lost-card";
 import { AccountViewsChart } from "@/components/account-views-chart";
 import { ContentDataTable } from "@/components/content-data-table";
 import { SyncButton } from "@/components/sync-button";
@@ -209,7 +208,7 @@ export function DashboardClient({
       />
 
       {/* ── Secondary charts row ── */}
-      <div className="grid grid-cols-1 border border-border border-t-0 md:grid-cols-4">
+      <div className="grid grid-cols-1 border border-border border-t-0 md:grid-cols-3">
         <PlatformSplitChart
           performanceTotals={overview.performanceTotals}
           platform={activePlatform}
@@ -218,10 +217,6 @@ export function DashboardClient({
         <FollowersSparklineCard
           follows={overview.performanceTotals.follows}
           previousFollows={overview.previousPeriodTotals.follows}
-          series={overview.performanceSeries}
-        />
-        <FollowersLostCard
-          followersLost={overview.followersLost}
           series={overview.performanceSeries}
         />
         <AccountViewsChart
