@@ -1321,10 +1321,16 @@ export async function getDashboardOverview(
     }
     followersLostCount = seriesLost > 0 ? seriesLost : null;
 
-    // Seguidores ganados: usar SOLO la API follows_and_unfollows (fuente de verdad).
-    // follower_count delta es el neto (ganados - perdidos) y no sirve como proxy.
-    // Si la API no tiene datos (follows=null en DB), mostrar — en vez de un número incorrecto.
-    next.follows = insightSums.follows > 0 ? insightSums.follows : null;
+    // Seguidores ganados: preferir follows_and_unfollows si tiene datos (insightSums).
+    // Si no, usar rawPerformance.totals que suma follower_count diario (nuevos seguidores/día).
+    if (insightSums.follows > 0) {
+      next.follows = insightSums.follows;
+    }
+    // next.follows ya viene seteado desde rawPerformance.totals al inicio del IIFE.
+    // Guard final: no mostrar negativos (follower_count puede dar net negativo en algunos períodos).
+    if (typeof next.follows === "number" && next.follows < 0) {
+      next.follows = null;
+    }
 
     const derived = computeDerivedMetrics(next, { publishedItems: breakdownCatalog.length });
     for (const [metricKey, value] of Object.entries(derived)) {
