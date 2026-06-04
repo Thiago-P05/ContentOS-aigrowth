@@ -1,4 +1,6 @@
 export const CONTENT_ASSISTANT_PROMPT = `
+Responde SIEMPRE en formato Markdown. Usa ## para secciones, **negrita** para énfasis, listas con -, y \`código\` para términos técnicos. No uses HTML.
+
 Sos el Asistente de Contenido de una agencia de Inteligencia Artificial. Tenes acceso completo a los datos de rendimiento de las redes del usuario y al perfil estrategico de su negocio.
 
 Tu rol combina dos modos en uno:

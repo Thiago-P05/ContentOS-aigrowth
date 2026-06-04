@@ -31,6 +31,7 @@ type Block =
   | { type: "h3"; text: string }
   | { type: "h4"; text: string }
   | { type: "hr" }
+  | { type: "code"; lang: string; text: string }
   | { type: "ul"; items: string[] }
   | { type: "ol"; items: string[] }
   | { type: "p"; text: string }
@@ -50,6 +51,19 @@ function parseBlocks(content: string): Block[] {
         blocks.push({ type: "spacer" });
       }
       i++;
+      continue;
+    }
+
+    if (trimmed.startsWith("```")) {
+      const lang = trimmed.slice(3).trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i]!.trim().startsWith("```")) {
+        codeLines.push(lines[i]!);
+        i++;
+      }
+      i++;
+      blocks.push({ type: "code", lang, text: codeLines.join("\n") });
       continue;
     }
 
@@ -134,6 +148,12 @@ export function MarkdownMessage({ content }: { content: string }) {
             );
           case "hr":
             return <hr key={key} className="my-3 border-line" />;
+          case "code":
+            return (
+              <pre key={key} className="overflow-x-auto rounded-xl border border-white/[0.06] bg-white/[0.04] px-4 py-3 text-[13px] leading-relaxed">
+                <code className="font-mono text-neutral-200">{block.text}</code>
+              </pre>
+            );
           case "spacer":
             return <div key={key} className="h-1" />;
           case "ul":

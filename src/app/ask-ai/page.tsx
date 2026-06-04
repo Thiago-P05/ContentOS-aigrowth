@@ -109,9 +109,11 @@ function AskAIPageInner() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [chatStarted, setChatStarted] = useState(false);
   const [chatPanelHidden, setChatPanelHidden] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const messagesViewportRef = useRef<HTMLDivElement | null>(null);
+  const skipNextThreadFetchRef = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -145,10 +147,17 @@ function AskAIPageInner() {
 
     if (!requestedThreadId) {
       setMessages([]);
+      setChatStarted(false);
       setError(null);
       return;
     }
 
+    if (skipNextThreadFetchRef.current === requestedThreadId) {
+      skipNextThreadFetchRef.current = null;
+      return;
+    }
+
+    setChatStarted(true);
     setError(null);
     void fetchJson<{ messages: AgentMessage[] }>(
       `/api/agents/threads/${requestedThreadId}/messages`,
@@ -174,6 +183,7 @@ function AskAIPageInner() {
   }, [messages]);
 
   const hasMessages = messages.length > 0;
+  const showChatUI = chatStarted || hasMessages;
   const FIXED_PROVIDER = "anthropic" as const;
   const FIXED_MODEL_KEY = "anthropic" as const;
 
@@ -183,6 +193,7 @@ function AskAIPageInner() {
 
     setError(null);
     setIsSending(true);
+    setChatStarted(true);
 
     try {
       let threadId = selectedThreadId;
@@ -198,6 +209,7 @@ function AskAIPageInner() {
           }),
         });
         threadId = created.thread.id;
+        skipNextThreadFetchRef.current = threadId;
         setSelectedThreadId(threadId);
         setThreads((current) => [created.thread, ...current]);
         router.replace(`/ask-ai?thread=${threadId}`);
@@ -271,6 +283,7 @@ function AskAIPageInner() {
   function handleNewChat() {
     setSelectedThreadId(null);
     setMessages([]);
+    setChatStarted(false);
     setDraft("");
     setError(null);
     router.replace("/ask-ai");
@@ -489,7 +502,7 @@ function AskAIPageInner() {
   ) : null;
 
   /* ── Welcome screen (no messages yet) ── */
-  if (!hasMessages) {
+  if (!showChatUI) {
     return (
       <div className="relative -mx-4 -my-5 sm:-mx-6 sm:-my-6 xl:-mx-8 xl:-my-8">
         {chatPanel}
@@ -517,7 +530,7 @@ function AskAIPageInner() {
 
   /* ── Active chat (has messages) ── */
   return (
-    <div className="relative">
+    <div className="relative -mx-4 -my-5 sm:-mx-6 sm:-my-6 xl:-mx-8 xl:-my-8">
       <RuixenMoonChat
         title="Mimir AI"
         subtitle="Pregunta lo que quieras..."

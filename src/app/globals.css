@@ -228,22 +228,24 @@ textarea {
   font: inherit;
 }
 
-button,
-a,
-input,
-select,
-textarea {
-  outline-color: var(--focus);
-}
+@layer base {
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: var(--focus);
+  }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    box-shadow: var(--focus-ring);
+  }
 }
 
 ::selection { background: var(--selection); }
