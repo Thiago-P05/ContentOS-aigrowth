@@ -581,28 +581,10 @@ function buildMonthPerformanceTotals(
 function toDailyPerformanceInput(
   rows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
 ) {
-  const sorted = [...rows].sort(
-    (a, b) =>
-      (a.connection_id ?? "").localeCompare(b.connection_id ?? "") ||
-      a.insight_date.localeCompare(b.insight_date),
-  );
-
-  const prevFollowerCount = new Map<string, number>();
-
-  return sorted.map((row) => {
+  return rows.map((row) => {
     const rawPayload = row.raw_payload ?? {};
     const followerCount = row.follower_count;
     const followsFromApi = row.follows ?? rawPayloadFollowsValue(rawPayload);
-    const connKey = row.connection_id ?? "unknown";
-
-    let dailyFollowsDelta: number | null = null;
-    if (followerCount !== null) {
-      const prev = prevFollowerCount.get(connKey);
-      if (prev !== undefined) {
-        dailyFollowsDelta = followerCount - prev;
-      }
-      prevFollowerCount.set(connKey, followerCount);
-    }
 
     return {
       insightDate: row.insight_date,
@@ -634,7 +616,7 @@ function toDailyPerformanceInput(
         linkClicks:
           row.link_clicks ??
           rawPayloadMetricValue(rawPayload, ["website_clicks", "profile_links_taps"]),
-        follows: dailyFollowsDelta ?? followsFromApi,
+        follows: followerCount ?? followsFromApi,
         followerCount: followerCount,
         watchTimeMinutes:
           (row as { watch_time_minutes?: number | null }).watch_time_minutes ??
