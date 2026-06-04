@@ -223,19 +223,27 @@ export function hasOpenRouterCompetitionAnalysisConfig() {
   );
 }
 
+function getAnyOpenRouterKey() {
+  const current = getEnv();
+  return current.OPENROUTER_API_KEY
+    ?? current.OPENROUTER_API_KEY_ANALYSIS
+    ?? current.OPENROUTER_API_KEY_TRANSCRIPTION
+    ?? null;
+}
+
 export function getContentAssistantOpenAIApiKey() {
   const current = getEnv();
-  return current.CONTENT_ASSISTANT_OPENAI_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
+  return current.CONTENT_ASSISTANT_OPENAI_API_KEY ?? getAnyOpenRouterKey();
 }
 
 export function getContentAssistantXaiApiKey() {
   const current = getEnv();
-  return current.CONTENT_ASSISTANT_XAI_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
+  return current.CONTENT_ASSISTANT_XAI_API_KEY ?? getAnyOpenRouterKey();
 }
 
 export function getContentAssistantAnthropicApiKey() {
   const current = getEnv();
-  return current.CONTENT_ASSISTANT_ANTHROPIC_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
+  return current.CONTENT_ASSISTANT_ANTHROPIC_API_KEY ?? getAnyOpenRouterKey();
 }
 
 export function hasApifyCompetitionConfig() {
