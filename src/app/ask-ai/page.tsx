@@ -12,11 +12,6 @@ import { MarkdownMessage } from "@/components/markdown-message";
 import { AnimatedAIChatInput } from "@/components/ui/animated-ai-chat";
 import RuixenMoonChat from "@/components/ui/ruixen-moon-chat";
 import { getAgentDefinition } from "@/lib/agents/definitions";
-import {
-  CONTENT_ASSISTANT_MODEL_OPTIONS,
-  getContentAssistantModelOption,
-  type ContentAssistantModelKey,
-} from "@/lib/agents/model-options";
 import type { AgentMessage, AgentThread } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -116,8 +111,6 @@ function AskAIPageInner() {
   const [isSending, setIsSending] = useState(false);
   const [chatPanelHidden, setChatPanelHidden] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [selectedModelKey, setSelectedModelKey] =
-    useState<ContentAssistantModelKey>("openai");
   const messagesViewportRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -180,8 +173,9 @@ function AskAIPageInner() {
     });
   }, [messages]);
 
-  const selectedModel = getContentAssistantModelOption(selectedModelKey);
   const hasMessages = messages.length > 0;
+  const FIXED_PROVIDER = "anthropic" as const;
+  const FIXED_MODEL_KEY = "anthropic" as const;
 
   async function handleSend(rawContent: string) {
     const content = rawContent.trim();
@@ -245,8 +239,8 @@ function AskAIPageInner() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             content,
-            provider: selectedModel.provider,
-            modelKey: selectedModel.id,
+            provider: FIXED_PROVIDER,
+            modelKey: FIXED_MODEL_KEY,
           }),
         },
       );
@@ -297,11 +291,6 @@ function AskAIPageInner() {
       }
     } catch {}
   }
-
-  const modelOptions = CONTENT_ASSISTANT_MODEL_OPTIONS.map((option) => ({
-    id: option.id,
-    label: option.company,
-  }));
 
   const topLeft = (
     <div className="flex items-center gap-2">
@@ -520,9 +509,6 @@ function AskAIPageInner() {
             onSend={(content) => { void handleSend(content); }}
             disabled={isSending}
             isLoading={isSending}
-            modelOptions={modelOptions}
-            selectedModelKey={selectedModelKey}
-            onModelChange={(key) => setSelectedModelKey(key as ContentAssistantModelKey)}
           />
         </div>
       </div>
@@ -546,9 +532,6 @@ function AskAIPageInner() {
         contentRef={messagesViewportRef}
         topLeft={topLeft}
         aboveInput={aboveInput}
-        modelOptions={modelOptions}
-        selectedModelKey={selectedModelKey}
-        onModelChange={(key) => setSelectedModelKey(key as ContentAssistantModelKey)}
       />
       {chatPanel}
     </div>
