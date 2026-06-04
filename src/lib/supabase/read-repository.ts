@@ -1309,8 +1309,10 @@ export async function getDashboardOverview(
     if (insightSums.likes               > 0) next.likes               = insightSums.likes;
     if (insightSums.comments            > 0) next.comments            = insightSums.comments;
     if (insightSums.shares              > 0) next.shares              = insightSums.shares;
-    if (insightSums.follows             > 0) next.follows             = insightSums.follows;
     if (insightSums.contentInteractions > 0) next.contentInteractions = insightSums.contentInteractions;
+    // follows NO se sobreescribe desde insightSums: row.follows tiene el cambio NETO
+    // (follows_and_unfollows = ganados - perdidos), mientras que rawPerformance.totals.follows
+    // ya suma follower_count diario (nuevos seguidores/día) que es el número correcto.
 
     // Seguidores perdidos: suma de deltas negativos de follower_count (para la card roja)
     let seriesLost = 0;
