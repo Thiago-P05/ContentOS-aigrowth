@@ -2,7 +2,6 @@
 
 import {
   BarChart3,
-  Bell,
   CalendarDays,
   ChevronDown,
   ChevronRight,
@@ -150,13 +149,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ChevronDown className="ml-auto size-4 text-muted" />
         </div>
 
-        {/* Workspace */}
-        <div className="flex items-center gap-2 px-4 py-2">
-          <div className="size-2 bg-green-500" />
-          <span className="text-sm text-foreground">Content OS</span>
-          <ChevronDown className="ml-auto size-3 text-muted" />
-        </div>
-
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-2 py-4">
           {NAV_SECTIONS.map((section) => (
@@ -210,58 +202,26 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* ── Main column ── */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top header */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-4">
-          {/* Left: toggle + breadcrumb */}
-          <div className="flex items-center gap-4">
-            {sidebarHidden ? (
-              <button
-                type="button"
-                onClick={() => setSidebarHidden(false)}
-                className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
-                aria-label="Mostrar navegación"
-              >
-                <PanelRightOpen className="size-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setSidebarHidden(true)}
-                className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
-                aria-label="Ocultar navegación"
-              >
-                <PanelRightClose className="size-4" />
-              </button>
-            )}
-
-            {/* Breadcrumb */}
-            <div className="flex items-center gap-2 text-sm">
-              <div className="flex size-6 items-center justify-center border border-border">
-                <svg viewBox="0 0 16 16" className="size-3.5 text-muted" fill="currentColor">
-                  <rect x="2" y="2" width="5" height="5" />
-                  <rect x="9" y="2" width="5" height="5" />
-                  <rect x="2" y="9" width="5" height="5" />
-                  <rect x="9" y="9" width="5" height="5" />
-                </svg>
-              </div>
-              <div className="flex items-center gap-2">
-                <PageIcon className="size-4 text-muted" />
-                <span className="text-foreground">{pageLabel}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right */}
-          <div className="flex items-center gap-2">
+        <header className="flex h-14 shrink-0 items-center border-b border-border bg-background px-4">
+          {sidebarHidden ? (
             <button
               type="button"
-              className="flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              onClick={() => setSidebarHidden(false)}
+              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              aria-label="Mostrar navegación"
             >
-              <Bell className="size-4" />
+              <PanelRightOpen className="size-4" />
             </button>
-            <div className="flex size-8 items-center justify-center bg-gradient-to-br from-purple-500 to-pink-500 text-xs font-semibold text-white">
-              U
-            </div>
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSidebarHidden(true)}
+              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              aria-label="Ocultar navegación"
+            >
+              <PanelRightClose className="size-4" />
+            </button>
+          )}
         </header>
 
         {/* Page content */}
