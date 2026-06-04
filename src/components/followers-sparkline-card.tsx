@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
+import { ArrowUp, ArrowDown } from "lucide-react";
 import { LineChart, Line, Tooltip } from "recharts";
 import { useContainerWidth } from "@/hooks/use-container-width";
 import { formatCompactNumber } from "@/lib/format";
@@ -58,13 +58,6 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
     <div className="border-r border-border p-4">
       <div className="flex items-center justify-between">
         <div className="text-sm text-muted">Seguidores del período</div>
-        <button
-          type="button"
-          className="flex items-center gap-1 text-xs text-muted transition hover:text-foreground"
-        >
-          View all
-          <ArrowRight className="size-3" />
-        </button>
       </div>
 
       <div className="mt-2">

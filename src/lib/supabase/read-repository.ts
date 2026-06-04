@@ -1321,13 +1321,9 @@ export async function getDashboardOverview(
     }
     followersLostCount = seriesLost > 0 ? seriesLost : null;
 
-    // Seguidores ganados: preferir follows_and_unfollows si tiene datos (insightSums).
-    // Si no, usar rawPerformance.totals que suma follower_count diario (nuevos seguidores/día).
-    if (insightSums.follows > 0) {
-      next.follows = insightSums.follows;
-    }
-    // next.follows ya viene seteado desde rawPerformance.totals al inicio del IIFE.
-    // Guard final: no mostrar negativos (follower_count puede dar net negativo en algunos períodos).
+    // Seguidores ganados: rawPerformance.totals.follows ya tiene la suma de follower_count diario
+    // (nuevos seguidores por día). follows_and_unfollows da cambio NETO (ganados - perdidos)
+    // que es menor y no es lo que queremos mostrar. Solo aplicar guard contra negativos.
     if (typeof next.follows === "number" && next.follows < 0) {
       next.follows = null;
     }
