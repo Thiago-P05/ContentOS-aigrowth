@@ -1,16 +1,24 @@
 import { runFullSync } from "@/lib/sync/run-full-sync";
 import { logRouteError, getErrorStatus, getPublicErrorMessage } from "@/lib/request-security";
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+function isValidCronAuth(authHeader: string | null, cronSecret: string): boolean {
+  const expected = `Bearer ${cronSecret}`;
+  const provided = authHeader ?? "";
+  if (provided.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+}
+
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization");
 
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || !isValidCronAuth(authHeader, cronSecret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

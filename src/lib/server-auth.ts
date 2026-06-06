@@ -36,8 +36,9 @@ const getAllowedUser = cache(async () => {
     }
 
     return data.user;
-  } catch {
-    return null;
+  } catch (err) {
+    console.error("[server-auth] Error al obtener el usuario:", err);
+    throw new SecurityError(503, "Error de autenticacion. Intenta nuevamente.");
   }
 });
 
@@ -58,7 +59,8 @@ export async function requireAllowedUser() {
 export async function requireAllowedPageUser() {
   try {
     await requireAllowedUser();
-  } catch {
+  } catch (err) {
+    if (err instanceof SecurityError && err.status === 503) throw err;
     redirect("/login");
   }
 }

@@ -22,7 +22,7 @@ type RouteProps = {
 
 function createTikTokPkcePair() {
   const codeVerifier = randomBytes(64).toString("hex");
-  const codeChallenge = createHash("sha256").update(codeVerifier).digest("hex");
+  const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
 
   return { codeVerifier, codeChallenge };
 }

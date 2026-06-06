@@ -24,11 +24,9 @@ function getSecretKey() {
 }
 
 function getCandidateKeys(): Buffer[] {
-  const keys: Buffer[] = [];
-  if (env.CONNECTION_ENCRYPTION_SECRET) keys.push(toKey(env.CONNECTION_ENCRYPTION_SECRET));
-  if (env.AUTH_SECRET) keys.push(toKey(env.AUTH_SECRET));
-  if (keys.length === 0) throw new Error("Missing environment variable: CONNECTION_ENCRYPTION_SECRET");
-  return keys;
+  if (env.CONNECTION_ENCRYPTION_SECRET) return [toKey(env.CONNECTION_ENCRYPTION_SECRET)];
+  if (env.AUTH_SECRET) return [toKey(env.AUTH_SECRET)];
+  throw new Error("Missing environment variable: CONNECTION_ENCRYPTION_SECRET");
 }
 
 export function encryptSecret(value: string) {
@@ -57,8 +55,10 @@ export function decryptSecret(value: string) {
       const decipher = createDecipheriv("aes-256-gcm", key, iv);
       decipher.setAuthTag(tag);
       return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
-    } catch {
-      // try next key
+    } catch (err) {
+      const isAuthFailure =
+        err instanceof Error && /bad decrypt|EVP_DecryptFinal|authentication tag/i.test(err.message);
+      if (!isAuthFailure) throw err;
     }
   }
 
