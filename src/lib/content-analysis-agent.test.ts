@@ -5,6 +5,7 @@ import {
   shouldReuseExistingAnalysis,
   shouldSkipFailedAnalysis,
 } from "@/lib/content-analysis-agent";
+import type { AnalysisStatus, VideoPotentialEstimate } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -12,14 +13,17 @@ import {
 
 function buildDetail(input: {
   insightPresent?: boolean;
-  videoPotential?: unknown;
-  analysisStatus?: string | null;
-}) {
+  videoPotential?: VideoPotentialEstimate | null;
+  analysisStatus?: AnalysisStatus | null;
+}): {
+  insight: { videoPotential: VideoPotentialEstimate | null } | null;
+  item: { analysisStatus: AnalysisStatus };
+} {
   return {
     insight: input.insightPresent === false
       ? null
       : { videoPotential: input.videoPotential ?? null },
-    item: { analysisStatus: input.analysisStatus ?? null },
+    item: { analysisStatus: input.analysisStatus ?? "pending" },
   };
 }
 
