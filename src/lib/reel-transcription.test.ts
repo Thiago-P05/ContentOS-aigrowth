@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getReusableTranscriptState } from "@/lib/reel-transcription";
+import {
+  TRANSCRIPTION_RETRY_COOLDOWN_MS,
+  getReusableTranscriptState,
+  shouldSkipFailedTranscription,
+} from "@/lib/reel-transcription";
 import type { TextAsset, TranscriptionStatus } from "@/lib/types";
 
 function buildPersistedState(input: {
@@ -77,5 +81,62 @@ describe("reel transcription reuse", () => {
       transcriptionModel: "google/gemini-2.5-flash-lite",
       shouldUpdate: true,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shouldSkipFailedTranscription
+// ---------------------------------------------------------------------------
+
+describe("shouldSkipFailedTranscription", () => {
+  const NOW = Date.now();
+  const ONE_HOUR_AGO = new Date(NOW - 60 * 60 * 1000).toISOString();
+  const TWENTY_FIVE_HOURS_AGO = new Date(NOW - 25 * 60 * 60 * 1000).toISOString();
+
+  it("retorna true cuando status failed y updatedAt hace 1h (dentro del cooldown)", () => {
+    expect(
+      shouldSkipFailedTranscription(
+        { transcriptionStatus: "failed", transcriptionUpdatedAt: ONE_HOUR_AGO },
+        NOW,
+      ),
+    ).toBe(true);
+  });
+
+  it("retorna false cuando status failed y updatedAt hace 25h (fuera del cooldown)", () => {
+    expect(
+      shouldSkipFailedTranscription(
+        { transcriptionStatus: "failed", transcriptionUpdatedAt: TWENTY_FIVE_HOURS_AGO },
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  it("retorna false cuando status es ready", () => {
+    expect(
+      shouldSkipFailedTranscription(
+        { transcriptionStatus: "ready", transcriptionUpdatedAt: ONE_HOUR_AGO },
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  it("retorna false cuando transcriptionUpdatedAt es null", () => {
+    expect(
+      shouldSkipFailedTranscription(
+        { transcriptionStatus: "failed", transcriptionUpdatedAt: null },
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  it("cooldown de 24h: exactamente en el limite es false (igual a cooldown)", () => {
+    const exactlyAtCooldown = new Date(NOW - TRANSCRIPTION_RETRY_COOLDOWN_MS).toISOString();
+    // now - at === TRANSCRIPTION_RETRY_COOLDOWN_MS → NOT < cooldown → false
+    expect(
+      shouldSkipFailedTranscription(
+        { transcriptionStatus: "failed", transcriptionUpdatedAt: exactlyAtCooldown },
+        NOW,
+      ),
+    ).toBe(false);
   });
 });

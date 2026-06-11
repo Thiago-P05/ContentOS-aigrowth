@@ -12,12 +12,12 @@ import {
   upsertInsight,
   upsertTextAsset,
 } from "@/lib/supabase/repository";
-import type { ContentItem } from "@/lib/types";
+import type { AIInsight, ContentDetail, ContentItem } from "@/lib/types";
 
 export type ContentAnalysisResult = {
   attempted: boolean;
   durationMs: number;
-  outcome: "reused" | "ready" | "fallback" | "failed";
+  outcome: "reused" | "ready" | "fallback" | "failed" | "skipped";
   error?: string | null;
 };
 
@@ -27,6 +27,7 @@ export type ContentAnalysisStats = {
   ready: number;
   fallback: number;
   failed: number;
+  skipped: number;
   totalDurationMs: number;
   errors: Array<{
     contentItemId: string;
@@ -42,6 +43,7 @@ export function createContentAnalysisStats(): ContentAnalysisStats {
     ready: 0,
     fallback: 0,
     failed: 0,
+    skipped: 0,
     totalDurationMs: 0,
     errors: [],
   };
@@ -49,6 +51,40 @@ export function createContentAnalysisStats(): ContentAnalysisStats {
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown error";
+}
+
+/**
+ * Un insight existente con status terminal (ready/fallback) es suficiente para reusar.
+ * NO se exige videoPotential: los insights sin él se backfillean con sync:ai,
+ * no re-analizando en cada sync.
+ */
+export function shouldReuseExistingAnalysis(detail: {
+  insight: Pick<AIInsight, "videoPotential"> | null;
+  item: Pick<ContentDetail["item"], "analysisStatus">;
+}): boolean {
+  return Boolean(
+    detail.insight &&
+      (detail.item.analysisStatus === "ready" || detail.item.analysisStatus === "fallback"),
+  );
+}
+
+export const ANALYSIS_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
+export const ANALYSIS_MAX_ATTEMPTS = 5;
+
+/**
+ * Devuelve true si un item fallido debe omitirse en este sync
+ * (dentro del cooldown de 24h o superó el límite de reintentos).
+ */
+export function shouldSkipFailedAnalysis(
+  analysisStatus: string | null,
+  analysisError: { at?: unknown; attempts?: unknown } | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (analysisStatus !== "failed" || !analysisError) return false;
+  const attempts = typeof analysisError.attempts === "number" ? analysisError.attempts : 1;
+  if (attempts >= ANALYSIS_MAX_ATTEMPTS) return true;
+  const at = typeof analysisError.at === "string" ? Date.parse(analysisError.at) : NaN;
+  return Number.isFinite(at) && now - at < ANALYSIS_RETRY_COOLDOWN_MS;
 }
 
 export function updateContentAnalysisStats(
@@ -64,6 +100,11 @@ export function updateContentAnalysisStats(
 
   if (result.outcome === "reused") {
     stats.reused += 1;
+    return;
+  }
+
+  if (result.outcome === "skipped") {
+    stats.skipped += 1;
     return;
   }
 
@@ -120,16 +161,25 @@ async function runContentItemAnalysis(
     };
   }
 
-  const existingInsightIsComplete = Boolean(
-    detail.insight?.videoPotential &&
-      (detail.item.analysisStatus === "ready" || detail.item.analysisStatus === "fallback"),
-  );
-
-  if (existingInsightIsComplete) {
+  if (shouldReuseExistingAnalysis(detail)) {
     return {
       attempted: false,
       durationMs: Date.now() - startedAt,
       outcome: "reused",
+    };
+  }
+
+  const analysisError =
+    detail.item.rawPayload.analysisError != null &&
+    typeof detail.item.rawPayload.analysisError === "object"
+      ? (detail.item.rawPayload.analysisError as { at?: unknown; attempts?: unknown })
+      : null;
+
+  if (shouldSkipFailedAnalysis(detail.item.analysisStatus, analysisError)) {
+    return {
+      attempted: false,
+      durationMs: Date.now() - startedAt,
+      outcome: "skipped",
     };
   }
 
@@ -180,6 +230,8 @@ async function runContentItemAnalysis(
     };
   } catch (error) {
     const message = getErrorMessage(error);
+    const previousAttempts =
+      typeof analysisError?.attempts === "number" ? analysisError.attempts : 0;
     await setAnalysisState(detail.item.id, {
       analysisStatus: "failed",
       rawPayload: {
@@ -189,6 +241,7 @@ async function runContentItemAnalysis(
           at: new Date().toISOString(),
           provider: "openrouter",
           agent: "analysis_agent",
+          attempts: previousAttempts + 1,
         },
       },
     }).catch(() => undefined);
