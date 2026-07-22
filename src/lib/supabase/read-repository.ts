@@ -581,21 +581,21 @@ function buildMonthPerformanceTotals(
 function toDailyPerformanceInput(
   rows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
 ) {
-  return rows.map((row) => ({
-    insightDate: row.insight_date,
-    platform: row.platform,
-    connectionId: row.connection_id,
-    metrics: (() => {
-      const rawPayload = row.raw_payload ?? {};
-      const followerCount = row.follower_count;
-      const followsFromApi = row.follows ?? rawPayloadFollowsValue(rawPayload);
+  return rows.map((row) => {
+    const rawPayload = row.raw_payload ?? {};
+    const followerCount = row.follower_count;
+    const followsFromApi = row.follows ?? rawPayloadFollowsValue(rawPayload);
 
-      return {
+    return {
+      insightDate: row.insight_date,
+      platform: row.platform,
+      connectionId: row.connection_id,
+      metrics: {
         views:
           row.views ??
           row.impressions ??
           rawPayloadMetricValue(rawPayload, ["views", "content_views"]),
-        reach: row.reach ?? rawPayloadMetricValue(rawPayload, ["reach"]),
+        reach: (row.reach || null) ?? rawPayloadMetricValue(rawPayload, ["reach"]),
         likes:
           (row as { likes?: number | null }).likes ??
           rawPayloadMetricValue(rawPayload, ["likes"]),
@@ -632,9 +632,9 @@ function toDailyPerformanceInput(
           rawPayloadMetricValue(rawPayload, ["subscribersLost", "subscribers_lost"]),
         avgWatchTimeMs: rawPayloadMetricValue(rawPayload, ["ig_reels_avg_watch_time", "avg_watch_time"]),
         skipRate: rawPayloadMetricValue(rawPayload, ["reels_skip_rate", "skip_rate"]),
-      };
-    })(),
-  }));
+      },
+    };
+  });
 }
 
 function buildSuspiciousFollowerCountKeySet(
@@ -738,6 +738,8 @@ function emptyOverview(
     topContent: [],
     recentComments: [],
     lastSyncRuns: [],
+    followersLost: null,
+    connectionViewTotals: [],
   };
 }
 
@@ -1034,13 +1036,19 @@ export async function getDashboardOverview(
     selectedConnectionId,
   );
   let allDailyInsightRows = [] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>;
+  // Separate fetch without connection filter — always covers all accounts, used for per-account breakdowns.
+  let allConnectionsDailyRows = [] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>;
 
   if (range !== "all") {
     try {
-      allDailyInsightRows = await fetchPlatformDailyInsightRows({
-        platform,
-        connectionId: selectedConnectionId,
-      });
+      const [filtered, allConns] = await Promise.all([
+        fetchPlatformDailyInsightRows({ platform, connectionId: selectedConnectionId }),
+        selectedConnectionId !== null
+          ? fetchPlatformDailyInsightRows({ platform, connectionId: null })
+          : Promise.resolve([] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>),
+      ]);
+      allDailyInsightRows = filtered;
+      allConnectionsDailyRows = selectedConnectionId !== null ? allConns : filtered;
     } catch (error) {
       if (isRecoverableSetupError(error)) {
         appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
@@ -1051,7 +1059,13 @@ export async function getDashboardOverview(
   }
 
   const latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
-  const selectedAnchor = resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
+  const isRollingRange = range === "last30" || range === "last60" || range === "last90";
+  // For rolling ranges without an explicit URL anchor, always use today-2 as the end date.
+  // Using latestDataAnchor would shift the period backwards when a newly-added account
+  // has older data (e.g. a second account with posts from April would move 30-day window to March-April).
+  const selectedAnchor = isRollingRange && !anchor
+    ? null
+    : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
   const filteredCatalog = filterCatalogByRange(allCatalog, range, selectedAnchor);
 
   const totalViews = filteredCatalog.reduce((sum, item) => {
@@ -1225,6 +1239,7 @@ export async function getDashboardOverview(
           },
         ];
 
+  let followersLostCount: number | null = null;
   const performanceTotals = (() => {
     const next = createNullableDashboardMetricRecord(null);
 
@@ -1276,23 +1291,35 @@ export async function getDashboardOverview(
     if (insightSums.likes               > 0) next.likes               = insightSums.likes;
     if (insightSums.comments            > 0) next.comments            = insightSums.comments;
     if (insightSums.shares              > 0) next.shares              = insightSums.shares;
-    if (insightSums.follows             > 0) next.follows             = insightSums.follows;
     if (insightSums.contentInteractions > 0) next.contentInteractions = insightSums.contentInteractions;
+    // follows NO se sobreescribe desde insightSums: row.follows tiene el cambio NETO
+    // (follows_and_unfollows = ganados - perdidos), mientras que rawPerformance.totals.follows
+    // ya suma follower_count diario (nuevos seguidores/día) que es el número correcto.
 
-    // Nuevos seguidores: diferencia entre el último y primer follower_count del rango
-    const followerRows = dailyInsightRows
-      .filter((r) => r.follower_count !== null)
-      .sort((a, b) => a.insight_date.localeCompare(b.insight_date));
-    if (followerRows.length >= 2) {
-      const firstCount = followerRows[0]!.follower_count!;
-      const lastCount  = followerRows[followerRows.length - 1]!.follower_count!;
-      const diff = lastCount - firstCount;
-      next.follows = diff > 0 ? diff : (insightSums.follows > 0 ? insightSums.follows : next.follows);
+    // Seguidores perdidos: suma de deltas negativos de follower_count (para la card roja)
+    let seriesLost = 0;
+    for (const point of rawPerformance.series) {
+      if (!point.observedMetrics.includes("follows")) continue;
+      const val = point.metrics.follows ?? 0;
+      if (val < 0) seriesLost += Math.abs(val);
+    }
+    followersLostCount = seriesLost > 0 ? seriesLost : null;
+
+    // Seguidores ganados: rawPerformance.totals.follows ya tiene la suma de follower_count diario
+    // (nuevos seguidores por día). follows_and_unfollows da cambio NETO (ganados - perdidos)
+    // que es menor y no es lo que queremos mostrar. Solo aplicar guard contra negativos.
+    if (typeof next.follows === "number" && next.follows < 0) {
+      next.follows = null;
     }
 
     const derived = computeDerivedMetrics(next, { publishedItems: breakdownCatalog.length });
     for (const [metricKey, value] of Object.entries(derived)) {
       next[metricKey as keyof typeof next] = typeof value === "number" ? value : null;
+    }
+
+    // Guardia final: follows nunca puede ser negativo (es "seguidores ganados", no neto)
+    if (typeof next.follows === "number" && next.follows < 0) {
+      next.follows = null;
     }
 
     return next;
@@ -1698,6 +1725,18 @@ export async function getDashboardOverview(
     topContent: topContentCatalog,
     recentComments,
     lastSyncRuns: syncRuns,
+    followersLost: followersLostCount,
+    connectionViewTotals: filterDailyInsightRowsByRange(allConnectionsDailyRows, rangeStartIso, rangeEndIso)
+      .reduce<Array<{ connectionId: string; views: number }>>(
+        (acc, row) => {
+          const views = row.views ?? row.impressions ?? 0;
+          if (!views) return acc;
+          const entry = acc.find((e) => e.connectionId === row.connection_id);
+          if (entry) { entry.views += views; } else { acc.push({ connectionId: row.connection_id, views }); }
+          return acc;
+        },
+        [],
+      ),
   };
 }
 

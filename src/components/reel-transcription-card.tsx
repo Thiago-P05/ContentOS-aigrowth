@@ -10,6 +10,37 @@ type Props = {
   error: string | null;
 };
 
+function splitTranscript(text: string): string[] {
+  // 1. Try double-newline paragraph breaks
+  const byDoubleNewline = text.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
+  if (byDoubleNewline.length > 1) return byDoubleNewline;
+
+  // 2. Try single-newline line breaks
+  const bySingleNewline = text.split(/\n/).map((s) => s.trim()).filter(Boolean);
+  if (bySingleNewline.length > 1) return bySingleNewline;
+
+  // 3. No newlines — group sentences every 3 units
+  const sentences = text.match(/[^.!?]+[.!?]+/g) ?? [text];
+  const groups: string[] = [];
+  for (let i = 0; i < sentences.length; i += 3) {
+    groups.push(sentences.slice(i, i + 3).join(" ").trim());
+  }
+  return groups.filter(Boolean);
+}
+
+function TranscriptBody({ text }: { text: string }) {
+  const paragraphs = splitTranscript(text);
+  return (
+    <div className="mt-4 space-y-3">
+      {paragraphs.map((para, i) => (
+        <p key={i} className="text-[13px] leading-6 text-foreground">
+          {para}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function getStatusLabel(status: TranscriptionStatus) {
   switch (status) {
     case "ready": return "Lista";
@@ -44,9 +75,7 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
         </div>
 
         {status === "ready" && transcript ? (
-          <p className="mt-4 whitespace-pre-wrap text-[13px] leading-6 text-foreground">
-            {transcript}
-          </p>
+          <TranscriptBody text={transcript} />
         ) : null}
 
         {status === "pending" ? (

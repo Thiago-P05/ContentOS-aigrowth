@@ -32,8 +32,8 @@ function AnalysisList({ label, items }: { label: string; items: string[] }) {
   }
 
   return (
-    <div className="space-y-2">
-      <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-secondary">
+    <div className="break-inside-avoid space-y-2">
+      <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-foreground">
         {label}
       </p>
       <ul className="space-y-1.5 text-[12px] leading-5 text-foreground">
@@ -83,10 +83,10 @@ export function AIAnalysisCard({ insight, status, updatedAt, error }: Props) {
               </p>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="columns-2 gap-6 space-y-4">
               <AnalysisList label="Fortalezas" items={insight.strengths} />
-              <AnalysisList label="Debilidades" items={insight.weaknesses} />
               <AnalysisList label="Mejoras" items={insight.improvements} />
+              <AnalysisList label="Debilidades" items={insight.weaknesses} />
               <AnalysisList label="Temas" items={insight.topics} />
             </div>
 

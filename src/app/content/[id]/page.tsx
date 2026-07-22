@@ -1,7 +1,7 @@
 import { AIAnalysisCard } from "@/components/ai-analysis-card";
 import { ContentPreview } from "@/components/content-preview";
+import { ContentStatCard } from "@/components/content-stat-card";
 import { ReelTranscriptionCard } from "@/components/reel-transcription-card";
-import { GlowingCard } from "@/components/ui/glowing-card";
 import {
   buildMainMetricCards,
   buildSecondaryMetricGroups,
@@ -62,7 +62,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
 
   return (
     <div className="space-y-4 py-1">
-      <section className="animate-in glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
+      <section className="animate-in border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
           <div className="flex min-w-0 flex-1 gap-4">
             <div className="min-w-0 space-y-3">
@@ -108,29 +108,35 @@ export default async function ContentDetailPage({ params }: PageProps) {
       </section>
 
       <div className="space-y-8">
+        {/* Metricas principales */}
         <div>
-          <div className="mb-4 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-foreground" />
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 bg-green-500" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">
               Metricas principales
             </p>
           </div>
-          
-          <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {mainMetricCards.map((metric) => (
-              <GlowingCard
+          <div
+            className="grid w-full"
+            style={{ gridTemplateColumns: `repeat(${mainMetricCards.length}, minmax(0, 1fr))` }}
+          >
+            {mainMetricCards.map((metric, i) => (
+              <ContentStatCard
                 key={metric.key}
                 label={metric.label}
                 value={formatCompactNumber(metric.value)}
+                metricKey={metric.key}
+                index={i}
               />
             ))}
           </div>
         </div>
 
+        {/* Analisis secundario */}
         <div>
-          <div className="mb-4 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 bg-muted" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">
               Analisis secundario
             </p>
           </div>
@@ -140,37 +146,18 @@ export default async function ContentDetailPage({ params }: PageProps) {
           ) : (
             (() => {
               const secondaryCards = secondaryMetricGroups.flatMap((group) => group.cards);
-              const isCarousel = contentKind === "Carrusel";
-
-              if (isCarousel) {
-                return (
-                  <div
-                    className="grid gap-3"
-                    style={{ gridTemplateColumns: `repeat(${secondaryCards.length}, minmax(0, 1fr))` }}
-                  >
-                    {secondaryCards.map((card) => (
-                      <GlowingCard
-                        key={card.key}
-                        label={card.label}
-                        value={card.formattedValue}
-                        size="sm"
-                      />
-                    ))}
-                  </div>
-                );
-              }
-
               return (
                 <div
-                  className="grid gap-3"
+                  className="grid w-full"
                   style={{ gridTemplateColumns: `repeat(${secondaryCards.length}, minmax(0, 1fr))` }}
                 >
-                  {secondaryCards.map((card) => (
-                    <GlowingCard
+                  {secondaryCards.map((card, i) => (
+                    <ContentStatCard
                       key={card.key}
                       label={card.label}
                       value={card.formattedValue}
-                      size="sm"
+                      metricKey={card.key}
+                      index={i}
                     />
                   ))}
                 </div>
@@ -181,7 +168,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
       </div>
 
       <section className="animate-in delay-1 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <article className="glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
+        <article className="border border-border bg-card p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">

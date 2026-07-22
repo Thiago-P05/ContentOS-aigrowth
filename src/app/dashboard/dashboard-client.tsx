@@ -1,0 +1,235 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { MoreHorizontal } from "lucide-react";
+import { DashboardSectionCards } from "@/components/dashboard-section-cards";
+import { MetricAreaChart } from "@/components/metric-area-chart";
+import { PlatformSplitChart } from "@/components/platform-split-chart";
+import { FollowersSparklineCard } from "@/components/followers-sparkline-card";
+import { AccountViewsChart } from "@/components/account-views-chart";
+import { ContentDataTable } from "@/components/content-data-table";
+import { SyncButton } from "@/components/sync-button";
+import { SetupChecklist } from "@/components/setup-checklist";
+import { PLATFORM_OPTIONS } from "@/lib/platforms";
+import type { DashboardTrendMetricKey, Platform, DashboardOverview, DashboardRange } from "@/lib/types";
+
+type StatCard = {
+  key: DashboardTrendMetricKey;
+  label: string;
+  value: string;
+  hint?: string;
+  comparison: { value: number; label?: string } | null;
+};
+
+type Props = {
+  overview: DashboardOverview;
+  cards: StatCard[];
+  activePlatform: Platform;
+  selectedRange: DashboardRange;
+  activeAnchor: string | null;
+  currentDataAnchor: string | null;
+};
+
+const PERIOD_OPTIONS: { label: string; value: DashboardRange }[] = [
+  { label: "30 Dias", value: "last30" },
+  { label: "60 Dias", value: "last60" },
+  { label: "90 Dias", value: "last90" },
+];
+
+function buildDashboardHref({
+  range,
+  platform,
+  connectionId,
+}: {
+  range: string;
+  platform: string;
+  connectionId?: string | null;
+}) {
+  const params = new URLSearchParams();
+  if (range !== "all") params.set("range", range);
+  params.set("platform", platform);
+  if (platform !== "all" && connectionId) {
+    params.set("connection", connectionId);
+  }
+  const query = params.toString();
+  return query ? `/dashboard?${query}` : "/dashboard";
+}
+
+function SegmentedSelector({
+  options,
+  active,
+  buildHref,
+}: {
+  options: { label: string; value: string }[];
+  active: string;
+  buildHref: (value: string) => string;
+}) {
+  return (
+    <div className="flex items-center border border-border bg-secondary p-1">
+      {options.map((opt) => {
+        const isActive = opt.value === active;
+        return (
+          <Link
+            key={opt.value}
+            href={buildHref(opt.value)}
+            className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
+              isActive
+                ? "bg-[oklch(0.28_0_0)] text-foreground shadow-sm"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            {opt.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export function DashboardClient({
+  overview,
+  cards,
+  activePlatform,
+  selectedRange,
+  activeAnchor: _activeAnchor,
+  currentDataAnchor: _currentDataAnchor,
+}: Props) {
+  const defaultMetric: DashboardTrendMetricKey = cards[0]?.key ?? "views";
+  const [selectedMetric, setSelectedMetric] = useState<DashboardTrendMetricKey>(defaultMetric);
+
+  const hasSetupIssues = overview.missingEnv.length > 0 || overview.setupIssues.length > 0;
+
+  const platformOptions = PLATFORM_OPTIONS.filter((o) => o.value !== "all").map((o) => ({
+    label: o.label,
+    value: o.value,
+  }));
+
+  // Account options for the active platform — only shown when multiple connections exist
+  const platformConnections = overview.availableConnections.filter(
+    (c) => c.platform === activePlatform,
+  );
+  const accountOptions: { label: string; value: string }[] =
+    platformConnections.length > 1
+      ? [
+          { label: "Todas", value: "all" },
+          ...platformConnections.map((c) => ({
+            label: c.accountUsername ?? c.displayName ?? c.accountExternalId,
+            value: c.id,
+          })),
+        ]
+      : [];
+
+  const activeConnectionId = overview.selectedConnectionId ?? "all";
+
+  return (
+    <div className="flex w-full flex-col gap-0">
+      {hasSetupIssues ? (
+        <div className="mb-4">
+          <SetupChecklist
+            missingEnv={overview.missingEnv}
+            setupIssues={overview.setupIssues}
+          />
+        </div>
+      ) : null}
+
+      {/* ── Filter bar ── */}
+      <div className="mb-6 flex items-center justify-between">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Platform selector */}
+          <SegmentedSelector
+            options={platformOptions}
+            active={
+              overview.selectedPlatform === "all" ? activePlatform : overview.selectedPlatform
+            }
+            buildHref={(value) =>
+              buildDashboardHref({ range: selectedRange, platform: value, connectionId: null })
+            }
+          />
+
+          {/* Account selector — only when multiple connections */}
+          {accountOptions.length > 0 ? (
+            <SegmentedSelector
+              options={accountOptions}
+              active={activeConnectionId}
+              buildHref={(value) =>
+                buildDashboardHref({
+                  range: selectedRange,
+                  platform: activePlatform,
+                  connectionId: value,
+                })
+              }
+            />
+          ) : null}
+
+          {/* Period selector — 30 / 60 / 90 dias */}
+          <SegmentedSelector
+            options={PERIOD_OPTIONS}
+            active={selectedRange}
+            buildHref={(value) =>
+              buildDashboardHref({
+                range: value,
+                platform: activePlatform,
+                connectionId: activeConnectionId,
+              })
+            }
+          />
+        </div>
+
+        {/* Right: Sync + More */}
+        <div className="flex shrink-0 items-center gap-0">
+          <SyncButton
+            enabled={overview.configured}
+            platform={activePlatform}
+            connectionId={overview.selectedConnectionId}
+            label="Sync"
+          />
+          <button
+            type="button"
+            className="flex size-9 items-center justify-center border border-border border-l-0 bg-secondary text-muted transition hover:text-foreground"
+          >
+            <MoreHorizontal className="size-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* ── 8 stat cards, interactive ── */}
+      <DashboardSectionCards
+        cards={cards}
+        selectedMetric={selectedMetric}
+        onMetricChange={setSelectedMetric}
+      />
+
+      {/* ── Area chart ── */}
+      <MetricAreaChart
+        metric={selectedMetric}
+        points={overview.performanceSeries}
+        platform={activePlatform}
+      />
+
+      {/* ── Secondary charts row ── */}
+      <div className="grid grid-cols-1 border border-border border-t-0 md:grid-cols-3">
+        <PlatformSplitChart
+          performanceTotals={overview.performanceTotals}
+          platform={activePlatform}
+          platformBreakdown={overview.platformBreakdown}
+        />
+        <FollowersSparklineCard
+          follows={overview.performanceTotals.follows}
+          previousFollows={overview.previousPeriodTotals.follows}
+          series={overview.performanceSeries}
+        />
+        <AccountViewsChart
+          performanceTotals={overview.performanceTotals}
+          platform={activePlatform}
+          availableConnections={overview.availableConnections}
+          selectedConnectionId={overview.selectedConnectionId}
+          connectionViewTotals={overview.connectionViewTotals}
+        />
+      </div>
+
+      {/* ── Posts table ── */}
+      <ContentDataTable items={overview.topContent} />
+    </div>
+  );
+}

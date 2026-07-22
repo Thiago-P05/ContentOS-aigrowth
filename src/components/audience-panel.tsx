@@ -5,6 +5,7 @@ import type { AudienceOverview, PlatformFilter } from "@/lib/types";
 type AudiencePanelProps = {
   audience: AudienceOverview | null;
   selectedPlatform: PlatformFilter;
+  error?: string | null;
 };
 
 function BreakdownColumn({
@@ -48,7 +49,7 @@ function BreakdownColumn({
   );
 }
 
-export function AudiencePanel({ audience, selectedPlatform }: AudiencePanelProps) {
+export function AudiencePanel({ audience, selectedPlatform, error }: AudiencePanelProps) {
   return (
     <article className="glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
       <div>
@@ -66,9 +67,16 @@ export function AudiencePanel({ audience, selectedPlatform }: AudiencePanelProps
           <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">
             {getPlatformLabel(selectedPlatform)}
           </p>
-          <p className="mt-4 text-[14px] text-muted">
-            Todavia no hay datos demograficos disponibles para esta plataforma.
-          </p>
+          {error ? (
+            <>
+              <p className="mt-4 text-[14px] text-muted">No se pudieron cargar los datos demograficos.</p>
+              <p className="mt-2 font-mono text-[11px] text-muted/60">{error}</p>
+            </>
+          ) : (
+            <p className="mt-4 text-[14px] text-muted">
+              Todavia no hay datos demograficos disponibles para esta plataforma.
+            </p>
+          )}
         </div>
       ) : (
         <>

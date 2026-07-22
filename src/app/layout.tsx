@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { GeistMono } from "geist/font/mono";
-import { GeistSans } from "geist/font/sans";
+import { Geist, Geist_Mono } from "next/font/google";
 import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
-const themeInitScript = `(function () { try { const storedTheme = window.localStorage.getItem("content-os.theme"); const theme = storedTheme === "dark" ? "dark" : "light"; document.documentElement.dataset.theme = theme; document.documentElement.style.colorScheme = theme; } catch { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; } })();`;
+const geistSans = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "Content OS Local",
+  title: "Content OS",
   description: "Workspace privado para dashboard, contenido y Ask AI.",
 };
 
@@ -19,12 +19,9 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      data-theme="light"
-      suppressHydrationWarning
-      className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full`}
     >
-      <body className="min-h-full bg-background">
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      <body className="min-h-full bg-background font-sans antialiased">
         <AppShell>{children}</AppShell>
       </body>
     </html>

@@ -1,0 +1,301 @@
+"use client";
+
+import Link from "next/link";
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { formatCompactNumber, formatPercent } from "@/lib/format";
+import type { AudienceOverview, PlatformFilter } from "@/lib/types";
+
+const GENDER_COLORS: Record<string, string> = {
+  M: "#0EA5E9",
+  F: "#EC4899",
+  U: "#6B7280",
+};
+const DEFAULT_COLORS = ["#0EA5E9", "#06B6D4", "#14B8A6", "#38BDF8", "#67E8F9", "#22D3EE", "#7DD3FC", "#93C5FD"];
+
+function buildHref(platform: string, connectionId?: string | null) {
+  const params = new URLSearchParams();
+  if (platform !== "all") params.set("platform", platform);
+  if (connectionId) params.set("connection", connectionId);
+  const q = params.toString();
+  return q ? `/audience?${q}` : "/audience";
+}
+
+function SegmentedSelector({
+  options,
+  active,
+  buildHref: hrefFn,
+}: {
+  options: { label: string; value: string }[];
+  active: string;
+  buildHref: (v: string) => string;
+}) {
+  return (
+    <div className="flex items-center border border-border bg-secondary p-1">
+      {options.map((opt) => {
+        const isActive = opt.value === active;
+        return (
+          <Link
+            key={opt.value}
+            href={hrefFn(opt.value)}
+            className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
+              isActive ? "bg-[oklch(0.28_0_0)] text-foreground shadow-sm" : "text-muted hover:text-foreground"
+            }`}
+          >
+            {opt.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="border border-border bg-card p-4">
+      <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
+      {sub && <p className="mt-1 text-[11px] text-muted">{sub}</p>}
+    </div>
+  );
+}
+
+function BarList({
+  title,
+  items,
+  color = "#0EA5E9",
+}: {
+  title: string;
+  items: AudienceOverview["countries"];
+  color?: string;
+}) {
+  const top = items[0]?.share ?? 0;
+  return (
+    <div className="border border-border bg-card p-4">
+      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">{title}</p>
+      {items.length === 0 ? (
+        <p className="text-[12px] text-muted">Sin datos.</p>
+      ) : (
+        <div className="space-y-3">
+          {items.map((item, i) => (
+            <div key={item.label + i}>
+              <div className="mb-1 flex items-center justify-between text-[12px]">
+                <span className="truncate text-foreground">{item.label}</span>
+                <span className="ml-3 shrink-0 tabular-nums text-muted">
+                  {formatCompactNumber(item.value)}{" "}
+                  <span className="text-[10px]">{formatPercent(item.share)}</span>
+                </span>
+              </div>
+              <div className="h-[3px] overflow-hidden rounded-full bg-border">
+                <div
+                  className="h-full rounded-full transition-all duration-700"
+                  style={{
+                    width: top > 0 ? `${(item.share / top) * 100}%` : "0%",
+                    background: i === 0 ? color : "oklch(0.35 0 0)",
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GenderDonut({ genders }: { genders: AudienceOverview["genders"] }) {
+  const data = genders.map((g) => ({
+    name: g.label === "M" ? "Masculino" : g.label === "F" ? "Femenino" : g.label,
+    value: g.value,
+    share: g.share,
+    color: GENDER_COLORS[g.label] ?? DEFAULT_COLORS[0],
+  }));
+
+  return (
+    <div className="border border-border bg-card p-4">
+      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">Género</p>
+      {data.length === 0 ? (
+        <p className="text-[12px] text-muted">Sin datos.</p>
+      ) : (
+        <div className="flex items-center gap-6">
+          <div className="relative shrink-0" style={{ width: 120, height: 120 }}>
+            <ResponsiveContainer width={120} height={120}>
+              <PieChart>
+                <Pie data={data} cx={55} cy={55} innerRadius={36} outerRadius={55} paddingAngle={2} dataKey="value" strokeWidth={0}>
+                  {data.map((entry, i) => (
+                    <Cell key={i} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  content={({ active, payload }) =>
+                    active && payload?.length ? (
+                      <div className="border border-border bg-card px-2.5 py-1.5 text-xs">
+                        <span className="text-foreground">{payload[0].name}: </span>
+                        <span className="text-muted">{formatPercent(payload[0].payload.share)}</span>
+                      </div>
+                    ) : null
+                  }
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="flex flex-col gap-2">
+            {data.map((item) => (
+              <div key={item.name} className="flex items-center gap-2 text-[12px]">
+                <div className="size-2.5 shrink-0 rounded-full" style={{ background: item.color }} />
+                <span className="text-muted">{item.name}</span>
+                <span className="ml-auto pl-4 tabular-nums text-foreground">{formatPercent(item.share)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AgeChart({ ages }: { ages: AudienceOverview["ages"] }) {
+  const top = ages[0]?.share ?? 0;
+  return (
+    <div className="border border-border bg-card p-4">
+      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">Edad</p>
+      {ages.length === 0 ? (
+        <p className="text-[12px] text-muted">Sin datos.</p>
+      ) : (
+        <div className="space-y-2.5">
+          {ages.map((item, i) => (
+            <div key={item.label} className="flex items-center gap-3 text-[12px]">
+              <span className="w-12 shrink-0 text-right tabular-nums text-muted">{item.label}</span>
+              <div className="relative flex-1">
+                <div className="h-5 overflow-hidden rounded-sm bg-border">
+                  <div
+                    className="h-full rounded-sm transition-all duration-700"
+                    style={{
+                      width: top > 0 ? `${(item.share / top) * 100}%` : "0%",
+                      background: i === 0 ? "#0EA5E9" : "oklch(0.30 0 0)",
+                    }}
+                  />
+                </div>
+              </div>
+              <span className="w-10 shrink-0 tabular-nums text-muted">{formatPercent(item.share)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Props = {
+  audience: AudienceOverview | null;
+  audienceError: string | null;
+  selectedPlatform: PlatformFilter;
+  selectedConnectionId: string | null;
+  platformOptions: { label: string; value: PlatformFilter }[];
+  accountOptions: { label: string; value: string }[];
+};
+
+export function AudienceClient({
+  audience,
+  audienceError,
+  selectedPlatform,
+  selectedConnectionId,
+  platformOptions,
+  accountOptions,
+}: Props) {
+  return (
+    <div className="flex w-full flex-col gap-0">
+      {/* ── Filter bar ── */}
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <SegmentedSelector
+          options={platformOptions}
+          active={selectedPlatform === "all" ? "instagram" : selectedPlatform}
+          buildHref={(v) => buildHref(v, null)}
+        />
+        {accountOptions.length > 0 && (
+          <SegmentedSelector
+            options={[{ label: "Todas", value: "all" }, ...accountOptions]}
+            active={selectedConnectionId ?? "all"}
+            buildHref={(v) => buildHref(selectedPlatform, v === "all" ? null : v)}
+          />
+        )}
+      </div>
+
+      {/* ── No data state ── */}
+      {!audience ? (
+        <div className="flex h-64 items-center justify-center border border-dashed border-border">
+          <div className="text-center">
+            {audienceError ? (
+              <>
+                <p className="text-[13px] text-muted">No se pudieron cargar los datos demográficos.</p>
+                <p className="mt-2 font-mono text-[11px] text-muted/50">{audienceError}</p>
+              </>
+            ) : (
+              <p className="text-[13px] text-muted">
+                {selectedPlatform === "tiktok"
+                  ? "Los datos demográficos de TikTok no están disponibles aún."
+                  : "No hay datos demográficos disponibles para esta plataforma."}
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* ── Stat cards ── */}
+          <div className="grid grid-cols-3 border border-border border-b-0">
+            <StatCard
+              label="Seguidores totales"
+              value={formatCompactNumber(audience.totalFollowers)}
+            />
+            <div className="border-l border-border">
+              <StatCard
+                label="País principal"
+                value={audience.countries[0]?.label ?? "—"}
+                sub={audience.countries[0] ? formatPercent(audience.countries[0].share) + " del público" : undefined}
+              />
+            </div>
+            <div className="border-l border-border">
+              <StatCard
+                label="Género principal"
+                value={
+                  audience.genders[0]?.label === "M"
+                    ? "Masculino"
+                    : audience.genders[0]?.label === "F"
+                      ? "Femenino"
+                      : audience.genders[0]?.label ?? "—"
+                }
+                sub={audience.genders[0] ? formatPercent(audience.genders[0].share) + " del público" : undefined}
+              />
+            </div>
+          </div>
+
+          {/* ── Charts grid ── */}
+          <div className="grid grid-cols-1 gap-0 border border-border border-t-0 md:grid-cols-2">
+            {/* Países */}
+            <div className="border-r border-border">
+              <BarList title="Países" items={audience.countries} color="#0EA5E9" />
+            </div>
+            {/* Ciudades */}
+            <BarList title="Ciudades" items={audience.cities} color="#06B6D4" />
+          </div>
+
+          <div className="grid grid-cols-1 gap-0 border border-border border-t-0 md:grid-cols-3">
+            {/* Género */}
+            <div className="border-r border-border">
+              <GenderDonut genders={audience.genders} />
+            </div>
+            {/* Edad */}
+            <div className="border-r border-border md:col-span-2">
+              <AgeChart ages={audience.ages} />
+            </div>
+          </div>
+
+          {audience.provinces.length > 0 && (
+            <div className="border border-border border-t-0">
+              <BarList title="Provincias / Estados" items={audience.provinces} color="#14B8A6" />
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

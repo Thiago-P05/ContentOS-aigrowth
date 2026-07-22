@@ -45,7 +45,7 @@ export default function RuixenMoonChat({
   onModelChange,
 }: RuixenMoonChatProps) {
   return (
-    <div className="relative flex h-[calc(100vh-1.5rem)] w-full flex-col items-center overflow-hidden rounded-[20px] bg-black">
+    <div className="relative flex h-[calc(100vh-3.5rem)] w-full flex-col items-center overflow-hidden rounded-[20px] bg-black">
       {topLeft ? (
         <div className="absolute left-4 top-4 z-20 sm:left-6 sm:top-6">{topLeft}</div>
       ) : null}

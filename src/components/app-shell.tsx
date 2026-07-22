@@ -1,70 +1,105 @@
 "use client";
 
 import {
+  BarChart3,
   CalendarDays,
-  ChartNoAxesColumn,
+  ChevronDown,
+  ChevronRight,
   FolderKanban,
+  LayoutDashboard,
   LogOut,
-  MessageSquareText,
   PanelRightClose,
   PanelRightOpen,
-  Settings2,
+  Puzzle,
+  Settings,
   Users2,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
-const navigation = [
+const NAV_SECTIONS = [
   {
-    href: "/dashboard",
-    label: "Dashboard",
-    icon: ChartNoAxesColumn,
-    isActive: (pathname: string) => pathname.startsWith("/dashboard"),
+    title: "Platform",
+    items: [
+      {
+        href: "/dashboard",
+        label: "Dashboard",
+        icon: LayoutDashboard,
+        isActive: (p: string) => p.startsWith("/dashboard"),
+      },
+      {
+        href: "/content",
+        label: "Biblioteca",
+        icon: FolderKanban,
+        isActive: (p: string) => p.startsWith("/content"),
+        hasSubmenu: true,
+      },
+      {
+        href: "/calendar",
+        label: "Calendario",
+        icon: CalendarDays,
+        isActive: (p: string) => p.startsWith("/calendar"),
+        hasSubmenu: true,
+      },
+      {
+        href: "/audience",
+        label: "Público",
+        icon: Users2,
+        isActive: (p: string) => p.startsWith("/audience"),
+      },
+    ],
   },
   {
-    href: "/content",
-    label: "Biblioteca",
-    icon: FolderKanban,
-    isActive: (pathname: string) => pathname.startsWith("/content"),
+    title: "Content",
+    items: [
+      {
+        href: "/ask-ai",
+        label: "Ask AI",
+        icon: BarChart3,
+        isActive: (p: string) => p.startsWith("/ask-ai"),
+        hasSubmenu: true,
+      },
+      {
+        href: "/agents",
+        label: "Agentes",
+        icon: Puzzle,
+        isActive: (p: string) => p.startsWith("/agents"),
+      },
+    ],
   },
   {
-    href: "/calendar",
-    label: "Calendario",
-    icon: CalendarDays,
-    isActive: (pathname: string) => pathname.startsWith("/calendar"),
-  },
-  {
-    href: "/audience",
-    label: "Publico",
-    icon: Users2,
-    isActive: (pathname: string) => pathname.startsWith("/audience"),
-  },
-  {
-    href: "/ask-ai",
-    label: "Ask AI",
-    icon: MessageSquareText,
-    isActive: (pathname: string) => pathname.startsWith("/ask-ai"),
-  },
-  {
-    href: "/account",
-    label: "Account",
-    icon: Settings2,
-    isActive: (pathname: string) => pathname.startsWith("/account"),
+    title: "System",
+    items: [
+      {
+        href: "/account",
+        label: "Settings",
+        icon: Settings,
+        isActive: (p: string) => p.startsWith("/account"),
+        hasSubmenu: true,
+      },
+    ],
   },
 ];
 
 const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
 
+function getPageLabel(pathname: string): string {
+  const all = NAV_SECTIONS.flatMap((s) => s.items);
+  return all.find((item) => item.isActive(pathname))?.label ?? "Dashboard";
+}
+
+function getPageIcon(pathname: string) {
+  const all = NAV_SECTIONS.flatMap((s) => s.items);
+  const match = all.find((item) => item.isActive(pathname));
+  return match?.icon ?? LayoutDashboard;
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [sidebarHidden, setSidebarHidden] = useState(() => {
-    if (typeof window === "undefined") {
-      return false;
-    }
-
+    if (typeof window === "undefined") return false;
     try {
       return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
     } catch {
@@ -81,134 +116,142 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (pathname === "/login") {
     return (
       <main className="min-h-screen bg-background">
-        <div className="fixed right-4 top-4 z-[80] sm:right-6 sm:top-6">
-          <ThemeToggle />
-        </div>
         {children}
       </main>
     );
   }
 
+  const PageIcon = getPageIcon(pathname);
+  const pageLabel = getPageLabel(pathname);
+  const allNavItems = NAV_SECTIONS.flatMap((s) => s.items);
+
   return (
-    <>
-      <div className="fixed right-4 top-4 z-[80] sm:right-6 sm:top-6">
-        <ThemeToggle />
-      </div>
+    <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
 
-      {sidebarHidden ? (
-        <button
-          type="button"
-          onClick={() => setSidebarHidden(false)}
-          className="fixed left-4 top-4 z-[80] hidden lg:flex size-10 items-center justify-center rounded-full border border-line bg-surface text-secondary shadow-[var(--shadow-ring-light)] transition hover:border-line-strong hover:text-foreground"
-          aria-label="Mostrar navegación"
-        >
-          <PanelRightOpen className="size-4" />
-        </button>
-      ) : null}
+      {/* ── Sidebar ── */}
+      <aside
+        className={cn(
+          "hidden shrink-0 flex-col bg-sidebar lg:flex",
+          "border-r border-sidebar-border transition-[width] duration-[220ms] ease-[cubic-bezier(0.32,0,0.16,1)]",
+          sidebarHidden ? "w-0 overflow-hidden opacity-0" : "w-[200px]",
+        )}
+      >
+        {/* Logo */}
+        <div className="flex items-center gap-2 px-4 py-4">
+          <div className="flex size-7 items-center justify-center">
+            <svg viewBox="0 0 24 24" className="size-5 text-foreground" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+          </div>
+          <span className="font-semibold text-foreground">AI Growth</span>
+          <ChevronDown className="ml-auto size-4 text-muted" />
+        </div>
 
-      <div className="flex min-h-screen w-full bg-background text-foreground">
-        <aside
-          className={cn(
-            "hidden shrink-0 bg-surface lg:flex lg:min-h-screen lg:flex-col",
-            "shadow-[var(--shadow-border)] transition-[width] duration-[220ms] ease-[cubic-bezier(0.32,0,0.16,1)]",
-            sidebarHidden ? "w-0 overflow-hidden opacity-0 border-r-0" : "w-[196px]",
-          )}
-        >
-          <div className="flex h-[60px] shrink-0 items-center gap-2 px-3 shadow-[var(--shadow-border)]">
-            <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-[8px] bg-surface shadow-[var(--shadow-ring-light)]">
-                <ChartNoAxesColumn className="size-4 text-foreground" />
+        {/* Nav */}
+        <nav className="flex-1 overflow-y-auto px-2 py-4">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.title} className="mb-4">
+              <div className="mb-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted">
+                {section.title}
               </div>
-              <div className="min-w-0 transition-all w-auto opacity-100">
-                <p className="truncate text-[14px] font-semibold tracking-[-0.02em] text-foreground">
-                  AI Growth
-                </p>
-                <p className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-                  Content OS
-                </p>
-              </div>
+              <ul className="space-y-0">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = item.isActive(pathname);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-2 text-sm transition-colors",
+                          active
+                            ? "bg-surface-elevated text-foreground"
+                            : "text-muted hover:bg-surface-elevated hover:text-foreground",
+                        )}
+                      >
+                        <Icon className="size-4 shrink-0" />
+                        <span>{item.label}</span>
+                        {"hasSubmenu" in item && item.hasSubmenu ? (
+                          <ChevronRight className="ml-auto size-4" />
+                        ) : null}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
+          ))}
+        </nav>
+
+        {/* Bottom */}
+        <div className="border-t border-sidebar-border px-3 py-4">
+          <form action="/api/auth/logout" method="post">
+            <button
+              type="submit"
+              className="flex w-full items-center gap-2 px-2 py-1.5 text-sm text-muted transition-colors hover:bg-surface-elevated hover:text-foreground"
+            >
+              <LogOut className="size-4 shrink-0" />
+              <span>Salir</span>
+            </button>
+          </form>
+        </div>
+      </aside>
+
+      {/* ── Main column ── */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top header */}
+        <header className="flex h-14 shrink-0 items-center border-b border-border bg-background px-4">
+          {sidebarHidden ? (
+            <button
+              type="button"
+              onClick={() => setSidebarHidden(false)}
+              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              aria-label="Mostrar navegación"
+            >
+              <PanelRightOpen className="size-4" />
+            </button>
+          ) : (
             <button
               type="button"
               onClick={() => setSidebarHidden(true)}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-secondary transition hover:bg-surface-elevated hover:text-foreground"
+              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
               aria-label="Ocultar navegación"
             >
               <PanelRightClose className="size-4" />
             </button>
-          </div>
+          )}
+        </header>
 
-          <nav className="flex-1 space-y-1 px-2 py-3">
-            {navigation.map((item, index) => {
-              const Icon = item.icon;
-              const active = item.isActive(pathname);
-              const showSeparator = index === navigation.length - 1;
-
-              return (
-                <div key={item.href}>
-                  {showSeparator ? <div className="my-3 h-px bg-line" /> : null}
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      "flex min-h-10 items-center gap-3 overflow-hidden rounded-[6px] px-3 text-[14px] font-medium transition",
-                      active
-                        ? "bg-surface-elevated text-foreground shadow-[var(--shadow-ring-light)]"
-                        : "text-secondary hover:bg-surface-elevated hover:text-foreground",
-                    )}
-                  >
-                    <Icon className="size-4 shrink-0" />
-                    <span className="truncate transition-opacity opacity-100">
-                      {item.label}
-                    </span>
-                  </Link>
-                </div>
-              );
-            })}
-          </nav>
-
-          <div className="space-y-1 px-2 pb-4">
-            <div className="mb-3 h-px bg-line" />
-            <form action="/api/auth/logout" method="post">
-              <button
-                type="submit"
-                className="flex min-h-10 w-full items-center gap-3 overflow-hidden rounded-[6px] px-3 text-left text-[14px] font-medium text-secondary transition hover:bg-surface-elevated hover:text-foreground"
-              >
-                <LogOut className="size-4 shrink-0" />
-                <span className="truncate transition-opacity opacity-100">
-                  Salir
-                </span>
-              </button>
-            </form>
-          </div>
-        </aside>
-
-        <div className="flex min-h-screen min-w-0 flex-1 flex-col px-4 py-5 pb-24 sm:px-6 sm:py-6 sm:pb-24 xl:px-8 xl:py-8 xl:pb-8">
-          <main className="ds-page min-w-0 flex-1">{children}</main>
-        </div>
-
-        <nav className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-6 bg-surface shadow-[var(--shadow-border)] lg:hidden">
-          {navigation.map((item) => {
-            const Icon = item.icon;
-            const active = item.isActive(pathname);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
-                  active ? "bg-surface-elevated text-foreground" : "text-muted",
-                )}
-              >
-                <Icon className="size-[18px]" />
-                <span className="max-w-full truncate font-mono text-[8.5px] uppercase tracking-[0.08em]">
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
+        {/* Page content */}
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8">
+          <div className="ds-page">{children}</div>
+        </main>
       </div>
-    </>
+
+      {/* ── Mobile bottom nav ── */}
+      <nav className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-6 border-t border-sidebar-border bg-sidebar lg:hidden">
+        {allNavItems.map((item) => {
+          const Icon = item.icon;
+          const active = item.isActive(pathname);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
+                active ? "bg-surface-elevated text-foreground" : "text-muted",
+              )}
+            >
+              <Icon className="size-[18px]" />
+              <span className="max-w-full truncate font-mono text-[8.5px] uppercase tracking-[0.08em]">
+                {item.label}
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }

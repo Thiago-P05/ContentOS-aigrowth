@@ -73,7 +73,7 @@ export function SyncButton({
         {label ?? (mode === "full" ? "Sincronizar" : "Refresh dashboard")}
       </button>
       {message ? (
-        <p className={status === "done" ? "text-[12px] text-secondary" : "text-[12px] text-muted"}>
+        <p className={status === "done" ? "text-[12px] text-foreground" : "text-[12px] text-red-400"}>
           {message}
         </p>
       ) : null}

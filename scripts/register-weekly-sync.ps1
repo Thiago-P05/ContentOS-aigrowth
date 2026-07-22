@@ -1,8 +1,8 @@
-$taskName = "Content OS Weekly Sync"
+$taskName = "Content OS Daily Sync"
 $projectPath = Split-Path -Parent $PSScriptRoot
 $npmPath = (Get-Command npm.cmd).Source
 $action = New-ScheduledTaskAction -Execute $npmPath -Argument "run sync:run" -WorkingDirectory $projectPath
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 9:00AM
+$trigger = New-ScheduledTaskTrigger -Daily -At 11:00PM
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
 
 Register-ScheduledTask `
@@ -10,7 +10,7 @@ Register-ScheduledTask `
   -Action $action `
   -Trigger $trigger `
   -Settings $settings `
-  -Description "Weekly Content OS sync for Instagram and TikTok." `
+  -Description "Daily Content OS sync for Instagram and TikTok at 23:00 ART." `
   -Force
 
 Write-Host "Scheduled task '$taskName' created."

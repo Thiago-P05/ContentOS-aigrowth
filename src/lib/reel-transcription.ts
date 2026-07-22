@@ -13,7 +13,7 @@ export type ReelTranscriptionResult = {
   eligible: boolean;
   attempted: boolean;
   durationMs: number;
-  outcome: "not_applicable" | "reused" | "ready" | "failed";
+  outcome: "not_applicable" | "reused" | "ready" | "failed" | "skipped";
   error?: string | null;
 };
 
@@ -23,6 +23,7 @@ export type ReelTranscriptionStats = {
   reused: number;
   ready: number;
   failed: number;
+  skipped: number;
   notApplicable: number;
   totalDurationMs: number;
   errors: Array<{
@@ -39,6 +40,7 @@ export function createReelTranscriptionStats(): ReelTranscriptionStats {
     reused: 0,
     ready: 0,
     failed: 0,
+    skipped: 0,
     notApplicable: 0,
     totalDurationMs: 0,
     errors: [],
@@ -47,6 +49,23 @@ export function createReelTranscriptionStats(): ReelTranscriptionStats {
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown error";
+}
+
+export const TRANSCRIPTION_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
+
+/**
+ * Devuelve true si un reel con transcripción fallida debe omitirse en este sync
+ * (el último intento fue hace menos de 24h).
+ */
+export function shouldSkipFailedTranscription(
+  persisted: Pick<ContentItem, "transcriptionStatus" | "transcriptionUpdatedAt">,
+  now: number = Date.now(),
+): boolean {
+  if (persisted.transcriptionStatus !== "failed") return false;
+  const at = persisted.transcriptionUpdatedAt
+    ? Date.parse(persisted.transcriptionUpdatedAt)
+    : NaN;
+  return Number.isFinite(at) && now - at < TRANSCRIPTION_RETRY_COOLDOWN_MS;
 }
 
 function getTranscriptModel(textAsset: (Partial<TextAsset> & Pick<TextAsset, "sourceType" | "content">) | null) {
@@ -94,6 +113,10 @@ export function updateReelTranscriptionStats(
   }
   if (result.outcome === "reused") {
     stats.reused += 1;
+    return;
+  }
+  if (result.outcome === "skipped") {
+    stats.skipped += 1;
     return;
   }
   if (result.outcome === "ready") {
@@ -162,6 +185,10 @@ async function runReelTranscription(persisted: ContentItem): Promise<ReelTranscr
       });
     }
     return { eligible: true, attempted: false, durationMs: 0, outcome: "reused" };
+  }
+
+  if (shouldSkipFailedTranscription(persisted)) {
+    return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
   }
 
   const pendingAt = new Date().toISOString();

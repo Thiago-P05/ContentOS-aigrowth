@@ -31,7 +31,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ className, ...props }, ref) => (
     <textarea
       className={cn(
-        "flex min-h-[44px] w-full resize-none rounded-md border-none bg-transparent px-3 py-2.5 text-base text-gray-100 placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50",
+        "flex min-h-[44px] w-full resize-none rounded-md border-none bg-transparent px-3 py-2.5 text-sm text-white/90 placeholder:text-white/20 focus-visible:outline-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       ref={ref}
@@ -111,8 +111,7 @@ const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
         <div
           ref={ref}
           className={cn(
-            "ai-prompt-box rounded-3xl border border-[#444444] bg-[#1f2023] p-2 shadow-[0_8px_30px_rgba(0,0,0,0.24)] transition-all duration-300",
-            isLoading && "border-red-500/70",
+            "ai-prompt-box rounded-2xl border border-white/[0.05] bg-white/[0.02] p-2 shadow-2xl backdrop-blur-2xl transition-all duration-300",
             className,
           )}
         >
@@ -240,7 +239,7 @@ export const PromptInputBox = React.forwardRef<HTMLDivElement, PromptInputBoxPro
         isLoading={isLoading}
         onSubmit={handleSubmit}
         className={cn(
-          "w-full border-[#444444] bg-[#1f2023] shadow-[0_8px_30px_rgba(0,0,0,0.24)] transition-all duration-300 ease-in-out",
+          "w-full border-white/[0.05] bg-white/[0.02] shadow-2xl backdrop-blur-2xl transition-all duration-300 ease-in-out",
           className,
         )}
         disabled={disabled}
@@ -259,10 +258,10 @@ export const PromptInputBox = React.forwardRef<HTMLDivElement, PromptInputBoxPro
                   type="button"
                   onClick={() => setIsModelMenuOpen((current) => !current)}
                   className={cn(
-                    "flex h-7 items-center gap-1 rounded-full border px-2.5 py-0.5 transition-all text-[12px]",
+                    "flex h-7 items-center gap-1 rounded-lg px-2.5 py-0.5 text-[12px] transition-all",
                     isModelMenuOpen
-                      ? "border-[#444444] bg-[#2a2a2e] text-white"
-                      : "border-transparent bg-transparent text-[#9ca3af] hover:text-[#d1d5db]",
+                      ? "bg-white/10 text-white"
+                      : "bg-transparent text-white/40 hover:bg-white/[0.05] hover:text-white/70",
                   )}
                 >
                   <span className="font-medium">{selectedModel?.label ?? "Model"}</span>
@@ -270,7 +269,7 @@ export const PromptInputBox = React.forwardRef<HTMLDivElement, PromptInputBoxPro
                 </button>
 
                 {isModelMenuOpen ? (
-                  <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 min-w-[160px] rounded-[14px] border border-[#333333] bg-[#1f2023] p-1.5 shadow-[0_24px_80px_-56px_rgba(0,0,0,0.75)]">
+                  <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 min-w-[160px] rounded-xl border border-white/[0.08] bg-black/80 p-1.5 shadow-2xl backdrop-blur-xl">
                     {modelOptions.map((option) => (
                       <button
                         key={option.id}
@@ -280,10 +279,10 @@ export const PromptInputBox = React.forwardRef<HTMLDivElement, PromptInputBoxPro
                           onModelChange(option.id);
                           setIsModelMenuOpen(false);
                         }}
-                        className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[12px] text-white transition hover:bg-white/10"
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[12px] text-white/80 transition hover:bg-white/10"
                       >
                         <span className="font-medium">{option.label}</span>
-                        {selectedModelKey === option.id ? <Check className="h-3.5 w-3.5" /> : null}
+                        {selectedModelKey === option.id ? <Check className="h-3.5 w-3.5 text-white" /> : null}
                       </button>
                     ))}
                   </div>
@@ -299,10 +298,10 @@ export const PromptInputBox = React.forwardRef<HTMLDivElement, PromptInputBoxPro
             className={cn(
               "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200",
               isLoading
-                ? "bg-white text-[#1f2023]"
+                ? "bg-white text-black"
                 : hasContent
-                  ? "bg-white text-[#1f2023] hover:bg-white/80"
-                  : "bg-transparent text-[#5a5a5e] cursor-not-allowed",
+                  ? "bg-white text-black hover:bg-white/80"
+                  : "cursor-not-allowed bg-white/[0.05] text-white/20",
             )}
           >
             {isLoading ? (

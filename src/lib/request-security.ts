@@ -29,20 +29,6 @@ function getAppOrigin() {
   return new URL(env.APP_URL).origin;
 }
 
-function getRequestOrigin(request: Request) {
-  const value = request.headers.get("origin") ?? request.headers.get("referer");
-
-  if (!value) {
-    return null;
-  }
-
-  try {
-    return new URL(value).origin;
-  } catch {
-    return null;
-  }
-}
-
 function getClientIp(request: Request) {
   const forwardedFor = request.headers.get("x-forwarded-for");
 
@@ -98,12 +84,18 @@ async function incrementFixedWindowCounter(key: string, windowSeconds: number) {
   return counter;
 }
 
+let _warnedMissingRedis = false;
+
 async function enforceRateLimit(
   request: Request,
   user: Pick<User, "id" | "email">,
   options: RateLimitOptions,
 ) {
   if (!hasUpstashRateLimitConfig()) {
+    if (!_warnedMissingRedis) {
+      _warnedMissingRedis = true;
+      console.warn("[rate-limit] UPSTASH_REDIS_REST_URL/TOKEN not configured — rate limiting is disabled");
+    }
     return;
   }
 
@@ -118,7 +110,12 @@ async function enforceRateLimit(
 }
 
 export function assertAllowedOrigin(request: Request) {
-  const requestOrigin = getRequestOrigin(request);
+  const rawOrigin = request.headers.get("origin");
+  let requestOrigin: string | null = null;
+
+  if (rawOrigin) {
+    try { requestOrigin = new URL(rawOrigin).origin; } catch { /* invalid origin header */ }
+  }
 
   if (!requestOrigin || requestOrigin !== getAppOrigin()) {
     throw new SecurityError(403, "Forbidden");
