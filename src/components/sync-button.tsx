@@ -17,7 +17,7 @@ export function SyncButton({
   mode?: "dashboard" | "full";
   label?: string;
 }) {
-  const [status, setStatus] = useState<"idle" | "done" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "done" | "warning" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -42,14 +42,25 @@ export function SyncButton({
             mode,
           }),
         });
-        const payload = (await response.json()) as { message?: string; error?: string };
+        const payload = (await response.json()) as {
+          message?: string;
+          error?: string;
+          warnings?: string[];
+        };
 
         if (!response.ok) {
           throw new Error(payload.error ?? "No se pudo correr la sincronizacion.");
         }
 
-        setStatus("done");
-        setMessage(payload.message ?? "Sincronizacion completada.");
+        if (payload.warnings?.length) {
+          setStatus("warning");
+          setMessage(
+            `Sync completado con advertencias: ${payload.warnings.join(" \u00b7 ")}`,
+          );
+        } else {
+          setStatus("done");
+          setMessage(payload.message ?? "Sincronizacion completada.");
+        }
       } catch (error) {
         setStatus("error");
         setMessage(error instanceof Error ? error.message : "No se pudo sincronizar.");
@@ -73,7 +84,15 @@ export function SyncButton({
         {label ?? (mode === "full" ? "Sincronizar" : "Refresh dashboard")}
       </button>
       {message ? (
-        <p className={status === "done" ? "text-[12px] text-foreground" : "text-[12px] text-red-400"}>
+        <p
+          className={
+            status === "done"
+              ? "text-[12px] text-foreground"
+              : status === "warning"
+                ? "text-[12px] text-amber-300"
+                : "text-[12px] text-red-400"
+          }
+        >
           {message}
         </p>
       ) : null}

@@ -21,6 +21,7 @@ const envSchema = z.object({
   AUTH_PASSWORD: z.string().min(1).optional(),
   AUTH_SECRET: z.string().min(1).optional(),
   CONNECTION_ENCRYPTION_SECRET: z.string().min(16).optional(),
+  CRON_SECRET: z.string().min(1).optional(),
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_TEXT_MODEL: z.string().min(1).default(DEFAULT_GEMINI_TEXT_MODEL),
   GEMINI_EMBEDDING_MODEL: z
@@ -96,6 +97,7 @@ export function getEnv() {
     AUTH_PASSWORD: normalizeEnvValue(process.env.AUTH_PASSWORD),
     AUTH_SECRET: normalizeEnvValue(process.env.AUTH_SECRET),
     CONNECTION_ENCRYPTION_SECRET: normalizeEnvValue(process.env.CONNECTION_ENCRYPTION_SECRET),
+    CRON_SECRET: normalizeEnvValue(process.env.CRON_SECRET),
     GEMINI_API_KEY: normalizeEnvValue(process.env.GEMINI_API_KEY),
     GEMINI_TEXT_MODEL: normalizeEnvValue(process.env.GEMINI_TEXT_MODEL),
     GEMINI_EMBEDDING_MODEL: normalizeEnvValue(process.env.GEMINI_EMBEDDING_MODEL),

@@ -30,6 +30,29 @@ type MetricPlan = {
   metricType?: "total_value";
 };
 
+export const INSTAGRAM_DAILY_METRIC_PLAN: readonly MetricPlan[] = [
+  { target: "views", candidates: ["views", "content_views"], metricType: "total_value" },
+  { target: "reach", candidates: ["reach"] },
+  {
+    target: "contentInteractions",
+    candidates: ["total_interactions"],
+    metricType: "total_value",
+  },
+  { target: "profileVisits", candidates: ["profile_views"], metricType: "total_value" },
+  {
+    target: "linkClicks",
+    candidates: ["website_clicks", "profile_links_taps"],
+    metricType: "total_value",
+  },
+  {
+    // "Seguidores ganados": follower_count diario = nuevos seguidores por dia (>= 0).
+    // NO usar la metrica de altas y bajas: es delta neto y puede ser negativo.
+    target: "follows",
+    candidates: ["follower_count"],
+  },
+  { target: "followerCount", candidates: ["follower_count"] },
+];
+
 type InsightWindow = { since: string; until: string };
 type DailyInsightWindow = InsightWindow & { insightDate: string };
 type FetchInstagramDailyInsightsOptions = { since?: string | Date | null };
@@ -317,27 +340,6 @@ export async function fetchInstagramDailyInsights(
     throw new Error("Los daily insights requieren una connection_id persistida.");
   }
 
-  const metricPlan: MetricPlan[] = [
-    { target: "views", candidates: ["views", "content_views"], metricType: "total_value" },
-    { target: "reach", candidates: ["reach"] },
-    {
-      target: "contentInteractions",
-      candidates: ["total_interactions"],
-      metricType: "total_value",
-    },
-    { target: "profileVisits", candidates: ["profile_views"], metricType: "total_value" },
-    {
-      target: "linkClicks",
-      candidates: ["website_clicks", "profile_links_taps"],
-      metricType: "total_value",
-    },
-    {
-      target: "follows",
-      candidates: ["follows_and_unfollows", "follows"],
-    },
-    { target: "followerCount", candidates: ["follower_count"] },
-  ];
-
   const sinceDate = getInsightStartDate(options?.since);
   const untilDateExclusive = resolveInsightUntilDate();
   const dailyWindows = buildDailyWindows(sinceDate, untilDateExclusive);
@@ -392,7 +394,7 @@ export async function fetchInstagramDailyInsights(
 
   const tasks: Array<() => Promise<void>> = [];
 
-  for (const plan of metricPlan) {
+  for (const plan of INSTAGRAM_DAILY_METRIC_PLAN) {
     const windows =
       plan.metricType === "total_value"
         ? dailyWindows

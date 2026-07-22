@@ -6,10 +6,10 @@ import {
 } from "@/lib/dashboard-range";
 
 describe("dashboard range helpers", () => {
-  it("normaliza valores invalidos a month", () => {
+  it("normaliza valores invalidos a last30", () => {
     expect(normalizeDashboardRange("month")).toBe("month");
-    expect(normalizeDashboardRange("cualquier-cosa")).toBe("month");
-    expect(normalizeDashboardRange(undefined)).toBe("month");
+    expect(normalizeDashboardRange("cualquier-cosa")).toBe("last30");
+    expect(normalizeDashboardRange(undefined)).toBe("last30");
   });
 
   it("filtra por mes actual en America/Buenos_Aires", () => {

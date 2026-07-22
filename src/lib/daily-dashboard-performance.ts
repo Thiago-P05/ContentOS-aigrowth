@@ -1,11 +1,13 @@
 import { getDashboardRangeBounds } from "@/lib/dashboard-range";
 import { createDashboardMetricRecord, createNullableDashboardMetricRecord } from "@/lib/dashboard-metrics";
+import { averageMetricsOf, sumMetricsOf } from "@/lib/metric-aggregation";
 import type { DashboardRange, DashboardTrendMetricKey, Platform } from "@/lib/types";
 type DailyMetricKey = DashboardTrendMetricKey;
 type BucketType = "day" | "week" | "month";
 
-const SUM_METRICS: DashboardTrendMetricKey[] = ["views", "comments", "likes", "shares", "saves", "reach", "contentInteractions", "profileVisits", "linkClicks", "follows", "watchTimeMinutes", "subscribersGained", "subscribersLost"];
-const AVG_METRICS: DashboardTrendMetricKey[] = ["avgWatchTimeMs", "skipRate", "followerCount", "averageViewDurationSeconds"];
+const DAILY_METRIC_KEYS: DashboardTrendMetricKey[] = ["views", "comments", "likes", "shares", "saves", "reach", "contentInteractions", "profileVisits", "linkClicks", "follows", "watchTimeMinutes", "subscribersGained", "subscribersLost", "avgWatchTimeMs", "skipRate", "followerCount", "averageViewDurationSeconds"];
+const SUM_METRICS = sumMetricsOf(DAILY_METRIC_KEYS);
+const AVG_METRICS = averageMetricsOf(DAILY_METRIC_KEYS);
 const METRIC_ORDER: DashboardTrendMetricKey[] = [...SUM_METRICS, ...AVG_METRICS];
 const MONTH_NAMES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const INSTAGRAM_CONSOLIDATION_DELAY_MS = 48 * 60 * 60 * 1000;

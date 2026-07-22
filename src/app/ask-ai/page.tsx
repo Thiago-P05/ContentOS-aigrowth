@@ -101,9 +101,7 @@ function AskAIPageInner() {
   const requestedThreadId = searchParams.get("thread");
   const agent = getAgentDefinition("content_assistant");
 
-  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(
-    requestedThreadId,
-  );
+  const selectedThreadId = requestedThreadId;
   const [threads, setThreads] = useState<AgentThread[]>([]);
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -113,17 +111,27 @@ function AskAIPageInner() {
   const [chatPanelHidden, setChatPanelHidden] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const messagesViewportRef = useRef<HTMLDivElement | null>(null);
+  const chatPanelPreferenceLoadedRef = useRef(false);
   const skipNextThreadFetchRef = useRef<string | null>(null);
 
   useEffect(() => {
+    let storedPanelHidden = false;
     try {
-      setChatPanelHidden(
-        window.localStorage.getItem(CHAT_PANEL_STORAGE_KEY) === "true",
-      );
+      storedPanelHidden =
+        window.localStorage.getItem(CHAT_PANEL_STORAGE_KEY) === "true";
     } catch {}
+
+    const timeoutId = window.setTimeout(() => {
+      chatPanelPreferenceLoadedRef.current = true;
+      setChatPanelHidden(storedPanelHidden);
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, []);
 
   useEffect(() => {
+    if (!chatPanelPreferenceLoadedRef.current) return;
+
     try {
       window.localStorage.setItem(
         CHAT_PANEL_STORAGE_KEY,
@@ -143,35 +151,45 @@ function AskAIPageInner() {
   }, [selectedThreadId]);
 
   useEffect(() => {
-    setSelectedThreadId(requestedThreadId);
-
-    if (!requestedThreadId) {
-      setMessages([]);
-      setChatStarted(false);
-      setError(null);
-      return;
-    }
+    let cancelled = false;
 
     if (skipNextThreadFetchRef.current === requestedThreadId) {
       skipNextThreadFetchRef.current = null;
       return;
     }
 
-    setChatStarted(true);
-    setError(null);
-    void fetchJson<{ messages: AgentMessage[] }>(
-      `/api/agents/threads/${requestedThreadId}/messages`,
-    )
-      .then((payload) => {
-        setMessages(payload.messages);
-      })
-      .catch((currentError) => {
-        setError(
-          currentError instanceof Error
-            ? currentError.message
-            : "No se pudieron cargar los mensajes.",
-        );
-      });
+    const timeoutId = window.setTimeout(() => {
+      if (cancelled) return;
+
+      if (!requestedThreadId) {
+        setMessages([]);
+        setChatStarted(false);
+        setError(null);
+        return;
+      }
+
+      setChatStarted(true);
+      setError(null);
+      void fetchJson<{ messages: AgentMessage[] }>(
+        `/api/agents/threads/${requestedThreadId}/messages`,
+      )
+        .then((payload) => {
+          if (!cancelled) setMessages(payload.messages);
+        })
+        .catch((currentError) => {
+          if (cancelled) return;
+          setError(
+            currentError instanceof Error
+              ? currentError.message
+              : "No se pudieron cargar los mensajes.",
+          );
+        });
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
   }, [requestedThreadId]);
 
   useEffect(() => {
@@ -210,7 +228,6 @@ function AskAIPageInner() {
         });
         threadId = created.thread.id;
         skipNextThreadFetchRef.current = threadId;
-        setSelectedThreadId(threadId);
         setThreads((current) => [created.thread, ...current]);
         router.replace(`/ask-ai?thread=${threadId}`);
       }
@@ -281,7 +298,6 @@ function AskAIPageInner() {
   }
 
   function handleNewChat() {
-    setSelectedThreadId(null);
     setMessages([]);
     setChatStarted(false);
     setDraft("");
@@ -290,7 +306,6 @@ function AskAIPageInner() {
   }
 
   function handleSelectThread(threadId: string) {
-    setSelectedThreadId(threadId);
     setError(null);
     router.replace(`/ask-ai?thread=${threadId}`);
   }
