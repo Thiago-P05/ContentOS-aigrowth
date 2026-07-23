@@ -4,6 +4,7 @@ import {
   buildAgentPromptParts,
   generateAgentThreadTitle,
   normalizeAgentUsage,
+  toAgentContextMessageMetadata,
   type AgentProvider,
   type AgentUsageMetadata,
 } from "@/lib/agents/chat";
@@ -188,7 +189,7 @@ export async function GET(
     const messages = await listAgentMessages(id);
     return NextResponse.json({ messages });
   } catch (error) {
-    await flushLangfuse();
+    void flushLangfuse();
     logRouteError("api-agent-messages-list", error);
     return NextResponse.json(
       { error: getPublicErrorMessage(error, "No se pudieron listar los mensajes.") },
@@ -494,7 +495,8 @@ export async function POST(
           content: assistantDraft.content,
           model: assistantDraft.model,
           metadata: {
-            context: assistantDraft.context,
+            // Store ids/usage only — full context graph is rebuilt per turn and bloats DB rows.
+            context: toAgentContextMessageMetadata(assistantDraft.context),
             provider: assistantDraft.provider,
             modelCompany: selectedModel.modelCompany,
             modelKey: selectedModel.modelKey,
@@ -510,11 +512,12 @@ export async function POST(
       },
     );
 
-    await flushLangfuse();
+    // Fire-and-forget: do not delay the chat response on observability flush.
+    void flushLangfuse();
 
     return NextResponse.json(response);
   } catch (error) {
-    await flushLangfuse();
+    void flushLangfuse();
     logRouteError("api-agent-message-send", error);
     return NextResponse.json(
       { error: getPublicErrorMessage(error, "No se pudo responder en el agente.") },

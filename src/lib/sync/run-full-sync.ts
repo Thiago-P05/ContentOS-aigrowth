@@ -264,11 +264,17 @@ async function syncConnection(
   const analysisStats = createContentAnalysisStats();
 
   try {
+    const runAi = options.mode === "full";
+
     for (const item of items) {
       const persisted = await persistItem(item);
 
-      await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
-      await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+      // Dashboard refresh: content + metrics + daily insights only.
+      // Transcription/analysis run on full sync and AI backfill paths.
+      if (runAi) {
+        await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
+        await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+      }
 
       if (connection.platform === "instagram" && connection.id !== "legacy-instagram-env") {
         const commentCount = typeof item.metrics.comments === "number" ? item.metrics.comments : 0;

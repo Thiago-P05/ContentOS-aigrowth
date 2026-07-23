@@ -1,18 +1,75 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { DashboardSectionCards } from "@/components/dashboard-section-cards";
-import { MetricAreaChart } from "@/components/metric-area-chart";
-import { PlatformSplitChart } from "@/components/platform-split-chart";
-import { FollowersSparklineCard } from "@/components/followers-sparkline-card";
-import { AccountViewsChart } from "@/components/account-views-chart";
-import { ContentDataTable } from "@/components/content-data-table";
 import { SyncButton } from "@/components/sync-button";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { PLATFORM_OPTIONS } from "@/lib/platforms";
 import type { DashboardTrendMetricKey, Platform, DashboardOverview, DashboardRange } from "@/lib/types";
+
+function ChartSkeleton({ className }: { className: string }) {
+  return (
+    <div
+      className={`animate-pulse bg-surface-elevated/30 ${className}`}
+      aria-hidden
+    />
+  );
+}
+
+const MetricAreaChart = dynamic(
+  () =>
+    import("@/components/metric-area-chart").then((mod) => mod.MetricAreaChart),
+  {
+    loading: () => (
+      <ChartSkeleton className="h-[280px] border border-border border-t-0" />
+    ),
+  },
+);
+
+const PlatformSplitChart = dynamic(
+  () =>
+    import("@/components/platform-split-chart").then(
+      (mod) => mod.PlatformSplitChart,
+    ),
+  {
+    loading: () => <ChartSkeleton className="h-[200px]" />,
+  },
+);
+
+const FollowersSparklineCard = dynamic(
+  () =>
+    import("@/components/followers-sparkline-card").then(
+      (mod) => mod.FollowersSparklineCard,
+    ),
+  {
+    loading: () => <ChartSkeleton className="h-[200px]" />,
+  },
+);
+
+const AccountViewsChart = dynamic(
+  () =>
+    import("@/components/account-views-chart").then(
+      (mod) => mod.AccountViewsChart,
+    ),
+  {
+    loading: () => <ChartSkeleton className="h-[200px]" />,
+  },
+);
+
+const ContentDataTable = dynamic(
+  () =>
+    import("@/components/content-data-table").then(
+      (mod) => mod.ContentDataTable,
+    ),
+  {
+    loading: () => (
+      <ChartSkeleton className="h-[320px] border border-border border-t-0" />
+    ),
+  },
+);
 
 type StatCard = {
   key: DashboardTrendMetricKey;

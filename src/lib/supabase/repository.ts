@@ -6,6 +6,7 @@ export {
   getActivePlatformConnections,
   getContentDetail,
   getContentTextAssets,
+  getContentTextAssetsByItemIds,
   getDashboardOverview,
   getPlatformConnectionBrief,
   getPlatformConnectionCredentials,

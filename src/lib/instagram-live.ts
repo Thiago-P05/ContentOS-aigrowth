@@ -203,6 +203,19 @@ function mergeAudienceMap(target: Map<string, number>, items: Array<{ label: str
 export async function fetchInstagramAudienceOverview(
   preferredConnectionId?: string | null,
 ): Promise<AudienceOverview | null> {
+  const {
+    AUDIENCE_OVERVIEW_TTL_SECONDS,
+    buildAudienceOverviewCacheKey,
+    getCachedJson,
+    setCachedJson,
+  } = await import("@/lib/cache/read-cache");
+
+  const cacheKey = buildAudienceOverviewCacheKey(preferredConnectionId);
+  const cached = await getCachedJson<AudienceOverview>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const credentials = await resolveInstagramCredentials(preferredConnectionId);
 
   if (credentials.length === 0) {
@@ -257,7 +270,7 @@ export async function fetchInstagramAudienceOverview(
     ages.reduce((sum, entry) => sum + entry.value, 0) ||
     genders.reduce((sum, entry) => sum + entry.value, 0);
 
-  return {
+  const overview: AudienceOverview = {
     platform: "instagram",
     sourceLabel:
       credentials.length === 1 ? credentials[0]!.sourceLabel : `Instagram (${credentials.length} cuentas)`,
@@ -268,6 +281,9 @@ export async function fetchInstagramAudienceOverview(
     genders,
     ages,
   };
+
+  await setCachedJson(cacheKey, overview, AUDIENCE_OVERVIEW_TTL_SECONDS);
+  return overview;
 }
 
 export async function fetchInstagramMediaLiveMetrics(

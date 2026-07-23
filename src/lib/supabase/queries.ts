@@ -364,6 +364,22 @@ export async function fetchTextAssetRowsByContentItem(contentItemId: string) {
   return (data ?? []) as TextAssetRow[];
 }
 
+export async function fetchTextAssetRowsByContentItems(contentItemIds: string[]) {
+  if (contentItemIds.length === 0) {
+    return [];
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_text_assets")
+    .select("*")
+    .in("content_item_id", contentItemIds)
+    .order("created_at", { ascending: true });
+
+  assertNoError(error);
+  return (data ?? []) as TextAssetRow[];
+}
+
 export async function fetchInsightRowByContentItem(contentItemId: string) {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
@@ -381,6 +397,8 @@ export async function fetchPlatformCommentRows(filters?: {
   platform?: PlatformFilter;
   connectionId?: string | null;
   limit?: number;
+  since?: string | null;
+  until?: string | null;
 }) {
   const supabase = getSupabaseAdmin();
   let query = supabase
@@ -396,6 +414,20 @@ export async function fetchPlatformCommentRows(filters?: {
 
   if (filters?.connectionId && filters.connectionId !== "all") {
     query = query.eq("connection_id", filters.connectionId);
+  }
+
+  if (filters?.since) {
+    const sinceIso = filters.since.includes("T")
+      ? filters.since
+      : `${filters.since}T00:00:00.000Z`;
+    query = query.gte("commented_at", sinceIso);
+  }
+
+  if (filters?.until) {
+    const untilIso = filters.until.includes("T")
+      ? filters.until
+      : `${filters.until}T23:59:59.999Z`;
+    query = query.lte("commented_at", untilIso);
   }
 
   if (typeof filters?.limit === "number") {

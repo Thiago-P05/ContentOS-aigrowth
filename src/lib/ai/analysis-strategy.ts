@@ -123,8 +123,16 @@ export function buildAnalysisPlan(
   const previewAssets = getContentPreviewAssets(item);
   const remoteAssets: AnalysisRemoteAsset[] = [];
   let evidenceMode: AnalysisEvidenceMode = "text_only";
+  // Prefer transcript/text analysis over re-sending full video when a ready transcript exists.
+  // Multimodal video is expensive; transcript already captures spoken content for reels.
+  const hasReadyTranscript = analysisInput.sourceType === "transcript";
 
-  if (promptProfile === "short_video" && item.platform === "instagram" && item.mediaUrl) {
+  if (
+    promptProfile === "short_video" &&
+    item.platform === "instagram" &&
+    item.mediaUrl &&
+    !hasReadyTranscript
+  ) {
     evidenceMode = "multimodal_video";
     remoteAssets.push({ label: "Video principal", url: item.mediaUrl });
   } else if (promptProfile === "carousel" && previewAssets.length > 0) {
@@ -142,7 +150,8 @@ export function buildAnalysisPlan(
         url: assetUrl,
       });
     }
-  } else if (item.platform === "tiktok" && item.thumbnailUrl) {
+  } else if (item.thumbnailUrl) {
+    // TikTok without remote video, or Instagram short_video with transcript: text + cover.
     evidenceMode = "text_plus_cover";
     remoteAssets.push({ label: "Portada", url: item.thumbnailUrl });
   }
