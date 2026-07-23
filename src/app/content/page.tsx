@@ -12,14 +12,20 @@ import {
   getLibraryItemReach as getItemReach,
   getLibraryItemViews as getItemViews,
 } from "@/lib/content-library-metrics";
+import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { formatCompactNumber, formatDateOnly } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
+import { createServerTimer } from "@/lib/perf/server-timing";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import { requireAllowedPageUser } from "@/lib/server-auth";
-import { getDashboardOverview, listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
+import { listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
 import type { AnalysisStatus, PlatformFilter } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+/** Oversample for in-memory section filters; UI shows 18 cards. */
+const CONTENT_LIBRARY_FETCH_LIMIT = 60;
+const CONTENT_LIBRARY_VISIBLE = 18;
 
 type PageProps = {
   searchParams: Promise<{
@@ -153,7 +159,9 @@ function getAnalysisStatusClass(status: AnalysisStatus, hasInsight: boolean) {
 
 
 export default async function ContentPage({ searchParams }: PageProps) {
-  await requireAllowedPageUser();
+  const timer = createServerTimer("content");
+
+  await timer.timeAsync("auth", () => requireAllowedPageUser());
 
   const params = await searchParams;
   const selectedSection = normalizeSection(params.section);
@@ -161,7 +169,17 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const selectedSort = normalizeSort(params.sort);
   const query = params.q ?? "";
 
-  const allConnections = await listPlatformConnections({ includeDisconnected: false });
+  // Skip getDashboardOverview (was loading full catalog + daily insights + all comments
+  // only for setup flags). Connections without briefs; catalog with hard limit.
+  const allConnections = await timer.timeAsync(
+    "connections",
+    () =>
+      listPlatformConnections({
+        includeDisconnected: false,
+        includeBriefs: false,
+      }),
+    (rows) => ({ count: rows.length }),
+  );
   const platformConnections =
     selectedPlatform === "all"
       ? []
@@ -172,14 +190,28 @@ export default async function ContentPage({ searchParams }: PageProps) {
       : resolvePreferredConnectionId(platformConnections, params.connection ?? null);
   const activeConnectionId = selectedConnectionId === "all" ? "all" : selectedConnectionId;
 
-  const overview = await getDashboardOverview("month", selectedPlatform, activeConnectionId);
-  const hasSetupIssues = overview.missingEnv.length > 0 || overview.setupIssues.length > 0;
+  const items = await timer.timeAsync(
+    "catalog",
+    () =>
+      listContentCatalog({
+        platform: selectedPlatform,
+        connectionId: activeConnectionId,
+        query,
+        limit: CONTENT_LIBRARY_FETCH_LIMIT,
+      }),
+    (rows) => ({ count: rows.length }),
+  );
 
-  const items = await listContentCatalog({
-    platform: selectedPlatform,
-    connectionId: activeConnectionId,
-    query,
-  });
+  const missingEnv = getMissingEnvKeys();
+  const setupIssues: string[] = [];
+  if (!hasSupabaseConfig()) {
+    setupIssues.push(
+      "Configura Supabase (SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY) para cargar la biblioteca.",
+    );
+  } else if (allConnections.length === 0 && !hasInstagramLegacyConfig()) {
+    setupIssues.push("Conecta al menos una cuenta desde Account para habilitar la sincronizacion.");
+  }
+  const hasSetupIssues = missingEnv.length > 0 || setupIssues.length > 0;
 
   const reels = items.filter((item) => {
     const kind = getContentKind(item.platform, item.rawPayload);
@@ -204,7 +236,16 @@ export default async function ContentPage({ searchParams }: PageProps) {
     }
     return getItemViews(right) - getItemViews(left);
   });
-  const visibleReels = sortedReels.slice(0, 18);
+  const visibleReels = sortedReels.slice(0, CONTENT_LIBRARY_VISIBLE);
+
+  timer.finish({
+    platform: selectedPlatform,
+    section: selectedSection,
+    catalogRows: items.length,
+    filteredRows: reels.length,
+    visibleRows: visibleReels.length,
+    connections: allConnections.length,
+  });
 
   return (
     <div className="space-y-3 py-1">
@@ -275,7 +316,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
       </section>
 
       {hasSetupIssues ? (
-        <SetupChecklist missingEnv={overview.missingEnv} setupIssues={overview.setupIssues} />
+        <SetupChecklist missingEnv={missingEnv} setupIssues={setupIssues} />
       ) : null}
 
 
@@ -309,6 +350,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                       <img
                         src={item.thumbnailUrl}
                         alt={title}
+                        loading="lazy"
                         className="h-full w-full object-cover object-center transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     ) : (

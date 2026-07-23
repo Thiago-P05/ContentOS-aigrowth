@@ -7,8 +7,17 @@ export const dynamic = "force-dynamic";
 export default async function CalendarPage() {
   await requireAllowedPageUser();
 
+  // Slim load: last 12 months covers typical month navigation without the full catalog.
+  // MonthView filters client-side; older months may be empty if the user navigates far back.
+  const publishedAfter = new Date();
+  publishedAfter.setUTCMonth(publishedAfter.getUTCMonth() - 12);
+  publishedAfter.setUTCDate(1);
+  publishedAfter.setUTCHours(0, 0, 0, 0);
+
   const connections = await getActivePlatformConnections();
-  const catalog = await listContentCatalog();
+  const catalog = await listContentCatalog({
+    publishedAfter: publishedAfter.toISOString(),
+  });
 
   return (
     <main className="flex h-full flex-col space-y-6">

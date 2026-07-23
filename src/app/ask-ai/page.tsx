@@ -6,14 +6,36 @@ import {
   PlusIcon,
   Trash2,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { MarkdownMessage } from "@/components/markdown-message";
-import { AnimatedAIChatInput } from "@/components/ui/animated-ai-chat";
-import RuixenMoonChat from "@/components/ui/ruixen-moon-chat";
 import { getAgentDefinition } from "@/lib/agents/definitions";
 import type { AgentMessage, AgentThread } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+function AskAIShellSkeleton() {
+  return (
+    <div
+      className="h-[calc(100vh-3.5rem)] w-full animate-pulse bg-black"
+      aria-busy="true"
+      aria-label="Cargando chat"
+    />
+  );
+}
+
+const AnimatedAIChatInput = dynamic(
+  () =>
+    import("@/components/ui/animated-ai-chat").then(
+      (mod) => mod.AnimatedAIChatInput,
+    ),
+  { loading: () => <AskAIShellSkeleton /> },
+);
+
+const RuixenMoonChat = dynamic(
+  () => import("@/components/ui/ruixen-moon-chat"),
+  { loading: () => <AskAIShellSkeleton /> },
+);
 
 const CHAT_PANEL_STORAGE_KEY = "ask-ai.chat-panel-hidden";
 

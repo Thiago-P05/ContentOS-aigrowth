@@ -222,6 +222,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                           <img
                             src={item.thumbnailUrl}
                             alt=""
+                            loading="lazy"
                             className="absolute inset-0 h-full w-full object-cover"
                           />
                         ) : null}

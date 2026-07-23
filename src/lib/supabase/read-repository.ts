@@ -1,3 +1,11 @@
+import { cache } from "react";
+import {
+  buildDashboardOverviewCacheKey,
+  DASHBOARD_OVERVIEW_TTL_SECONDS,
+  getCachedJson,
+  getDashboardCacheGeneration,
+  setCachedJson,
+} from "@/lib/cache/read-cache";
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
 import {
   buildCompetitionWindowAggregate,
@@ -13,6 +21,7 @@ import {
   DASHBOARD_METRIC_KEYS,
 } from "@/lib/dashboard-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
+import { createServerTimer } from "@/lib/perf/server-timing";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import {
   getLatestMetrics,
@@ -57,6 +66,7 @@ import {
   fetchAutomationRunRows,
   fetchSyncRunRows,
   fetchTextAssetRowsByContentItem,
+  fetchTextAssetRowsByContentItems,
   fetchCompetitorAnalysisRunRow,
   fetchCompetitorAnalysisRunRows,
   fetchCompetitorContentSnapshotRows,
@@ -82,6 +92,7 @@ import type {
   PlatformConnectionBrief,
   PlatformFilter,
   SyncRun,
+  TextAsset,
 } from "@/lib/types";
 import type {
   CompetitionAnalysisDetail,
@@ -746,6 +757,8 @@ function emptyOverview(
 export async function listPlatformConnections(filters?: {
   platform?: PlatformFilter;
   includeDisconnected?: boolean;
+  /** When false, skip loading connection briefs (cheaper list for pickers). Default true. */
+  includeBriefs?: boolean;
 }) {
   if (!hasSupabaseConfig()) {
     return [];
@@ -764,6 +777,10 @@ export async function listPlatformConnections(filters?: {
     }
 
     throw error;
+  }
+
+  if (filters?.includeBriefs === false) {
+    return attachConnectionBriefs(rows.map(toPlatformConnection), []);
   }
 
   try {
@@ -920,6 +937,39 @@ export async function getContentTextAssets(contentItemId: string) {
   }
 }
 
+/** Batch load text assets for multiple content items (avoids N+1 in agent context). */
+export async function getContentTextAssetsByItemIds(
+  contentItemIds: string[],
+): Promise<Map<string, TextAsset[]>> {
+  const byItemId = new Map<string, TextAsset[]>();
+
+  if (contentItemIds.length === 0 || !hasSupabaseConfig()) {
+    return byItemId;
+  }
+
+  try {
+    const rows = await fetchTextAssetRowsByContentItems(contentItemIds);
+
+    for (const row of rows) {
+      const asset = toTextAsset(row);
+      const existing = byItemId.get(asset.contentItemId);
+      if (existing) {
+        existing.push(asset);
+      } else {
+        byItemId.set(asset.contentItemId, [asset]);
+      }
+    }
+
+    return byItemId;
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return byItemId;
+    }
+
+    throw error;
+  }
+}
+
 export async function getContentDetail(contentItemId: string): Promise<ContentDetail | null> {
   if (!hasSupabaseConfig()) {
     return null;
@@ -952,15 +1002,17 @@ export async function getContentDetail(contentItemId: string): Promise<ContentDe
   }
 }
 
-export async function getDashboardOverview(
+async function getDashboardOverviewUncached(
   range: DashboardRange = "all",
   platform: PlatformFilter = "all",
   connectionId?: string | null,
   anchor?: string | null,
 ): Promise<DashboardOverview> {
+  const timer = createServerTimer("dashboard-overview");
   const missingEnv = getMissingEnvKeys();
 
   if (!hasSupabaseConfig()) {
+    timer.finish({ skipped: true, reason: "no-supabase" });
     return emptyOverview(missingEnv, range, platform);
   }
 
@@ -970,6 +1022,7 @@ export async function getDashboardOverview(
   let selectedConnectionId: string | null = null;
 
   try {
+    timer.start("connections");
     const connectionRows = await fetchConnectionRows({
       includeDisconnected: false,
     });
@@ -980,10 +1033,13 @@ export async function getDashboardOverview(
         ? activeConnections.filter((entry) => entry.platform === platform)
         : [];
     selectedConnectionId = normalizeConnectionSelection(availableConnections, connectionId);
+    timer.end("connections", { count: activeConnections.length });
   } catch (error) {
+    timer.end("connections", { error: true });
     if (isRecoverableSetupError(error)) {
       appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
     } else {
+      timer.finish({ error: true });
       throw error;
     }
   }
@@ -1000,6 +1056,7 @@ export async function getDashboardOverview(
   let catalog: ContentListItem[] = [];
 
   try {
+    timer.start("catalog");
     const [itemRows, syncRunRows] = await Promise.all([
       fetchContentRows({
         platform,
@@ -1022,10 +1079,13 @@ export async function getDashboardOverview(
 
       catalog = buildCatalog(itemRows, latestSnapshotRows, insightRows);
     }
+    timer.end("catalog", { itemRows: itemRows.length, catalogRows: catalog.length });
   } catch (error) {
+    timer.end("catalog", { error: true });
     if (isRecoverableSetupError(error)) {
       appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
     } else {
+      timer.finish({ error: true });
       throw error;
     }
   }
@@ -1041,6 +1101,7 @@ export async function getDashboardOverview(
 
   if (range !== "all") {
     try {
+      timer.start("daily");
       const [filtered, allConns] = await Promise.all([
         fetchPlatformDailyInsightRows({ platform, connectionId: selectedConnectionId }),
         selectedConnectionId !== null
@@ -1049,13 +1110,23 @@ export async function getDashboardOverview(
       ]);
       allDailyInsightRows = filtered;
       allConnectionsDailyRows = selectedConnectionId !== null ? allConns : filtered;
+      timer.end("daily", {
+        filteredRows: allDailyInsightRows.length,
+        allConnectionsRows: allConnectionsDailyRows.length,
+      });
     } catch (error) {
+      timer.end("daily", { error: true });
       if (isRecoverableSetupError(error)) {
         appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
       } else {
+        timer.finish({ error: true });
         throw error;
       }
     }
+  } else {
+    // No bulk daily fetch for range=all; comments phase may load a windowed set.
+    timer.start("daily");
+    timer.end("daily", { skipped: true, reason: "range-all" });
   }
 
   const latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
@@ -1116,6 +1187,7 @@ export async function getDashboardOverview(
   let commentRows = [] as Awaited<ReturnType<typeof fetchPlatformCommentRows>>;
 
   try {
+    timer.start("comments");
     if (range !== "all") {
       dailyInsightRows = filterDailyInsightRowsByRange(
         allDailyInsightRows,
@@ -1140,14 +1212,21 @@ export async function getDashboardOverview(
         }),
       ]);
     }
+    timer.end("comments", {
+      commentRows: commentRows.length,
+      dailyInsightRows: dailyInsightRows.length,
+    });
   } catch (error) {
+    timer.end("comments", { error: true });
     if (isRecoverableSetupError(error)) {
       appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
     } else {
+      timer.finish({ error: true });
       throw error;
     }
   }
 
+  timer.start("series");
   const performanceInputs: DailyPerformanceInput[] =
     platform === "tiktok"
       ? filteredCatalog
@@ -1690,6 +1769,22 @@ export async function getDashboardOverview(
     }
   }
 
+  timer.end("series", {
+    seriesPoints: performanceSeries.length,
+    filteredCatalogRows: filteredCatalog.length,
+  });
+
+  timer.finish({
+    range,
+    platform,
+    connections: activeConnections.length,
+    catalogRows: allCatalog.length,
+    filteredCatalogRows: filteredCatalog.length,
+    dailyRows: allDailyInsightRows.length,
+    commentRows: commentRows.length,
+    seriesPoints: performanceSeries.length,
+  });
+
   return {
     configured:
       missingEnv.length === 0 &&
@@ -1739,6 +1834,44 @@ export async function getDashboardOverview(
       ),
   };
 }
+
+/**
+ * Redis short-TTL cache (fail-open) around the expensive overview load.
+ * Key embeds `dashboard:gen` so a successful sync invalidates without SCAN/DEL.
+ * React `cache()` still dedupes identical loads within a single RSC/request tree.
+ */
+async function getDashboardOverviewCached(
+  range: DashboardRange = "all",
+  platform: PlatformFilter = "all",
+  connectionId?: string | null,
+  anchor?: string | null,
+): Promise<DashboardOverview> {
+  const gen = await getDashboardCacheGeneration();
+  const cacheKey = buildDashboardOverviewCacheKey({
+    gen,
+    range,
+    platform,
+    connectionId,
+    anchor,
+  });
+
+  const hit = await getCachedJson<DashboardOverview>(cacheKey);
+  if (hit) {
+    return hit;
+  }
+
+  const overview = await getDashboardOverviewUncached(
+    range,
+    platform,
+    connectionId,
+    anchor,
+  );
+
+  await setCachedJson(cacheKey, overview, DASHBOARD_OVERVIEW_TTL_SECONDS);
+  return overview;
+}
+
+export const getDashboardOverview = cache(getDashboardOverviewCached);
 
 export async function listAgentThreads(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
   if (!hasSupabaseConfig()) {

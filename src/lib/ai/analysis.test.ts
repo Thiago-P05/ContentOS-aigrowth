@@ -107,7 +107,7 @@ describe("analysis helpers", () => {
     ).toBe("carousel");
   });
 
-  it("usa multimodal_video para reels de instagram", () => {
+  it("usa multimodal_video para reels de instagram sin transcript", () => {
     const plan = buildAnalysisPlan(
       {
         ...baseItem,
@@ -121,6 +121,42 @@ describe("analysis helpers", () => {
 
     expect(plan.evidenceMode).toBe("multimodal_video");
     expect(plan.prompt).not.toContain("Metricas:");
+  });
+
+  it("prefiere text/transcript sobre multimodal_video cuando hay transcript listo", () => {
+    const plan = buildAnalysisPlan(
+      {
+        ...baseItem,
+        platform: "instagram",
+        mediaUrl: "https://example.com/reel.mp4",
+        thumbnailUrl: "https://example.com/cover.jpg",
+        rawPayload: { media_product_type: "REELS", media_type: "VIDEO" },
+      },
+      { sourceType: "transcript", content: "Caption:\nHola\n\nTranscripcion:\nHola mundo" },
+      brief,
+    );
+
+    expect(plan.evidenceMode).toBe("text_plus_cover");
+    expect(plan.remoteAssets).toEqual([
+      { label: "Portada", url: "https://example.com/cover.jpg" },
+    ]);
+  });
+
+  it("usa text_only con transcript sin portada (no reenvia video)", () => {
+    const plan = buildAnalysisPlan(
+      {
+        ...baseItem,
+        platform: "instagram",
+        mediaUrl: "https://example.com/reel.mp4",
+        thumbnailUrl: null,
+        rawPayload: { media_product_type: "REELS", media_type: "VIDEO" },
+      },
+      { sourceType: "transcript", content: "Transcripcion del reel" },
+      brief,
+    );
+
+    expect(plan.evidenceMode).toBe("text_only");
+    expect(plan.remoteAssets).toEqual([]);
   });
 
   it("no incluye videoPotential en el contrato del modelo", () => {

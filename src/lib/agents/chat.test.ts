@@ -3,6 +3,7 @@ import {
   buildAgentPromptParts,
   getAgentSystemPrompt,
   normalizeAgentUsage,
+  toAgentContextMessageMetadata,
   toAgentReferenceContent,
 } from "@/lib/agents/chat";
 import type { AgentMessage, AgentThread, ContentListItem, TextAsset } from "@/lib/types";
@@ -168,5 +169,65 @@ describe("agent chat helpers", () => {
     expect(reference.transcriptExcerpt?.length).toBeLessThanOrEqual(1203);
     expect(reference.aiInsight?.summary).toContain("Buen hook");
     expect(reference.aiInsight?.improvements).toEqual(["Pedir una palabra clave"]);
+  });
+
+  it("serializa el contexto del prompt en JSON compacto (sin pretty-print)", () => {
+    const parts = buildAgentPromptParts(
+      buildThread(),
+      [buildMessage(1, "user", "Hola")],
+      {
+        platform: "instagram",
+        connectionId: "connection-1",
+        activeCommand: null,
+        selectedConnectionId: "connection-1",
+        availableConnections: [],
+        brief: null,
+        last30DaysContent: [],
+        referenceContent: [],
+        performanceTotals: null,
+        performanceAvailability: null,
+        dailyMetrics: [],
+        audienceSummary: null,
+        topContent: [],
+        recentComments: [],
+        recentCatalog: [],
+      } as never,
+    );
+
+    expect(parts.user).toContain("Contexto de negocio:");
+    expect(parts.user).toContain('"platform":"instagram"');
+    expect(parts.user).not.toMatch(/\{\n\s+"platform"/);
+  });
+
+  it("guarda solo ids/usage en metadata de mensaje (sin grafo completo)", () => {
+    const metadata = toAgentContextMessageMetadata({
+      platform: "instagram",
+      connectionId: "connection-1",
+      activeCommand: { command: "/ideas", mode: "ideas", description: "", expectedInput: "", outputFormat: "" },
+      selectedConnectionId: "connection-1",
+      availableConnections: [],
+      brief: { offer: "heavy" },
+      last30DaysContent: [{ id: "c1" }, { id: "c2" }],
+      referenceContent: [{ id: "r1" }],
+      performanceTotals: null,
+      performanceAvailability: null,
+      dailyMetrics: [],
+      audienceSummary: null,
+      topContent: [],
+      recentComments: [],
+      recentCatalog: [{ id: "rc1" }],
+    } as never);
+
+    expect(metadata).toEqual({
+      platform: "instagram",
+      connectionId: "connection-1",
+      selectedConnectionId: "connection-1",
+      activeCommand: "/ideas",
+      referenceContentIds: ["r1"],
+      last30DaysContentIds: ["c1", "c2"],
+      recentCatalogIds: ["rc1"],
+    });
+    expect(metadata).not.toHaveProperty("brief");
+    expect(metadata).not.toHaveProperty("referenceContent");
   });
 });

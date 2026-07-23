@@ -5,7 +5,7 @@ import { fetchPlatformDailyInsightRows } from "@/lib/supabase/queries";
 import {
   getDashboardOverview,
   getPlatformConnectionBrief,
-  getContentTextAssets,
+  getContentTextAssetsByItemIds,
   listContentCatalog,
 } from "@/lib/supabase/repository";
 import {
@@ -153,17 +153,35 @@ async function buildReferenceContent(catalog: ContentListItem[]) {
     })
     .slice(0, REFERENCE_CONTENT_LIMIT);
 
-  const textAssetsByItem = await Promise.all(
-    selectedItems.map(async (item) => {
-      try {
-        return await getContentTextAssets(item.id);
-      } catch {
-        return [];
-      }
-    }),
-  );
+  if (selectedItems.length === 0) {
+    return [];
+  }
 
-  return selectedItems.map((item, index) => toAgentReferenceContent(item, textAssetsByItem[index] ?? []));
+  let textAssetsByItemId: Map<string, TextAsset[]>;
+  try {
+    textAssetsByItemId = await getContentTextAssetsByItemIds(selectedItems.map((item) => item.id));
+  } catch {
+    textAssetsByItemId = new Map();
+  }
+
+  return selectedItems.map((item) =>
+    toAgentReferenceContent(item, textAssetsByItemId.get(item.id) ?? []),
+  );
+}
+
+/** Compact snapshot stored on assistant messages (ids/usage only — not full graph). */
+export function toAgentContextMessageMetadata(
+  context: Awaited<ReturnType<typeof buildAgentContext>>,
+) {
+  return {
+    platform: context.platform,
+    connectionId: context.connectionId,
+    selectedConnectionId: context.selectedConnectionId,
+    activeCommand: context.activeCommand?.command ?? null,
+    referenceContentIds: context.referenceContent.map((item) => item.id),
+    last30DaysContentIds: context.last30DaysContent.map((item) => item.id),
+    recentCatalogIds: context.recentCatalog.map((item) => item.id),
+  };
 }
 
 export async function buildAgentContext(
@@ -189,8 +207,12 @@ export async function buildAgentContext(
       const isContentAssistant = agentType === "content_assistant";
       const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
+      // content_assistant: skip getDashboardOverview (heavy unused graph).
+      // Load brief + catalog (30d) only; other agents keep the richer overview path.
       const [overview, catalog, dailyRows, audience, brief] = await Promise.all([
-        getDashboardOverview("month", platform, connectionId ?? null, null),
+        isContentAssistant
+          ? Promise.resolve(null)
+          : getDashboardOverview("month", platform, connectionId ?? null, null),
         listContentCatalog({
           platform,
           connectionId: connectionId ?? null,
@@ -247,14 +269,18 @@ export async function buildAgentContext(
               outputFormat: activeCommand.outputFormat,
             }
           : null,
-        selectedConnectionId: overview.selectedConnectionId,
-        availableConnections: overview.availableConnections.map((connection) => ({
-          id: connection.id,
-          platform: connection.platform,
-          displayName: connection.displayName,
-          username: connection.accountUsername,
-          externalId: connection.accountExternalId,
-        })),
+        selectedConnectionId: isContentAssistant
+          ? connectionId ?? null
+          : overview!.selectedConnectionId,
+        availableConnections: isContentAssistant
+          ? []
+          : overview!.availableConnections.map((connection) => ({
+              id: connection.id,
+              platform: connection.platform,
+              displayName: connection.displayName,
+              username: connection.accountUsername,
+              externalId: connection.accountExternalId,
+            })),
         brief: brief
           ? {
               offer: brief.offer,
@@ -270,13 +296,15 @@ export async function buildAgentContext(
           : null,
         last30DaysContent,
         referenceContent,
-        performanceTotals: isContentAssistant ? null : overview.performanceTotals,
-        performanceAvailability: overview.performanceAvailability,
+        performanceTotals: isContentAssistant ? null : overview!.performanceTotals,
+        performanceAvailability: isContentAssistant
+          ? null
+          : overview!.performanceAvailability,
         dailyMetrics: isContentAssistant ? [] : toDailyMetricsSummary(dailyRows),
         audienceSummary: toAudienceSummary(audience),
         topContent: isContentAssistant
           ? []
-          : overview.topContent.slice(0, 5).map((item) => ({
+          : overview!.topContent.slice(0, 5).map((item) => ({
               id: item.id,
               title: item.title ?? item.caption ?? item.externalId,
               publishedAt: item.publishedAt,
@@ -285,7 +313,7 @@ export async function buildAgentContext(
             })),
         recentComments: isContentAssistant
           ? []
-          : overview.recentComments.slice(0, 8).map((comment) => ({
+          : overview!.recentComments.slice(0, 8).map((comment) => ({
               author: comment.authorDisplayName ?? comment.authorUsername ?? "Usuario",
               text: comment.text,
               commentedAt: comment.commentedAt,
@@ -319,7 +347,8 @@ export function buildAgentPromptParts(
     "Plataforma foco: " + thread.platform,
     "Connection actual: " + (thread.connectionId ?? "sin filtro de cuenta"),
     "Contexto de negocio:",
-    JSON.stringify(context, null, 2),
+    // Compact JSON (no pretty-print) to reduce prompt tokens.
+    JSON.stringify(context),
   ].join("\n\n");
   const history = buildAgentConversationTranscript(messages) || "Sin historial previo.";
   const instruction = "Responde al ultimo mensaje del usuario usando primero los datos del contexto.";

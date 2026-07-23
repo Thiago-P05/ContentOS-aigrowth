@@ -8,6 +8,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(rootDir, "./src"),
+      // Next.js server-only marker is not a real runtime package in unit tests.
+      "server-only": path.resolve(rootDir, "./src/test/shims/server-only.ts"),
     },
   },
   test: {

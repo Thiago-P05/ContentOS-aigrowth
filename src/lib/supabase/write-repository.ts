@@ -237,6 +237,12 @@ export async function finishSyncRun(
     .eq("id", syncRunId);
 
   assertNoError(error);
+
+  // Invalidate dashboard overview Redis keys via generation bump (fail-open).
+  if (payload.status === "completed") {
+    const { bumpDashboardCacheGeneration } = await import("@/lib/cache/read-cache");
+    await bumpDashboardCacheGeneration();
+  }
 }
 
 export async function upsertContentItem(item: NormalizedContentInput) {
