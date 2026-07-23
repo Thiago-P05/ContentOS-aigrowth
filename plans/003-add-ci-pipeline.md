@@ -25,7 +25,7 @@ No existe `.github/workflows/` — cero CI. Vercel auto-deploya el branch `conte
 ## Current state
 
 - No existe `.github/` en el repo.
-- Stack: Next.js 16, TypeScript, **pnpm** (hay `pnpm-lock.yaml` en el root). Node: los types instalados son `@types/node ^20` → usar Node 20 en CI.
+- Stack: Next.js 16, TypeScript, **pnpm 11.2.2** (hay `pnpm-lock.yaml` en el root). pnpm 11 requiere Node >=22.13 y GitHub Actions depreca Node 20, por lo que CI usa Node 24.
 - Comandos del repo (de `package.json` scripts, verificados):
   - `pnpm lint` → eslint
   - `pnpm typecheck` → tsc --noEmit
@@ -80,7 +80,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
@@ -94,7 +94,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
