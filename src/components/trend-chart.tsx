@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
-  AreaChart,
   Area,
-  Grid,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  ChartTooltip,
-} from "@/components/ui/area-chart";
+} from "recharts";
 import {
   Card,
   CardContent,
@@ -36,6 +37,56 @@ type TrendPoint = {
   observedMetrics: DashboardTrendMetricKey[];
   metrics: Record<DashboardTrendMetricKey, number>;
 };
+
+type TrendTooltipProps = {
+  active?: boolean;
+  payload?: Array<{
+    payload: {
+      date: number;
+      value: number | null;
+    };
+  }>;
+  color: string;
+  metricKey: DashboardTrendMetricKey;
+  metricLabel: string;
+};
+
+function TrendTooltip({
+  active,
+  payload,
+  color,
+  metricKey,
+  metricLabel,
+}: TrendTooltipProps) {
+  const point = payload?.[0]?.payload;
+  if (!active || !point) return null;
+
+  const title = new Date(point.date).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+  return (
+    <div className="min-w-[140px] rounded-lg bg-popover px-3 py-2.5 text-popover-foreground shadow-lg backdrop-blur-md">
+      <div className="mb-2 font-medium text-chart-tooltip-foreground text-xs">
+        {title}
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: color }}
+          />
+          <span className="text-chart-tooltip-muted text-sm">{metricLabel}</span>
+        </div>
+        <span className="font-medium text-chart-tooltip-foreground text-sm tabular-nums">
+          {formatDashboardMetricValue(metricKey, point.value)}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 const METRIC_OPTIONS_EXCLUDE = new Set<DashboardTrendMetricKey>([
   "follows",
@@ -66,6 +117,7 @@ export function TrendChart({
   const [selectedKey, setSelectedKey] = useState<DashboardTrendMetricKey>(
     visibleOptions[0]?.key ?? "views",
   );
+  const gradientId = `trend-area-${useId().replaceAll(":", "")}`;
 
   const activeKey = observedKeys.has(selectedKey)
     ? selectedKey
@@ -76,7 +128,7 @@ export function TrendChart({
   const chartData = points.map((p) => {
     const observed = p.observedMetrics.includes(activeKey);
     return {
-      date: new Date(p.publishedAt),
+      date: new Date(p.publishedAt).getTime(),
       value: observed ? (p.metrics[activeKey] ?? null) : null,
     };
   });
@@ -155,38 +207,89 @@ export function TrendChart({
       </CardHeader>
 
       <CardContent className="relative z-[1] px-2 pt-4 sm:px-6 sm:pt-6">
-        <AreaChart
-          data={chartData}
-          xDataKey="date"
-          aspectRatio="3 / 1"
-          margin={{ top: 20, right: 20, bottom: 40, left: 56 }}
-        >
-          <Grid horizontal />
-          <Area
-            dataKey="value"
-            fill={activeDef.color}
-            stroke={activeDef.color}
-            fillOpacity={0.25}
-            strokeWidth={2}
-          />
-          <XAxis numTicks={5} />
-          <YAxis
-            numTicks={4}
-            formatValue={(v) => formatDashboardAxisValue(activeKey, v)}
-          />
-          <ChartTooltip
-            rows={(point) => [
-              {
-                color: activeDef.color,
-                label: activeDef.shortLabel,
-                value: formatDashboardMetricValue(
-                  activeKey,
-                  point.value as number | null,
-                ),
-              },
-            ]}
-          />
-        </AreaChart>
+        <div className="aspect-[3/1] min-h-[200px] w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={chartData}
+              margin={{ top: 20, right: 20, bottom: 10, left: 0 }}
+            >
+              <defs>
+                <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor={activeDef.color}
+                    stopOpacity={0.25}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={activeDef.color}
+                    stopOpacity={0}
+                  />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                stroke="var(--chart-grid)"
+                strokeDasharray="4 4"
+                vertical={false}
+              />
+              <XAxis
+                axisLine={false}
+                dataKey="date"
+                domain={["dataMin", "dataMax"]}
+                scale="time"
+                tick={{ fill: "var(--chart-label)", fontSize: 12 }}
+                tickCount={5}
+                tickFormatter={(value: number) =>
+                  new Date(value).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                  })
+                }
+                tickLine={false}
+                tickMargin={12}
+                type="number"
+              />
+              <YAxis
+                axisLine={false}
+                domain={[0, (dataMax: number) => (dataMax === 0 ? 100 : dataMax * 1.1)]}
+                tick={{ fill: "var(--chart-label)", fontSize: 12 }}
+                tickCount={4}
+                tickFormatter={(value: number) =>
+                  formatDashboardAxisValue(activeKey, value)
+                }
+                tickLine={false}
+                tickMargin={8}
+                width={56}
+              />
+              <Tooltip
+                content={
+                  <TrendTooltip
+                    color={activeDef.color}
+                    metricKey={activeKey}
+                    metricLabel={activeDef.shortLabel}
+                  />
+                }
+                cursor={{ stroke: "var(--chart-crosshair)", strokeWidth: 1 }}
+              />
+              <Area
+                activeDot={{
+                  fill: activeDef.color,
+                  r: 5,
+                  stroke: "var(--chart-background)",
+                  strokeWidth: 2,
+                }}
+                connectNulls
+                dataKey="value"
+                dot={false}
+                fill={`url(#${gradientId})`}
+                stroke={activeDef.color}
+                strokeLinecap="round"
+                strokeWidth={2}
+                type="monotone"
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
       </CardContent>
     </Card>
   );

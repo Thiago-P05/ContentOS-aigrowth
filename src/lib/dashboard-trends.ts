@@ -1,5 +1,6 @@
 import { getDashboardRangeBounds } from "@/lib/dashboard-range";
 import { createDashboardMetricRecord, DASHBOARD_METRIC_KEYS } from "@/lib/dashboard-metrics";
+import { averageMetricsOf, METRIC_AGGREGATION, sumMetricsOf } from "@/lib/metric-aggregation";
 import type {
   DashboardPerformanceAvailabilityStatus,
   DashboardRange,
@@ -9,7 +10,7 @@ import type {
 
 const TIMEZONE = "America/Buenos_Aires";
 const INSTAGRAM_CONSOLIDATION_DELAY_MS = 48 * 60 * 60 * 1000;
-const SUM_METRICS: DashboardTrendMetricKey[] = [
+const TREND_METRIC_KEYS: DashboardTrendMetricKey[] = [
   "views",
   "comments",
   "likes",
@@ -19,23 +20,12 @@ const SUM_METRICS: DashboardTrendMetricKey[] = [
   "contentInteractions",
   "profileVisits",
   "linkClicks",
+  "avgWatchTimeMs",
+  "skipRate",
 ];
-const AVERAGE_METRICS: DashboardTrendMetricKey[] = ["avgWatchTimeMs", "skipRate"];
+const SUM_METRICS = sumMetricsOf(TREND_METRIC_KEYS);
+const AVERAGE_METRICS = averageMetricsOf(TREND_METRIC_KEYS);
 const METRIC_KEYS: DashboardTrendMetricKey[] = [...SUM_METRICS, ...AVERAGE_METRICS];
-
-const AGGREGATION: Partial<Record<DashboardTrendMetricKey, "sum" | "average">> = {
-  views: "sum",
-  comments: "sum",
-  likes: "sum",
-  shares: "sum",
-  saves: "sum",
-  reach: "sum",
-  contentInteractions: "sum",
-  profileVisits: "sum",
-  linkClicks: "sum",
-  avgWatchTimeMs: "average",
-  skipRate: "average",
-};
 
 type BucketType = "hour" | "day" | "week" | "month";
 
@@ -323,7 +313,7 @@ function finalize(accumulator?: BucketAccumulator): BucketMetrics {
   for (const key of METRIC_KEYS) {
     const total = accumulator.totals[key];
     const count = accumulator.counts[key];
-    metrics[key] = AGGREGATION[key] === "average" && count > 0 ? total / count : total;
+    metrics[key] = METRIC_AGGREGATION[key] === "average" && count > 0 ? total / count : total;
   }
   return metrics;
 }
@@ -419,7 +409,7 @@ export function buildDashboardMetricSeries(
       const previousMetrics = lastKnownByContent.get(contentItemId);
 
       for (const metricKey of METRIC_KEYS) {
-        if (AGGREGATION[metricKey] === "average") {
+        if (METRIC_AGGREGATION[metricKey] === "average") {
           continue;
         }
 
@@ -439,7 +429,7 @@ export function buildDashboardMetricSeries(
 
     const currentAbsolute = aggregateAbsoluteMetrics(lastKnownByContent);
     for (const metricKey of METRIC_KEYS) {
-      if (AGGREGATION[metricKey] === "average") {
+      if (METRIC_AGGREGATION[metricKey] === "average") {
         metrics[metricKey] = currentAbsolute[metricKey];
       }
     }

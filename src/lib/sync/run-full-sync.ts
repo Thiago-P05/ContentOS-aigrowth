@@ -32,6 +32,7 @@ import { withLangfuseTrace } from "@/lib/observability/langfuse";
 import { SecurityError } from "@/lib/security-error";
 import type {
   NormalizedContentInput,
+  Platform,
   PlatformConnection,
   PlatformConnectionCredentials,
   PlatformFilter,
@@ -47,6 +48,18 @@ type SyncExecutionMode = "full" | "dashboard";
 type SyncExecutionOptions = {
   mode: SyncExecutionMode;
 };
+
+export function formatSyncWarning(
+  platform: Platform,
+  accountExternalId: string,
+  kind: "invalid-credentials" | "daily-insights",
+) {
+  const connection = `${platform}:${accountExternalId}`;
+
+  return kind === "invalid-credentials"
+    ? `${connection}: credenciales invalidas \u2014 conexion omitida`
+    : `${connection}: datos diarios no actualizados`;
+}
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown error";
@@ -374,6 +387,8 @@ async function runSyncInternal(
   options: SyncExecutionOptions,
 ) {
   const startedAt = new Date().toISOString();
+  const connectionErrors: Error[] = [];
+  const warnings: string[] = [];
 
   const normalizedFilters = {
     platform: filters?.platform ?? "all",
@@ -401,6 +416,7 @@ async function runSyncInternal(
         startedAt,
         filters: normalizedFilters,
         results: [result],
+        warnings,
       };
     }
 
@@ -408,7 +424,6 @@ async function runSyncInternal(
   }
 
   const results = [];
-  const connectionErrors: Error[] = [];
 
   for (const connection of activeConnections) {
     let hydratedConnection: PlatformConnectionCredentials;
@@ -420,6 +435,9 @@ async function runSyncInternal(
       console.warn(
         `Se omitio la conexion ${connection.platform}:${connection.accountExternalId} por error de credenciales: ${getErrorMessage(error)}`,
       );
+      warnings.push(
+        formatSyncWarning(connection.platform, connection.accountExternalId, "invalid-credentials"),
+      );
       continue;
     }
 
@@ -428,6 +446,13 @@ async function runSyncInternal(
     } catch (error) {
       console.warn(
         `No se pudieron actualizar los datos diarios para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(error)}`,
+      );
+      warnings.push(
+        formatSyncWarning(
+          hydratedConnection.platform,
+          hydratedConnection.accountExternalId,
+          "daily-insights",
+        ),
       );
     }
 
@@ -443,6 +468,7 @@ async function runSyncInternal(
     startedAt,
     filters: normalizedFilters,
     results,
+    warnings,
   };
 }
 

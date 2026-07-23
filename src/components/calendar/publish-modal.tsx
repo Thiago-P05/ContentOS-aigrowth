@@ -1,7 +1,7 @@
 "use client";
 
 import { X, UploadCloud, CalendarClock, ChevronDown, Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { clsx } from "clsx";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import type { PlatformConnection } from "@/lib/types";
@@ -16,8 +16,8 @@ interface PublishModalProps {
 export function PublishModal({ isOpen, onClose, preselectedDate, connections }: PublishModalProps) {
   const [dragActive, setDragActive] = useState(false);
   const [caption, setCaption] = useState("");
-  const [targetAccountId, setTargetAccountId] = useState<string>(
-    () => resolvePreferredConnectionId(connections, null) ?? "",
+  const [targetAccountId, setTargetAccountId] = useState<string | null>(
+    () => resolvePreferredConnectionId(connections, null),
   );
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -29,18 +29,15 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
     setDragActive(false);
   };
 
-  useEffect(() => {
-    const preferredConnectionId = resolvePreferredConnectionId(
-      connections,
-      targetAccountId || null,
-    );
-    setTargetAccountId(preferredConnectionId ?? "");
-  }, [connections, targetAccountId]);
+  const effectiveTargetAccountId =
+    targetAccountId === ""
+      ? ""
+      : resolvePreferredConnectionId(connections, targetAccountId) ?? "";
 
   if (!isOpen) return null;
 
   const handlePublish = async () => {
-    if (!selectedFile || !targetAccountId) {
+    if (!selectedFile || !effectiveTargetAccountId) {
       alert("Por favor selecciona una cuenta y un archivo.");
       return;
     }
@@ -51,7 +48,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
       const formData = new FormData();
       formData.append("fileName", selectedFile.name);
       formData.append("fileSize", selectedFile.size.toString());
-      formData.append("accountId", targetAccountId);
+      formData.append("accountId", effectiveTargetAccountId);
       formData.append("caption", caption);
       if (preselectedDate) {
         formData.append("scheduledDate", preselectedDate.toISOString());
@@ -107,10 +104,10 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
               className="w-full bg-surface text-foreground border border-line rounded-lg px-4 py-2.5 text-sm cursor-pointer flex items-center justify-between hover:bg-surface-elevated/50 transition-colors"
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
             >
-              <span className={clsx(!targetAccountId && "text-muted")}>
-                {targetAccountId 
+              <span className={clsx(!effectiveTargetAccountId && "text-muted")}>
+                {effectiveTargetAccountId
                   ? (() => {
-                      const c = connections.find((x) => x.id === targetAccountId);
+                      const c = connections.find((x) => x.id === effectiveTargetAccountId);
                       return c ? `${c.platform.charAt(0).toUpperCase() + c.platform.slice(1)} - @${c.accountUsername}` : "Selecciona una cuenta...";
                     })()
                   : "Selecciona una cuenta..."}
@@ -123,15 +120,15 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
                 <div 
                   className={clsx(
                     "px-4 py-2 text-sm flex items-center justify-between cursor-pointer hover:bg-surface-hover transition-colors",
-                    !targetAccountId ? "text-foreground bg-surface-hover" : "text-secondary"
+                    !effectiveTargetAccountId ? "text-foreground bg-surface-hover" : "text-secondary"
                   )}
                   onClick={() => { setTargetAccountId(""); setIsDropdownOpen(false); }}
                 >
                   <span>Selecciona una cuenta...</span>
-                  {!targetAccountId && <Check className="w-4 h-4 text-foreground" />}
+                  {!effectiveTargetAccountId && <Check className="w-4 h-4 text-foreground" />}
                 </div>
                 {connections.map((conn) => {
-                  const isSelected = targetAccountId === conn.id;
+                  const isSelected = effectiveTargetAccountId === conn.id;
                   return (
                     <div 
                       key={conn.id}

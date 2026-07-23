@@ -983,18 +983,18 @@ Para el listado exacto actual, ver `src/lib/env.ts` y `.env.example`.
 
 Definidos en `package.json`:
 
-- `npm run dev`
-- `npm run dev:https`
-- `npm run build`
-- `npm run start`
-- `npm run lint`
-- `npm run typecheck`
-- `npm run test`
-- `npm run sync:dashboard`
-- `npm run sync:ai`
-- `npm run sync:run`
-- `npm run task:register`
-- `npm run reanalyze:april`
+- `pnpm dev`
+- `pnpm dev:https`
+- `pnpm build`
+- `pnpm start`
+- `pnpm lint`
+- `pnpm typecheck`
+- `pnpm test`
+- `pnpm sync:dashboard`
+- `pnpm sync:ai`
+- `pnpm sync:run`
+- `pnpm task:register`
+- `pnpm reanalyze:april`
 
 ## Explicación de cada uno
 
@@ -1051,10 +1051,11 @@ Script puntual de reanálisis histórico.
 1. Instalar dependencias.
 
 ```bash
-npm install --legacy-peer-deps
+corepack enable
+pnpm install --frozen-lockfile
 ```
 
-2. Crear `.env.local` a partir de `.env.example`.
+2. Copiar `.env.example` a `.env.local` y completar las credenciales (ver `src/lib/env.ts` para la validación completa).
 
 3. Configurar las variables reales.
 
@@ -1063,7 +1064,7 @@ npm install --legacy-peer-deps
 5. Levantar desarrollo.
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 ## Cómo desplegar en Vercel
@@ -1076,8 +1077,8 @@ Este proyecto está preparado para deployarse desde la **raíz del repositorio**
 
 - Framework: Next.js
 - Root Directory: `/`
-- Install Command: `npm install --legacy-peer-deps`
-- Build Command: `npm run build`
+- Install Command: `pnpm install --frozen-lockfile`
+- Build Command: `pnpm build`
 
 ## Variables obligatorias en Vercel
 
@@ -1109,10 +1110,10 @@ Y luego las de OAuth / IA según el flujo que quieras habilitar.
 Comandos recomendados antes de cada deploy importante:
 
 ```bash
-npm run lint
-npm run typecheck
-npm run test
-npm run build
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
 ## Qué cubren hoy los tests
@@ -1233,11 +1234,11 @@ Eso evita rediseños dolorosos después.
 
 ## Checklist de producción
 
-1. `npm install --legacy-peer-deps`
-2. `npm run lint`
-3. `npm run typecheck`
-4. `npm run test`
-5. `npm run build`
+1. `corepack enable && pnpm install --frozen-lockfile`
+2. `pnpm lint`
+3. `pnpm typecheck`
+4. `pnpm test`
+5. `pnpm build`
 6. Configurar variables de entorno en Vercel
 7. Aplicar migraciones en Supabase
 8. Desactivar signup público en Supabase

@@ -54,6 +54,7 @@ export async function POST(request: Request) {
         .map((entry) => `${entry.platform}${entry.displayName ? ` (${entry.displayName})` : ""}`)
         .join(", ")}.`,
       result,
+      warnings: result.warnings,
     });
   } catch (error) {
     logRouteError("api-sync-run", error);
