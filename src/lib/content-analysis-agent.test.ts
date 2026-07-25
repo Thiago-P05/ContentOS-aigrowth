@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   ANALYSIS_MAX_ATTEMPTS,
+  ANALYSIS_PROCESSING_LEASE_MS,
   ANALYSIS_RETRY_COOLDOWN_MS,
+  isAnalysisProcessingStale,
   shouldReuseExistingAnalysis,
   shouldSkipFailedAnalysis,
 } from "@/lib/content-analysis-agent";
@@ -30,6 +32,31 @@ function buildDetail(input: {
 const NOW = Date.now();
 const ONE_HOUR_AGO = new Date(NOW - 60 * 60 * 1000).toISOString();
 const TWENTY_FIVE_HOURS_AGO = new Date(NOW - 25 * 60 * 60 * 1000).toISOString();
+
+describe("isAnalysisProcessingStale", () => {
+  it("mantiene un claim reciente y recupera uno vencido", () => {
+    expect(
+      isAnalysisProcessingStale(
+        {
+          analysisStatus: "processing",
+          analysisProcessingStartedAt: new Date(NOW - 60_000).toISOString(),
+        },
+        NOW,
+      ),
+    ).toBe(false);
+    expect(
+      isAnalysisProcessingStale(
+        {
+          analysisStatus: "processing",
+          analysisProcessingStartedAt: new Date(
+            NOW - ANALYSIS_PROCESSING_LEASE_MS,
+          ).toISOString(),
+        },
+        NOW,
+      ),
+    ).toBe(true);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // shouldReuseExistingAnalysis

@@ -6,6 +6,7 @@ import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs
 import { env } from "@/lib/env";
 import { withLangfuseSpan } from "@/lib/observability/langfuse";
 import {
+  claimContentAnalysisProcessing,
   getContentDetail,
   getPlatformConnectionBrief,
   setAnalysisState,
@@ -23,6 +24,7 @@ export type ContentAnalysisResult = {
 
 export type ContentAnalysisStats = {
   attempted: number;
+  disabled: number;
   reused: number;
   ready: number;
   fallback: number;
@@ -39,6 +41,7 @@ export type ContentAnalysisStats = {
 export function createContentAnalysisStats(): ContentAnalysisStats {
   return {
     attempted: 0,
+    disabled: 0,
     reused: 0,
     ready: 0,
     fallback: 0,
@@ -70,6 +73,30 @@ export function shouldReuseExistingAnalysis(detail: {
 
 export const ANALYSIS_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
 export const ANALYSIS_MAX_ATTEMPTS = 5;
+export const ANALYSIS_PROCESSING_LEASE_MS = 15 * 60 * 1000;
+
+export function isAnalysisProcessingStale(
+  item: Pick<ContentItem, "analysisStatus" | "analysisProcessingStartedAt">,
+  now: number = Date.now(),
+) {
+  if (item.analysisStatus !== "processing") return false;
+  const startedAt = item.analysisProcessingStartedAt
+    ? Date.parse(item.analysisProcessingStartedAt)
+    : NaN;
+  return !Number.isFinite(startedAt) || now - startedAt >= ANALYSIS_PROCESSING_LEASE_MS;
+}
+
+export async function claimContentAnalysisItem(
+  item: Pick<ContentItem, "id" | "analysisStatus" | "analysisProcessingStartedAt">,
+) {
+  if (item.analysisStatus === "ready" || item.analysisStatus === "fallback") return false;
+  if (item.analysisStatus === "processing" && !isAnalysisProcessingStale(item)) return false;
+
+  return claimContentAnalysisProcessing(item.id, {
+    status: item.analysisStatus,
+    processingStartedAt: item.analysisProcessingStartedAt ?? null,
+  });
+}
 
 /**
  * Devuelve true si un item fallido debe omitirse en este sync
@@ -126,6 +153,7 @@ export function updateContentAnalysisStats(
 
 export async function maybeAnalyzeContentItem(
   persisted: Pick<ContentItem, "id" | "externalId" | "rawPayload">,
+  options: { retryFailed?: boolean; claimToken?: string } = {},
 ): Promise<ContentAnalysisResult> {
   return withLangfuseSpan(
     {
@@ -142,12 +170,13 @@ export async function maybeAnalyzeContentItem(
         durationMs: result.durationMs,
       }),
     },
-    () => runContentItemAnalysis(persisted),
+    () => runContentItemAnalysis(persisted, options),
   );
 }
 
 async function runContentItemAnalysis(
   persisted: Pick<ContentItem, "id" | "externalId" | "rawPayload">,
+  options: { retryFailed?: boolean; claimToken?: string },
 ): Promise<ContentAnalysisResult> {
   const startedAt = Date.now();
   const detail = await getContentDetail(persisted.id);
@@ -175,7 +204,16 @@ async function runContentItemAnalysis(
       ? (detail.item.rawPayload.analysisError as { at?: unknown; attempts?: unknown })
       : null;
 
-  if (shouldSkipFailedAnalysis(detail.item.analysisStatus, analysisError)) {
+  if (!options.retryFailed && shouldSkipFailedAnalysis(detail.item.analysisStatus, analysisError)) {
+    return {
+      attempted: false,
+      durationMs: Date.now() - startedAt,
+      outcome: "skipped",
+    };
+  }
+
+  const claimToken = options.claimToken ?? (await claimContentAnalysisItem(detail.item));
+  if (!claimToken) {
     return {
       attempted: false,
       durationMs: Date.now() - startedAt,
@@ -221,6 +259,7 @@ async function runContentItemAnalysis(
         ...detail.item.rawPayload,
         analysisError: null,
       },
+      expectedProcessingStartedAt: claimToken,
     });
 
     return {
@@ -244,6 +283,7 @@ async function runContentItemAnalysis(
           attempts: previousAttempts + 1,
         },
       },
+      expectedProcessingStartedAt: claimToken,
     }).catch(() => undefined);
 
     return {

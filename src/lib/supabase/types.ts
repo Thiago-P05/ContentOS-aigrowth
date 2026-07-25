@@ -35,6 +35,7 @@ export type ContentRow = {
   status: string;
   analysis_status: AnalysisStatus;
   analysis_input_text: string | null;
+  analysis_processing_started_at?: string | null;
   transcription_status: TranscriptionStatus;
   transcription_model: string | null;
   transcription_error: string | null;
@@ -110,6 +111,8 @@ export type ConnectionRow = {
   scopes: string[];
   status: ConnectionStatus;
   disconnected_at?: string | null;
+  auto_analysis_enabled?: boolean;
+  auto_transcription_enabled?: boolean;
   raw_profile: Record<string, unknown>;
   created_at: string;
   updated_at: string;

@@ -1,7 +1,7 @@
 export type Platform = "instagram" | "tiktok" | "youtube";
 export type PlatformFilter = Platform | "all";
 export type SyncStatus = "running" | "completed" | "failed";
-export type AnalysisStatus = "pending" | "ready" | "fallback" | "failed";
+export type AnalysisStatus = "pending" | "processing" | "ready" | "fallback" | "failed";
 export type TranscriptionStatus =
   | "not_applicable"
   | "pending"
@@ -112,6 +112,8 @@ export interface PlatformConnection {
   scopes: string[];
   status: ConnectionStatus;
   disconnectedAt?: string | null;
+  autoAnalysisEnabled?: boolean;
+  autoTranscriptionEnabled?: boolean;
   rawProfile: Record<string, unknown>;
   brief?: PlatformConnectionBrief | null;
   createdAt: string;
@@ -139,6 +141,7 @@ export interface ContentItem {
   status: string;
   analysisStatus: AnalysisStatus;
   analysisInputText: string | null;
+  analysisProcessingStartedAt?: string | null;
   transcriptionStatus: TranscriptionStatus;
   transcriptionModel: string | null;
   transcriptionError: string | null;

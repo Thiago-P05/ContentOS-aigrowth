@@ -41,6 +41,8 @@ function createOpenRouterClient(apiKey: string) {
   return new OpenAI({
     apiKey,
     baseURL: env.OPENROUTER_BASE_URL,
+    maxRetries: 0,
+    timeout: 4 * 60 * 1000,
     defaultHeaders: {
       "HTTP-Referer": env.APP_URL ?? "http://localhost:3000",
       "X-OpenRouter-Title": "ContentOS",
@@ -214,6 +216,7 @@ async function inferRemoteAssetMimeType(mediaUrl: string) {
     const response = await fetch(mediaUrl, {
       method: "HEAD",
       cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
     });
 
     if (response.ok) {
@@ -229,6 +232,7 @@ async function inferRemoteAssetMimeType(mediaUrl: string) {
 async function downloadRemoteAsset(mediaUrl: string) {
   const response = await fetch(mediaUrl, {
     cache: "no-store",
+    signal: AbortSignal.timeout(60_000),
   });
 
   if (!response.ok) {

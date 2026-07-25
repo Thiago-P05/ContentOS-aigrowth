@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { SetupChecklist } from "@/components/setup-checklist";
+import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import {
   getLibraryItemComments as getItemComments,
   getLibraryItemEngagementRate as getItemEngagement,
@@ -15,6 +16,7 @@ import {
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { formatCompactNumber, formatDateOnly } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
+import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { createServerTimer } from "@/lib/perf/server-timing";
 import { normalizePlatformFilter, PLATFORM_OPTIONS } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
@@ -135,6 +137,8 @@ function getAnalysisStatusLabel(status: AnalysisStatus, hasInsight: boolean) {
       return "Analizado";
     case "fallback":
       return "Fallback";
+    case "processing":
+      return "Procesando";
     case "failed":
       return "Fallo";
     default:
@@ -365,11 +369,11 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const analysisClass = getAnalysisStatusClass(item.analysisStatus, Boolean(item.latestInsight));
 
               return (
-                <Link
+                <article
                   key={item.id}
-                  href={`/content/${item.id}`}
                   className="group flex flex-col overflow-hidden border border-border bg-card transition-colors hover:bg-surface-elevated"
                 >
+                  <Link href={`/content/${item.id}`} className="flex flex-1 flex-col">
                   {/* Thumbnail */}
                   <div className="relative aspect-[4/5] overflow-hidden bg-surface-elevated">
                     {item.thumbnailUrl ? (
@@ -442,7 +446,20 @@ export default async function ContentPage({ searchParams }: PageProps) {
 
                     <p className="text-[10px] text-muted">{formatDateOnly(item.publishedAt)}</p>
                   </div>
-                </Link>
+                  </Link>
+                  {item.analysisStatus === "pending" ||
+                  item.analysisStatus === "failed" ||
+                  isAnalysisProcessingStale(item) ? (
+                    <div className="border-t border-border p-3">
+                      <AnalyzeContentButton
+                        contentId={item.id}
+                        status={item.analysisStatus}
+                        compact
+                        canRetryProcessing={isAnalysisProcessingStale(item)}
+                      />
+                    </div>
+                  ) : null}
+                </article>
               );
             })}
           </div>

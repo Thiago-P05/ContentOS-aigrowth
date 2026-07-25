@@ -1,4 +1,5 @@
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
+import { env } from "@/lib/env";
 import type { NormalizedCompetitorPostInput, NormalizedCompetitorProfileInput } from "@/lib/competition/types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertNoError } from "@/lib/supabase/errors";
@@ -194,6 +195,28 @@ export async function updatePlatformConnectionTokens(
   assertNoError(error);
 }
 
+export async function updatePlatformConnectionAgentSettings(
+  connectionId: string,
+  settings: {
+    autoAnalysisEnabled: boolean;
+    autoTranscriptionEnabled: boolean;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("platform_connections")
+    .update({
+      auto_analysis_enabled: settings.autoAnalysisEnabled,
+      auto_transcription_enabled: settings.autoTranscriptionEnabled,
+    } as never)
+    .eq("id", connectionId)
+    .select("*")
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? toPlatformConnection(data as unknown as ConnectionRow) : null;
+}
+
 export async function disconnectPlatformConnection(connectionId: string) {
   const supabase = getSupabaseAdmin();
   const { error } = await supabase
@@ -379,20 +402,58 @@ export async function setAnalysisState(
     analysisStatus: AnalysisStatus;
     analysisInputText?: string | null;
     rawPayload?: Record<string, unknown>;
+    expectedProcessingStartedAt?: string;
   },
 ) {
   const supabase = getSupabaseAdmin();
   const analysisPayload = {
     analysis_status: payload.analysisStatus,
+    analysis_processing_started_at:
+      payload.analysisStatus === "processing" ? new Date().toISOString() : null,
     ...(payload.rawPayload ? { raw_payload: payload.rawPayload } : {}),
     analysis_input_text: payload.analysisInputText ?? null,
   } as never;
-  const { error } = await supabase
+  let query = supabase
     .from("content_items")
     .update(analysisPayload)
     .eq("id", contentItemId);
 
+  if (payload.expectedProcessingStartedAt) {
+    query = query.eq("analysis_processing_started_at", payload.expectedProcessingStartedAt);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
   assertNoError(error);
+  return Boolean(data);
+}
+
+export async function claimContentAnalysisProcessing(
+  contentItemId: string,
+  expected: {
+    status: AnalysisStatus;
+    processingStartedAt: string | null;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const claimedAt = new Date().toISOString();
+  let query = supabase
+    .from("content_items")
+    .update({
+      analysis_status: "processing",
+      analysis_processing_started_at: claimedAt,
+    } as never)
+    .eq("id", contentItemId)
+    .eq("analysis_status", expected.status);
+
+  if (expected.status === "processing") {
+    query = expected.processingStartedAt
+      ? query.eq("analysis_processing_started_at", expected.processingStartedAt)
+      : query.is("analysis_processing_started_at", null);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
+  assertNoError(error);
+  return data ? claimedAt : null;
 }
 
 export async function setTranscriptionState(
@@ -402,6 +463,7 @@ export async function setTranscriptionState(
     transcriptionModel?: string | null;
     transcriptionError?: string | null;
     transcriptionUpdatedAt?: string | null;
+    expectedProcessingUpdatedAt?: string;
   },
 ) {
   const supabase = getSupabaseAdmin();
@@ -411,12 +473,49 @@ export async function setTranscriptionState(
     transcription_error: payload.transcriptionError ?? null,
     transcription_updated_at: payload.transcriptionUpdatedAt ?? new Date().toISOString(),
   } as never;
-  const { error } = await supabase
+  let query = supabase
     .from("content_items")
     .update(transcriptionPayload)
     .eq("id", contentItemId);
 
+  if (payload.expectedProcessingUpdatedAt) {
+    query = query.eq("transcription_updated_at", payload.expectedProcessingUpdatedAt);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
   assertNoError(error);
+  return Boolean(data);
+}
+
+export async function claimContentTranscriptionProcessing(
+  contentItemId: string,
+  expected: {
+    status: TranscriptionStatus;
+    updatedAt: string | null;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const claimedAt = new Date().toISOString();
+  let query = supabase
+    .from("content_items")
+    .update({
+      transcription_status: "processing",
+      transcription_model: env.OPENROUTER_TRANSCRIPTION_MODEL,
+      transcription_error: null,
+      transcription_updated_at: claimedAt,
+    } as never)
+    .eq("id", contentItemId)
+    .eq("transcription_status", expected.status);
+
+  if (expected.status === "processing") {
+    query = expected.updatedAt
+      ? query.eq("transcription_updated_at", expected.updatedAt)
+      : query.is("transcription_updated_at", null);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
+  assertNoError(error);
+  return data ? claimedAt : null;
 }
 
 export async function upsertMetricSnapshot(

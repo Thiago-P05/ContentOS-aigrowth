@@ -1,4 +1,5 @@
 import { AIAnalysisCard } from "@/components/ai-analysis-card";
+import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import { ContentPreview } from "@/components/content-preview";
 import { ContentStatCard } from "@/components/content-stat-card";
 import { ReelTranscriptionCard } from "@/components/reel-transcription-card";
@@ -7,7 +8,8 @@ import {
   buildSecondaryMetricGroups,
 } from "@/lib/content-detail-metrics";
 import { formatCompactNumber, formatDateTime } from "@/lib/format";
-import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isInstagramReelEligibleForTranscript } from "@/lib/content-media";
+import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
+import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getContentDetail } from "@/lib/supabase/repository";
@@ -52,7 +54,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
   const displayTitle =
     detail.item.title ?? detail.item.caption?.slice(0, 100) ?? "Contenido sin titulo";
   const transcriptAsset = getTranscriptTextAsset(detail.textAssets);
-  const isTranscriptionEligible = isInstagramReelEligibleForTranscript(detail.item);
+  const isTranscriptionEligible = isVideoEligibleForTranscript(detail.item);
   const isYouTube = detail.item.platform === "youtube";
   const transcriptModel =
     detail.item.transcriptionModel ??
@@ -197,6 +199,13 @@ export default async function ContentDetailPage({ params }: PageProps) {
             status={detail.item.analysisStatus}
             updatedAt={detail.insight?.updatedAt ?? detail.item.updatedAt}
             error={analysisError}
+            action={
+              <AnalyzeContentButton
+                contentId={detail.item.id}
+                status={detail.item.analysisStatus}
+                canRetryProcessing={isAnalysisProcessingStale(detail.item)}
+              />
+            }
           />
           <ReelTranscriptionCard
             eligible={isTranscriptionEligible}

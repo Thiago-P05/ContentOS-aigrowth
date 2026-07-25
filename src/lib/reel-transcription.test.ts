@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   TRANSCRIPTION_RETRY_COOLDOWN_MS,
+  TRANSCRIPTION_PROCESSING_LEASE_MS,
   getReusableTranscriptState,
+  isTranscriptionProcessingStale,
   shouldSkipFailedTranscription,
 } from "@/lib/reel-transcription";
 import type { TextAsset, TranscriptionStatus } from "@/lib/types";
@@ -32,6 +34,33 @@ function buildTranscriptAsset(input: Partial<TextAsset> = {}): TextAsset {
     updatedAt: input.updatedAt ?? "2026-04-02T00:00:00.000Z",
   };
 }
+
+describe("isTranscriptionProcessingStale", () => {
+  const now = Date.now();
+
+  it("mantiene un claim reciente y recupera uno vencido", () => {
+    expect(
+      isTranscriptionProcessingStale(
+        buildPersistedState({
+          transcriptionStatus: "processing",
+          transcriptionUpdatedAt: new Date(now - 60_000).toISOString(),
+        }),
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isTranscriptionProcessingStale(
+        buildPersistedState({
+          transcriptionStatus: "processing",
+          transcriptionUpdatedAt: new Date(
+            now - TRANSCRIPTION_PROCESSING_LEASE_MS,
+          ).toISOString(),
+        }),
+        now,
+      ),
+    ).toBe(true);
+  });
+});
 
 describe("reel transcription reuse", () => {
   it("reutiliza transcripciones existentes aunque no tengan mediaUrl en metadata", () => {
