@@ -107,8 +107,6 @@ describe("analysis helpers", () => {
     ).toBe("carousel");
   });
 
-  it("usa multimodal_video para reels de instagram sin transcript", () => {
-
   it("usa long_video para YouTube", () => {
     expect(
       getInsightPromptProfile({
