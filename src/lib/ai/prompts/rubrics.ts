@@ -14,6 +14,12 @@ export function buildPromptStrategy(profile: InsightPromptProfile) {
         "Rubrica obligatoria: fuerza de slide 1, claridad de la promesa, secuencia entre laminas, densidad de texto, legibilidad, progresion de idea, payoff final y CTA a comentario.",
         "Evalua explicitamente si la pieza le habla a un empresario no tecnico, si conecta con tiempo, familia o dinero, si la solucion se entiende simple, si el CTA empuja a comentar una palabra y si evita tecnicismos innecesarios.",
       ].join("\n");
+    case "long_video":
+      return [
+        "Analiza la pieza como video largo de YouTube para empresarios no tecnicos interesados en IA aplicada al negocio.",
+        "Rubrica obligatoria: promesa de titulo y portada, hook inicial, estructura, progresion de idea, claridad, densidad, momentos de retencion, credibilidad y CTA final.",
+        "No evalues elementos que no esten disponibles en la evidencia. Si solo tenes titulo, descripcion y portada, limita tus observaciones a esos elementos.",
+      ].join("\n");
     default:
       return [
         "Analiza la pieza como video corto para Instagram o TikTok orientado a empresarios no tecnicos interesados en IA aplicada al negocio.",

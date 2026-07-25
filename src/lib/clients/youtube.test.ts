@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchYouTubeVideos } from "@/lib/clients/youtube";
+import type { PlatformConnectionCredentials } from "@/lib/types";
+
+const connection: PlatformConnectionCredentials = {
+  id: "youtube-connection",
+  platform: "youtube",
+  accountExternalId: "UC123",
+  accountUsername: "@creator",
+  displayName: "Creator",
+  accessToken: "access-token",
+  refreshToken: "refresh-token",
+  tokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
+  scopes: [],
+  status: "active",
+  rawProfile: {},
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+function jsonResponse(payload: unknown) {
+  return new Response(JSON.stringify(payload), { status: 200 });
+}
+
+describe("fetchYouTubeVideos", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("normalizes uploaded videos in batches with metadata and statistics", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [{ contentDetails: { relatedPlaylists: { uploads: "UU123" } } }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [{ contentDetails: { videoId: "video-1" } }, { contentDetails: { videoId: "video-2" } }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            {
+              id: "video-1",
+              snippet: {
+                title: "Titulo",
+                description: "Descripcion",
+                publishedAt: "2026-06-01T12:00:00Z",
+                defaultLanguage: "es",
+                thumbnails: { high: { url: "https://image.test/high.jpg" } },
+              },
+              contentDetails: { duration: "PT1H2M3S" },
+              statistics: { viewCount: "101", likeCount: "10", commentCount: "3" },
+            },
+            {
+              id: "video-2",
+              snippet: { publishedAt: "2025-01-01T12:00:00Z" },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const items = await fetchYouTubeVideos(connection);
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      platform: "youtube",
+      externalId: "video-1",
+      durationSeconds: 3723,
+      permalink: "https://www.youtube.com/watch?v=video-1",
+      thumbnailUrl: "https://image.test/high.jpg",
+      mediaUrl: null,
+      metrics: { views: 101, likes: 10, comments: 3 },
+      textAssets: [{ sourceType: "official_caption", content: "Descripcion", language: "es" }],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

@@ -43,6 +43,15 @@ function TikTokIcon() {
   );
 }
 
+function YouTubeIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5">
+      <path d="M13.6 5.2a1.8 1.8 0 0 0-1.3-1.3C11.1 3.6 8 3.6 8 3.6s-3.1 0-4.3.3a1.8 1.8 0 0 0-1.3 1.3C2.1 6.4 2.1 8 2.1 8s0 1.6.3 2.8a1.8 1.8 0 0 0 1.3 1.3c1.2.3 4.3.3 4.3.3s3.1 0 4.3-.3a1.8 1.8 0 0 0 1.3-1.3c.3-1.2.3-2.8.3-2.8s0-1.6-.3-2.8Z" stroke="currentColor" strokeWidth="1.2" />
+      <path d="m6.7 6.2 3 1.8-3 1.8V6.2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function PlatformIcon({
   platform,
   className,
@@ -55,6 +64,7 @@ export function PlatformIcon({
       {platform === "all" ? <AllIcon /> : null}
       {platform === "instagram" ? <InstagramIcon /> : null}
       {platform === "tiktok" ? <TikTokIcon /> : null}
+      {platform === "youtube" ? <YouTubeIcon /> : null}
     </span>
   );
 }

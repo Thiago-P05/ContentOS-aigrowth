@@ -16,6 +16,7 @@ import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "
 import { formatCompactNumber, formatDateOnly } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
 import { createServerTimer } from "@/lib/perf/server-timing";
+import { normalizePlatformFilter } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
@@ -40,13 +41,14 @@ type PageProps = {
 const SECTION_TABS = [
   { label: "Todos", section: "all" as const },
   { label: "Reels", section: "reels" as const },
+  { label: "Videos", section: "videos" as const },
   { label: "Historias", section: "stories" as const },
   { label: "Carruseles", section: "carousel" as const },
 ] as const;
 
 
-function normalizeSection(value: string | undefined): "all" | "reels" | "stories" | "carousel" {
-  if (value === "all" || value === "stories" || value === "carousel") {
+function normalizeSection(value: string | undefined): "all" | "reels" | "videos" | "stories" | "carousel" {
+  if (value === "all" || value === "videos" || value === "stories" || value === "carousel") {
     return value;
   }
   if (value === "reels") {
@@ -56,10 +58,9 @@ function normalizeSection(value: string | undefined): "all" | "reels" | "stories
 }
 
 function normalizePlatform(value: string | undefined): PlatformFilter {
-  if (value === "all" || value === "instagram" || value === "tiktok") {
-    return value;
-  }
-  return "instagram";
+  if (!value) return "instagram";
+  const normalized = normalizePlatformFilter(value);
+  return normalized === "all" && value !== "all" ? "instagram" : normalized;
 }
 
 function normalizeSort(value: string | undefined) {
@@ -73,7 +74,7 @@ function getContentHref({
   query,
   sort,
 }: {
-  section: "all" | "reels" | "stories" | "carousel";
+  section: "all" | "reels" | "videos" | "stories" | "carousel";
   platform: PlatformFilter;
   connectionId: string | null;
   query: string;
@@ -221,6 +222,9 @@ export default async function ContentPage({ searchParams }: PageProps) {
     if (selectedSection === "reels") {
       return kind === "Reel" || item.platform === "tiktok";
     }
+    if (selectedSection === "videos") {
+      return kind === "Video" || item.platform === "youtube";
+    }
     if (selectedSection === "stories") {
       return (item.rawPayload.media_product_type as string | undefined) === "STORY";
     }
@@ -250,7 +254,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
   return (
     <div className="space-y-3 py-1">
       <section className="animate-in">
-        <p className="text-[12px] text-muted">Analisis profundo de tu cuenta de Instagram.</p>
+        <p className="text-[12px] text-muted">Analisis profundo del contenido sincronizado.</p>
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {SECTION_TABS.map((tab) => {
             const isActive = "section" in tab && tab.section === selectedSection;
@@ -274,7 +278,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
           })}
         </div>
 
-        {selectedPlatform === "instagram" && platformConnections.length > 0 ? (
+        {selectedPlatform !== "all" && platformConnections.length > 0 ? (
           <div className="mt-3 flex flex-wrap items-center gap-4">
             <span className="text-[10.5px] font-medium text-secondary">Cuenta:</span>
             <Link
@@ -332,7 +336,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const reach = getItemReach(item);
               const comments = getItemComments(item);
               const engagement = getItemEngagement(item);
-              const title = item.title ?? item.caption ?? "Reel sin titulo";
+              const title = item.title ?? item.caption ?? "Contenido sin titulo";
               const ageLabel = getPublishedAgeLabel(item.publishedAt);
               const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, Boolean(item.latestInsight));
               const analysisClass = getAnalysisStatusClass(item.analysisStatus, Boolean(item.latestInsight));

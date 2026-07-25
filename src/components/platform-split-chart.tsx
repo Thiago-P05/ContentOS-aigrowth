@@ -15,11 +15,13 @@ type SliceItem = { name: string; value: number; color: string };
 const PLATFORM_COLORS: Record<Platform, string> = {
   instagram: "#0EA5E9",
   tiktok: "#06B6D4",
+  youtube: "#EF4444",
 };
 
 const PLATFORM_LABELS: Record<Platform, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
+  youtube: "YouTube",
 };
 
 export function PlatformSplitChart({ performanceTotals, platform, platformBreakdown }: Props) {

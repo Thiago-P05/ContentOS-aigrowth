@@ -1,4 +1,4 @@
-export type Platform = "instagram" | "tiktok";
+export type Platform = "instagram" | "tiktok" | "youtube";
 export type PlatformFilter = Platform | "all";
 export type SyncStatus = "running" | "completed" | "failed";
 export type AnalysisStatus = "pending" | "ready" | "fallback" | "failed";

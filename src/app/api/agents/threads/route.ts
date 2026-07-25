@@ -7,6 +7,7 @@ import {
 } from "@/lib/request-security";
 import { createAgentThread, listAgentThreads } from "@/lib/supabase/repository";
 import { NextResponse } from "next/server";
+import { normalizePlatform } from "@/lib/platforms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
     const thread = await createAgentThread({
       title: payload.title?.trim() || "Nuevo chat",
       agentType,
-      platform: payload.platform === "tiktok" ? payload.platform : "instagram",
+      platform: normalizePlatform(payload.platform) ?? "instagram",
       connectionId: typeof payload.connectionId === "string" ? payload.connectionId : null,
     });
 

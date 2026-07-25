@@ -2,6 +2,7 @@
 
 import { PieChart, Pie, Cell, Tooltip } from "recharts";
 import { formatCompactNumber } from "@/lib/format";
+import { getPlatformLabel } from "@/lib/platforms";
 import type { DashboardTrendMetricKey, Platform, PlatformConnection } from "@/lib/types";
 
 type Props = {
@@ -30,7 +31,7 @@ export function AccountViewsChart({
   let data: { name: string; value: number; color: string }[];
 
   if (connections.length === 0) {
-    data = [{ name: platform === "instagram" ? "Instagram" : "TikTok", value: totalViews || 1, color: colors[0] }];
+    data = [{ name: getPlatformLabel(platform), value: totalViews || 1, color: colors[0] }];
   } else if (connections.length === 1) {
     const conn = connections[0];
     data = [
@@ -52,7 +53,7 @@ export function AccountViewsChart({
   }
 
   const total = data.reduce((s, d) => s + d.value, 0);
-  const platformLabel = platform === "instagram" ? "Instagram" : "TikTok";
+  const platformLabel = getPlatformLabel(platform);
 
   return (
     <div className="p-4">

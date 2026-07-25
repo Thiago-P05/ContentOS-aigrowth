@@ -4,11 +4,13 @@ export const PLATFORM_OPTIONS: Array<{ value: PlatformFilter; label: string }> =
   { value: "all", label: "Todo" },
   { value: "instagram", label: "Instagram" },
   { value: "tiktok", label: "TikTok" },
+  { value: "youtube", label: "YouTube" },
 ];
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
+  youtube: "YouTube",
 };
 
 export function normalizePlatformFilter(value: string | null | undefined): PlatformFilter {
@@ -18,7 +20,7 @@ export function normalizePlatformFilter(value: string | null | undefined): Platf
 }
 
 export function normalizePlatform(value: string | null | undefined): Platform | null {
-  if (value === "instagram" || value === "tiktok") {
+  if (value === "instagram" || value === "tiktok" || value === "youtube") {
     return value;
   }
 

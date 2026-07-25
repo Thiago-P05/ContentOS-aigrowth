@@ -1,5 +1,12 @@
 import { env } from "@/lib/env";
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 
 function toBase64Url(value: Buffer) {
   return value.toString("base64url");
@@ -81,7 +88,10 @@ export function verifySignedPayload<T>(value: string): T | null {
 
   const expectedSignature = createHmac("sha256", getSecretKey()).update(body).digest("base64url");
 
-  if (signature !== expectedSignature) {
+  const provided = Buffer.from(signature);
+  const expected = Buffer.from(expectedSignature);
+
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
     return null;
   }
 

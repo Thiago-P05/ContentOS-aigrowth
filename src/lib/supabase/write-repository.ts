@@ -60,6 +60,28 @@ function toConnectionBriefPayload(connectionId: string, brief: PlatformConnectio
   } as never;
 }
 
+function sanitizeConnectionRawProfile(value: Record<string, unknown>) {
+  const blockedKeys = new Set(["access_token", "refresh_token", "id_token", "token"]);
+
+  function sanitize(current: unknown): unknown {
+    if (Array.isArray(current)) {
+      return current.map(sanitize);
+    }
+
+    if (!current || typeof current !== "object") {
+      return current;
+    }
+
+    return Object.fromEntries(
+      Object.entries(current as Record<string, unknown>)
+        .filter(([key]) => !blockedKeys.has(key))
+        .map(([key, nestedValue]) => [key, sanitize(nestedValue)]),
+    );
+  }
+
+  return sanitize(value) as Record<string, unknown>;
+}
+
 export async function upsertPlatformConnection(input: {
   platform: Platform;
   accountExternalId: string;
@@ -73,18 +95,28 @@ export async function upsertPlatformConnection(input: {
   rawProfile: Record<string, unknown>;
 }) {
   const supabase = getSupabaseAdmin();
+  const { data: existing } = await supabase
+    .from("platform_connections")
+    .select("refresh_token_encrypted")
+    .eq("platform", input.platform)
+    .eq("account_external_id", input.accountExternalId)
+    .maybeSingle();
+  const existingRefreshToken = (existing as { refresh_token_encrypted?: string | null } | null)
+    ?.refresh_token_encrypted;
   const payload = {
     platform: input.platform,
     account_external_id: input.accountExternalId,
     account_username: input.accountUsername,
     display_name: input.displayName,
     access_token_encrypted: encryptSecret(input.accessToken),
-    refresh_token_encrypted: input.refreshToken ? encryptSecret(input.refreshToken) : null,
+    refresh_token_encrypted: input.refreshToken
+      ? encryptSecret(input.refreshToken)
+      : existingRefreshToken ?? null,
     token_expires_at: input.tokenExpiresAt,
     refresh_token_expires_at: input.refreshTokenExpiresAt,
     scopes: input.scopes,
     status: "active",
-    raw_profile: input.rawProfile,
+    raw_profile: sanitizeConnectionRawProfile(input.rawProfile),
   } as never;
   const { data, error } = await supabase
     .from("platform_connections")
@@ -168,6 +200,46 @@ export async function disconnectPlatformConnection(connectionId: string) {
     .eq("id", connectionId);
 
   assertNoError(error);
+}
+
+export async function deletePlatformConnectionAndData(connectionId: string) {
+  const supabase = getSupabaseAdmin();
+
+  const { error: commentsError } = await supabase
+    .from("platform_comments")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(commentsError);
+
+  const { error: threadsError } = await supabase
+    .from("spark_threads")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(threadsError);
+
+  const { error: dailyInsightsError } = await supabase
+    .from("platform_daily_insights")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(dailyInsightsError);
+
+  const { error: syncRunsError } = await supabase
+    .from("sync_runs")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(syncRunsError);
+
+  const { error: contentError } = await supabase
+    .from("content_items")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(contentError);
+
+  const { error: connectionError } = await supabase
+    .from("platform_connections")
+    .delete()
+    .eq("id", connectionId);
+  assertNoError(connectionError);
 }
 
 export async function createSyncRun(

@@ -53,6 +53,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
     detail.item.title ?? detail.item.caption?.slice(0, 100) ?? "Contenido sin titulo";
   const transcriptAsset = getTranscriptTextAsset(detail.textAssets);
   const isTranscriptionEligible = isInstagramReelEligibleForTranscript(detail.item);
+  const isYouTube = detail.item.platform === "youtube";
   const transcriptModel =
     detail.item.transcriptionModel ??
     (typeof transcriptAsset?.rawPayload?.model === "string" ? transcriptAsset.rawPayload?.model : null);
@@ -175,14 +176,19 @@ export default async function ContentDetailPage({ params }: PageProps) {
                 Contenido
               </p>
               <p className="mt-2 text-[1.1rem] font-semibold tracking-[-0.03em] text-foreground">
-                Vista del reel
+                {isYouTube ? "Vista del video" : "Vista del reel"}
               </p>
             </div>
             <span className="text-[12px] text-muted">
               {previewAssets.length} {previewAssets.length === 1 ? "asset" : "assets"}
             </span>
           </div>
-          <ContentPreview assets={previewAssets} title={displayTitle} variant="portrait" layout={contentKind === "Carrusel" ? "carousel" : "grid"} />
+          <ContentPreview
+            assets={previewAssets}
+            title={displayTitle}
+            variant={isYouTube ? "default" : "portrait"}
+            layout={contentKind === "Carrusel" ? "carousel" : "grid"}
+          />
         </article>
 
         <div className="space-y-8">

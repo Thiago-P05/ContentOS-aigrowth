@@ -231,9 +231,9 @@ export function AudienceClient({
               </>
             ) : (
               <p className="text-[13px] text-muted">
-                {selectedPlatform === "tiktok"
-                  ? "Los datos demográficos de TikTok no están disponibles aún."
-                  : "No hay datos demográficos disponibles para esta plataforma."}
+                {selectedPlatform === "instagram" || selectedPlatform === "all"
+                  ? "No hay datos demográficos disponibles para esta plataforma."
+                  : `Los datos demográficos de ${selectedPlatform === "youtube" ? "YouTube" : "TikTok"} no están disponibles aún.`}
               </p>
             )}
           </div>

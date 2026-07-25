@@ -6,6 +6,7 @@ import {
   logRouteError,
 } from "@/lib/request-security";
 import type { PlatformFilter } from "@/lib/types";
+import { normalizePlatform } from "@/lib/platforms";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -31,11 +32,7 @@ export async function POST(request: Request) {
       platform: PlatformFilter;
       connectionId: string | null;
     } = {
-      platform:
-        payload.platform === "instagram" ||
-        payload.platform === "tiktok"
-          ? payload.platform
-          : "all",
+      platform: normalizePlatform(payload.platform) ?? "all",
       connectionId:
         typeof payload.connectionId === "string" && payload.connectionId.trim()
           ? payload.connectionId

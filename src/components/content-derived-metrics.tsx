@@ -23,6 +23,7 @@ const DETAIL_METRIC_CONFIG: Record<
     { key: "commentRate", label: "Comment rate" },
     { key: "shareRate", label: "Share rate" },
   ],
+  youtube: [],
 };
 
 function toDashboardMetricRecord(metrics: MetricMap) {
