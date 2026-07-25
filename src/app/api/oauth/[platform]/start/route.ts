@@ -1,5 +1,6 @@
 import {
   buildOAuthAuthorizationUrl,
+  getOAuthCallbackUrl,
   getOAuthStateCookieConfig,
   isOAuthConfiguredForPlatform,
 } from "@/lib/oauth";
@@ -57,6 +58,14 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
 
     if (!isOAuthConfiguredForPlatform(platform)) {
       return NextResponse.redirect(new URL("/account?error=oauth", request.url));
+    }
+
+    const requestUrl = new URL(request.url);
+    const callbackUrl = new URL(getOAuthCallbackUrl(platform));
+
+    // Preview deployments cannot share the state cookie with the registered callback domain.
+    if (requestUrl.origin !== callbackUrl.origin) {
+      return NextResponse.redirect(new URL(`/api/oauth/${platform}/start`, callbackUrl.origin));
     }
 
     const state = createSignedPayload({
