@@ -3,6 +3,7 @@ import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import { ContentPreview } from "@/components/content-preview";
 import { ContentStatCard } from "@/components/content-stat-card";
 import { ReelTranscriptionCard } from "@/components/reel-transcription-card";
+import { YouTubePreview } from "@/components/youtube-preview";
 import {
   buildMainMetricCards,
   buildSecondaryMetricGroups,
@@ -13,6 +14,7 @@ import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isVide
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getContentDetail } from "@/lib/supabase/repository";
+import { getYouTubeEmbedUrl } from "@/lib/youtube-embed";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
@@ -56,6 +58,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
   const transcriptAsset = getTranscriptTextAsset(detail.textAssets);
   const isTranscriptionEligible = isVideoEligibleForTranscript(detail.item);
   const isYouTube = detail.item.platform === "youtube";
+  const youTubeEmbedUrl = isYouTube ? getYouTubeEmbedUrl(detail.item.externalId) : null;
   const transcriptModel =
     detail.item.transcriptionModel ??
     (typeof transcriptAsset?.rawPayload?.model === "string" ? transcriptAsset.rawPayload?.model : null);
@@ -185,12 +188,20 @@ export default async function ContentDetailPage({ params }: PageProps) {
               {previewAssets.length} {previewAssets.length === 1 ? "asset" : "assets"}
             </span>
           </div>
-          <ContentPreview
-            assets={previewAssets}
-            title={displayTitle}
-            variant={isYouTube ? "default" : "portrait"}
-            layout={contentKind === "Carrusel" ? "carousel" : "grid"}
-          />
+          {youTubeEmbedUrl ? (
+            <YouTubePreview
+              embedUrl={youTubeEmbedUrl}
+              thumbnailUrl={detail.item.thumbnailUrl}
+              title={displayTitle}
+            />
+          ) : (
+            <ContentPreview
+              assets={previewAssets}
+              title={displayTitle}
+              variant={isYouTube ? "default" : "portrait"}
+              layout={contentKind === "Carrusel" ? "carousel" : "grid"}
+            />
+          )}
         </article>
 
         <div className="space-y-8">
