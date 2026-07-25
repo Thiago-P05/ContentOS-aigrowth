@@ -111,6 +111,7 @@ export interface PlatformConnection {
   refreshTokenExpiresAt: string | null;
   scopes: string[];
   status: ConnectionStatus;
+  disconnectedAt?: string | null;
   rawProfile: Record<string, unknown>;
   brief?: PlatformConnectionBrief | null;
   createdAt: string;
@@ -282,6 +283,9 @@ export interface PlatformDailyInsightInput {
   averageViewDurationSeconds: number | null;
   subscribersGained: number | null;
   subscribersLost: number | null;
+  followingCount?: number | null;
+  profileLikesCount?: number | null;
+  videoCount?: number | null;
   rawPayload: Record<string, unknown>;
 }
 export interface AudienceBreakdownEntry {

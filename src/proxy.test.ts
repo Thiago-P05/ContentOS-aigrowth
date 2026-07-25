@@ -76,6 +76,11 @@ describe("auth proxy", () => {
     expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
   });
 
+  it("deja pasar el webhook firmado de TikTok sin una sesion de navegador", async () => {
+    expectPassThrough(await proxy(request("/api/webhooks/tiktok")));
+    expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
+  });
+
   it("redirige paginas y rechaza APIs cuando no hay usuario autenticado", async () => {
     const pageUrl = expectRedirect(await proxy(request("/dashboard")), "/login");
     expect(pageUrl.searchParams.get("next")).toBe("/dashboard");

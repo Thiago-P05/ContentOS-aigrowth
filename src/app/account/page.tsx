@@ -198,7 +198,7 @@ export default async function AccountPage({ searchParams }: PageProps) {
 
   const params = await searchParams;
   const [connections, syncRuns] = await Promise.all([
-    listPlatformConnections({ includeDisconnected: false }),
+    listPlatformConnections({ includeDisconnected: true }),
     getRecentSyncRuns(30),
   ]);
   const syncRunsMap = getLastSyncMap(syncRuns);
@@ -212,7 +212,7 @@ export default async function AccountPage({ searchParams }: PageProps) {
             Conexiones OAuth
           </h1>
           <p className="mt-2 max-w-3xl text-[13px] leading-7 text-muted">
-            Desde aca conectas Instagram, TikTok y YouTube. Cada conexion de YouTube representa un canal.
+            Desde aca conectas Instagram, TikTok y YouTube. Las cuentas desconectadas conservan su historial, pero no sus credenciales.
           </p>
         </div>
       </section>

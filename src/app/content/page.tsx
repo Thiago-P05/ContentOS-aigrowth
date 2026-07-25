@@ -16,7 +16,7 @@ import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "
 import { formatCompactNumber, formatDateOnly } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
 import { createServerTimer } from "@/lib/perf/server-timing";
-import { normalizePlatformFilter } from "@/lib/platforms";
+import { normalizePlatformFilter, PLATFORM_OPTIONS } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
@@ -220,7 +220,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
       return true;
     }
     if (selectedSection === "reels") {
-      return kind === "Reel" || item.platform === "tiktok";
+      return kind === "Reel";
     }
     if (selectedSection === "videos") {
       return kind === "Video" || item.platform === "youtube";
@@ -272,6 +272,29 @@ export default async function ContentPage({ searchParams }: PageProps) {
                 className={getFilterLinkClass(isActive)}
               >
                 {tab.label}
+                {isActive ? <ActiveUnderline /> : null}
+              </Link>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <span className="text-[10.5px] font-medium text-secondary">Plataforma:</span>
+          {PLATFORM_OPTIONS.map((option) => {
+            const isActive = option.value === selectedPlatform;
+            return (
+              <Link
+                key={option.value}
+                href={getContentHref({
+                  section: selectedSection,
+                  platform: option.value,
+                  connectionId: "all",
+                  query,
+                  sort: selectedSort,
+                })}
+                className={getFilterLinkClass(isActive)}
+              >
+                {option.label}
                 {isActive ? <ActiveUnderline /> : null}
               </Link>
             );

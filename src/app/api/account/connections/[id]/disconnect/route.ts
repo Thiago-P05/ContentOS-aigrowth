@@ -1,4 +1,4 @@
-import { revokeYouTubeToken } from "@/lib/oauth";
+import { revokeTikTokToken, revokeYouTubeToken } from "@/lib/oauth";
 import {
   deletePlatformConnectionAndData,
   disconnectPlatformConnection,
@@ -34,6 +34,15 @@ export async function POST(request: Request, { params }: RouteProps) {
       }
 
       await deletePlatformConnectionAndData(id);
+    } else if (connection?.platform === "tiktok") {
+      try {
+        await revokeTikTokToken(connection.accessToken);
+      } catch (revokeError) {
+        logRouteError("api-tiktok-token-revoke", revokeError);
+      }
+
+      // Keep imported performance history while making all credentials unusable.
+      await disconnectPlatformConnection(id);
     } else {
       await disconnectPlatformConnection(id);
     }

@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from "vitest";
-import { isInstagramReelEligibleForTranscript } from "@/lib/content-media";
+import { getContentKind, isInstagramReelEligibleForTranscript } from "@/lib/content-media";
 
 describe("content media helpers", () => {
   it("detecta reels de instagram con media", () => {
@@ -41,5 +41,11 @@ describe("content media helpers", () => {
         rawPayload: {},
       }),
     ).toBe(false);
+  });
+
+  it("clasifica los photo posts de TikTok como carruseles", () => {
+    expect(getContentKind("tiktok", { media_type: 2 })).toBe("Carrusel");
+    expect(getContentKind("tiktok", { media_type: "IMAGE_POST" })).toBe("Carrusel");
+    expect(getContentKind("tiktok", { media_type: 1 })).toBe("Video");
   });
 });

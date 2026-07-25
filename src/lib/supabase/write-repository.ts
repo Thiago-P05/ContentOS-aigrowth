@@ -116,6 +116,7 @@ export async function upsertPlatformConnection(input: {
     refresh_token_expires_at: input.refreshTokenExpiresAt,
     scopes: input.scopes,
     status: "active",
+    disconnected_at: null,
     raw_profile: sanitizeConnectionRawProfile(input.rawProfile),
   } as never;
   const { data, error } = await supabase
@@ -183,6 +184,7 @@ export async function updatePlatformConnectionTokens(
     token_expires_at: payload.tokenExpiresAt,
     refresh_token_expires_at: payload.refreshTokenExpiresAt,
     status: "active",
+    disconnected_at: null,
   } as never;
   const { error } = await supabase
     .from("platform_connections")
@@ -196,8 +198,33 @@ export async function disconnectPlatformConnection(connectionId: string) {
   const supabase = getSupabaseAdmin();
   const { error } = await supabase
     .from("platform_connections")
-    .update({ status: "disconnected" } as never)
+    .update({
+      status: "disconnected",
+      access_token_encrypted: null,
+      refresh_token_encrypted: null,
+      token_expires_at: null,
+      refresh_token_expires_at: null,
+      disconnected_at: new Date().toISOString(),
+    } as never)
     .eq("id", connectionId);
+
+  assertNoError(error);
+}
+
+export async function disconnectTikTokConnectionByExternalId(accountExternalId: string) {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase
+    .from("platform_connections")
+    .update({
+      status: "disconnected",
+      access_token_encrypted: null,
+      refresh_token_encrypted: null,
+      token_expires_at: null,
+      refresh_token_expires_at: null,
+      disconnected_at: new Date().toISOString(),
+    } as never)
+    .eq("platform", "tiktok")
+    .eq("account_external_id", accountExternalId);
 
   assertNoError(error);
 }
