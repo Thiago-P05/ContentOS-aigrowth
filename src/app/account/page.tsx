@@ -57,7 +57,7 @@ function PlatformCard({
   syncRunsMap: Map<string, SyncRun>;
 }) {
   const oauthReady = isOAuthConfiguredForPlatform(platform);
-  const allowsMultipleConnections = platform === "instagram" || platform === "tiktok";
+  const allowsMultipleConnections = true;
   const activeConnections = connections.filter((connection) => connection.status === "active");
   const missingKeys = getPlatformOAuthMissingKeys(platform);
 
@@ -212,7 +212,7 @@ export default async function AccountPage({ searchParams }: PageProps) {
             Conexiones OAuth
           </h1>
           <p className="mt-2 max-w-3xl text-[13px] leading-7 text-muted">
-            Desde aca conectas Instagram y TikTok. Ambas plataformas soportan multiples cuentas.
+            Desde aca conectas Instagram, TikTok y YouTube. Cada conexion de YouTube representa un canal.
           </p>
         </div>
       </section>
@@ -242,7 +242,7 @@ export default async function AccountPage({ searchParams }: PageProps) {
       ) : null}
 
       <section className="animate-in delay-2 space-y-4">
-        {(["instagram", "tiktok"] as Platform[]).map((platform) => (
+        {(["instagram", "tiktok", "youtube"] as Platform[]).map((platform) => (
           <PlatformCard
             key={platform}
             platform={platform}

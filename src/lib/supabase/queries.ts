@@ -21,7 +21,7 @@ import type {
 } from "@/lib/supabase/types";
 import type { AutomationType, PlatformFilter } from "@/lib/types";
 
-const SUPPORTED_PLATFORMS = ["instagram", "tiktok"] as const;
+const SUPPORTED_PLATFORMS = ["instagram", "tiktok", "youtube"] as const;
 
 export type ContentRowsFilters = {
   platform?: PlatformFilter;

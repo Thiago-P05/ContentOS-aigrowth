@@ -284,6 +284,16 @@ export const PLATFORM_DASHBOARD_METRICS: Record<
     "shareRate",
     "avgViewsPerPiece",
   ],
+  youtube: [
+    "views",
+    "watchTimeMinutes",
+    "averageViewDurationSeconds",
+    "subscribersGained",
+    "subscribersLost",
+    "likes",
+    "comments",
+    "shares",
+  ],
 };
 
 export const PLATFORM_CARD_CONFIG: Record<
@@ -302,6 +312,13 @@ export const PLATFORM_CARD_CONFIG: Record<
     { key: "comments", label: "Comments", hint: "Comentarios agregados de las piezas del periodo." },
     { key: "shares", label: "Shares", hint: "Compartidos agregados de las piezas del periodo." },
     { key: "engagementRate", label: "Engagement", hint: "Interacciones sobre views del periodo." },
+  ],
+  youtube: [
+    { key: "views", label: "Views", hint: "Views observadas del periodo." },
+    { key: "watchTimeMinutes", label: "Tiempo visto", hint: "Minutos estimados vistos." },
+    { key: "averageViewDurationSeconds", label: "Duracion media", hint: "Duracion media de reproduccion." },
+    { key: "subscribersGained", label: "Suscriptores ganados", hint: "Altas observadas del periodo." },
+    { key: "subscribersLost", label: "Suscriptores perdidos", hint: "Bajas observadas del periodo." },
   ],
 };
 

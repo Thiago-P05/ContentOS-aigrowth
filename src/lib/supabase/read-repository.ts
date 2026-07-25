@@ -215,6 +215,10 @@ function hasDailyInsightMetricValue(
     row.link_clicks,
     row.follows,
     row.follower_count,
+    row.watch_time_minutes,
+    row.average_view_duration_seconds,
+    row.subscribers_gained,
+    row.subscribers_lost,
   ].some((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
 }
 
@@ -627,7 +631,7 @@ function toDailyPerformanceInput(
         linkClicks:
           row.link_clicks ??
           rawPayloadMetricValue(rawPayload, ["website_clicks", "profile_links_taps"]),
-        follows: followerCount ?? followsFromApi,
+        follows: row.platform === "youtube" ? row.subscribers_gained ?? followsFromApi : followerCount ?? followsFromApi,
         followerCount: followerCount,
         watchTimeMinutes:
           (row as { watch_time_minutes?: number | null }).watch_time_minutes ??
@@ -1307,7 +1311,7 @@ async function getDashboardOverviewUncached(
 
   const platformBreakdown =
     platform === "all"
-      ? (["instagram", "tiktok"] as Platform[]).map((currentPlatform) => ({
+      ? (["instagram", "tiktok", "youtube"] as Platform[]).map((currentPlatform) => ({
           platform: currentPlatform,
           count: breakdownCatalog.filter((item) => item.platform === currentPlatform).length,
         }))

@@ -27,6 +27,7 @@ export {
   ensurePlatformConnectionBrief,
   createAgentThread,
   createSyncRun,
+  deletePlatformConnectionAndData,
   deleteAgentThread,
   disconnectPlatformConnection,
   finishSyncRun,

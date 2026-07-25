@@ -30,7 +30,7 @@ function getPlatformFilter(): PlatformFilter | undefined {
     return undefined;
   }
 
-  if (platform === "all" || platform === "instagram" || platform === "tiktok") {
+  if (platform === "all" || platform === "instagram" || platform === "tiktok" || platform === "youtube") {
     return platform;
   }
 

@@ -60,11 +60,13 @@ function sortItems(items: ContentListItem[], sort: SortKey): ContentListItem[] {
 const PLATFORM_COLORS: Record<Platform, string> = {
   instagram: "text-pink-400",
   tiktok: "text-cyan-400",
+  youtube: "text-red-400",
 };
 
 const PLATFORM_LABELS: Record<Platform, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
+  youtube: "YouTube",
 };
 
 function KindBadge({ kind }: { kind: string }) {

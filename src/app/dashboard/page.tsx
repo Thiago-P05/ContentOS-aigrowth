@@ -44,6 +44,15 @@ const TOP_METRICS: Record<
     { key: "shareRate", label: "Share Rate", hint: "del periodo" },
     { key: "saves", label: "Guardados", hint: "acumulado" },
   ],
+  youtube: [
+    { key: "views", label: "Views", hint: "acumulado" },
+    { key: "watchTimeMinutes", label: "Tiempo visto", hint: "del periodo" },
+    { key: "averageViewDurationSeconds", label: "Duracion media", hint: "del periodo" },
+    { key: "subscribersGained", label: "Suscriptores ganados", hint: "del periodo" },
+    { key: "subscribersLost", label: "Suscriptores perdidos", hint: "del periodo" },
+    { key: "likes", label: "Likes", hint: "acumulado" },
+    { key: "comments", label: "Comentarios", hint: "acumulado" },
+  ],
 };
 
 
@@ -53,7 +62,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const selectedRange = normalizeDashboardRange(params.range);
   const selectedPlatform =
-    params.platform === "tiktok" ? params.platform : "instagram";
+    params.platform === "instagram" || params.platform === "tiktok" || params.platform === "youtube"
+      ? params.platform
+      : "instagram";
   const selectedAnchor = normalizeDashboardAnchor(params.anchor);
 
   const overview = await getDashboardOverview(

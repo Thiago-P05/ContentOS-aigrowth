@@ -1,6 +1,8 @@
 import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
 import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
 import { fetchTikTokVideos } from "@/lib/clients/tiktok";
+import { fetchYouTubeVideos } from "@/lib/clients/youtube";
+import { fetchYouTubeDailyInsights } from "@/lib/clients/youtube-daily";
 import {
   createContentAnalysisStats,
   maybeAnalyzeContentItem,
@@ -52,13 +54,17 @@ type SyncExecutionOptions = {
 export function formatSyncWarning(
   platform: Platform,
   accountExternalId: string,
-  kind: "invalid-credentials" | "daily-insights",
+  kind: "invalid-credentials" | "daily-insights" | "content",
 ) {
   const connection = `${platform}:${accountExternalId}`;
 
-  return kind === "invalid-credentials"
-    ? `${connection}: credenciales invalidas \u2014 conexion omitida`
-    : `${connection}: datos diarios no actualizados`;
+  if (kind === "invalid-credentials") {
+    return `${connection}: credenciales invalidas \u2014 conexion omitida`;
+  }
+
+  return kind === "daily-insights"
+    ? `${connection}: datos diarios no actualizados`
+    : `${connection}: contenido no actualizado`;
 }
 
 function getErrorMessage(error: unknown) {
@@ -225,6 +231,8 @@ async function fetchConnectionContent(connection: PlatformConnectionCredentials)
       return fetchInstagramContent(connection);
     case "tiktok":
       return fetchTikTokVideos(connection);
+    case "youtube":
+      return fetchYouTubeVideos(connection);
     default:
       throw new Error(`Unsupported platform: ${connection.platform satisfies never}`);
   }
@@ -241,6 +249,14 @@ async function refreshConnectionDailyInsights(connection: PlatformConnectionCred
     });
     await upsertPlatformDailyInsights(dailyInsights);
     return;
+  }
+
+  if (connection.platform === "youtube") {
+    const latestInsightDate = await getLatestPlatformDailyInsightDate("youtube", connection.id);
+    const dailyInsights = await fetchYouTubeDailyInsights(connection, {
+      since: latestInsightDate,
+    });
+    await upsertPlatformDailyInsights(dailyInsights);
   }
 }
 
@@ -332,6 +348,32 @@ async function syncConnection(
 
     throw error;
   }
+}
+
+async function recordConnectionContentFailure(
+  connection: PlatformConnectionCredentials,
+  options: SyncExecutionOptions,
+  error: unknown,
+) {
+  const syncRun = await createSyncRun(connection.platform, connection.id, {
+    accountExternalId: connection.accountExternalId,
+    connectionId: connection.id,
+    displayName: connection.displayName,
+    syncMode: options.mode,
+  });
+
+  await finishSyncRun(syncRun.id, {
+    status: "failed",
+    itemsProcessed: 0,
+    itemsSucceeded: 0,
+    errorMessage: getErrorMessage(error),
+    metadata: {
+      accountExternalId: connection.accountExternalId,
+      connectionId: connection.id,
+      displayName: connection.displayName,
+      syncMode: options.mode,
+    },
+  });
 }
 
 function getLegacyInstagramConnection() {
@@ -462,8 +504,26 @@ async function runSyncInternal(
       );
     }
 
-    const items = await fetchConnectionContent(hydratedConnection);
-    results.push(await syncConnection(hydratedConnection, items, options));
+    try {
+      const items = await fetchConnectionContent(hydratedConnection);
+      results.push(await syncConnection(hydratedConnection, items, options));
+    } catch (error) {
+      connectionErrors.push(error instanceof Error ? error : new Error(getErrorMessage(error)));
+      console.warn(
+        `No se pudo sincronizar contenido para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(error)}`,
+      );
+      warnings.push(
+        formatSyncWarning(hydratedConnection.platform, hydratedConnection.accountExternalId, "content"),
+      );
+
+      try {
+        await recordConnectionContentFailure(hydratedConnection, options, error);
+      } catch (recordError) {
+        console.warn(
+          `No se pudo registrar el fallo de sync para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(recordError)}`,
+        );
+      }
+    }
   }
 
   if (results.length === 0 && connectionErrors.length > 0) {

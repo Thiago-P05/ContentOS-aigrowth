@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 
 const TIKTOK_PKCE_COOKIE_NAME = "oauth_pkce_tiktok";
+const OAUTH_STATE_TTL_MS = 1000 * 60 * 10;
 
 type RouteProps = {
   params: Promise<{
@@ -84,9 +85,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       return response;
     }
 
-    const parsedState = verifySignedPayload<{ platform: string }>(state);
+    const parsedState = verifySignedPayload<{ platform: string; createdAt?: string }>(state);
+    const createdAt = parsedState?.createdAt ? new Date(parsedState.createdAt).getTime() : Number.NaN;
+    const isFreshState =
+      Number.isFinite(createdAt) && createdAt <= Date.now() && Date.now() - createdAt <= OAUTH_STATE_TTL_MS;
 
-    if (!parsedState || parsedState.platform !== platform) {
+    if (!parsedState || parsedState.platform !== platform || !isFreshState) {
       accountUrl.searchParams.set("error", "oauth");
       const response = NextResponse.redirect(accountUrl);
       response.cookies.set(getExpiredOAuthStateCookieConfig(platform));

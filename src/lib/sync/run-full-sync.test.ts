@@ -16,6 +16,12 @@ describe("sync warning formatter", () => {
     );
   });
 
+  it("formats a content sync warning for YouTube", () => {
+    expect(formatSyncWarning("youtube", "UC123", "content")).toBe(
+      "youtube:UC123: contenido no actualizado",
+    );
+  });
+
   it("never includes raw external errors", () => {
     const externalError = "OAuth failed: https://provider.test?access_token=secret";
     const warning = Reflect.apply(formatSyncWarning, null, [

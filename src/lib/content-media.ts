@@ -75,6 +75,8 @@ export function getContentKind(
       return getInstagramContentKind(rawPayload);
     case "tiktok":
       return "Video";
+    case "youtube":
+      return "Video";
     default:
       return "Contenido";
   }

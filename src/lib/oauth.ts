@@ -1,6 +1,7 @@
 import {
   hasInstagramOAuthConfig,
   hasTikTokOAuthConfig,
+  hasYouTubeOAuthConfig,
   requireEnvValue,
 } from "@/lib/env";
 import { getAbsoluteAppUrl } from "@/lib/secure";
@@ -83,12 +84,21 @@ function getTikTokScopes() {
   return ["user.info.basic", "video.list"];
 }
 
+function getYouTubeScopes() {
+  return [
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+  ];
+}
+
 export function isOAuthConfiguredForPlatform(platform: Platform) {
   switch (platform) {
     case "instagram":
       return hasInstagramOAuthConfig();
     case "tiktok":
       return hasTikTokOAuthConfig();
+    case "youtube":
+      return hasYouTubeOAuthConfig();
     default:
       return false;
   }
@@ -156,6 +166,20 @@ export function buildOAuthAuthorizationUrl(
       url.searchParams.set("state", state);
       url.searchParams.set('code_challenge', codeChallenge);
       url.searchParams.set('code_challenge_method', 'S256');
+
+      return url.toString();
+    }
+    case "youtube": {
+      const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+
+      url.searchParams.set("client_id", requireEnvValue("YOUTUBE_CLIENT_ID"));
+      url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
+      url.searchParams.set("response_type", "code");
+      url.searchParams.set("scope", getYouTubeScopes().join(" "));
+      url.searchParams.set("state", state);
+      url.searchParams.set("access_type", "offline");
+      url.searchParams.set("include_granted_scopes", "true");
+      url.searchParams.set("prompt", "select_account consent");
 
       return url.toString();
     }
@@ -317,6 +341,82 @@ async function exchangeTikTokCode(
   };
 }
 
+async function fetchYouTubeChannel(accessToken: string) {
+  const url = new URL("https://www.googleapis.com/youtube/v3/channels");
+  url.searchParams.set("part", "id,snippet,statistics,contentDetails");
+  url.searchParams.set("mine", "true");
+  url.searchParams.set("maxResults", "50");
+
+  return fetchJson(url, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+}
+
+async function exchangeYouTubeCode(
+  code: string,
+  baseUrl?: string,
+): Promise<OAuthConnectionResult> {
+  const body = new URLSearchParams({
+    client_id: requireEnvValue("YOUTUBE_CLIENT_ID"),
+    client_secret: requireEnvValue("YOUTUBE_CLIENT_SECRET"),
+    code,
+    grant_type: "authorization_code",
+    redirect_uri: getOAuthCallbackUrl("youtube", baseUrl),
+  });
+  const tokenPayload = await fetchJson("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+  });
+  const accessToken = asString(tokenPayload.access_token);
+
+  if (!accessToken) {
+    throw new Error("YouTube no devolvio access_token.");
+  }
+
+  const refreshToken = asString(tokenPayload.refresh_token);
+
+  if (!refreshToken) {
+    throw new Error("YouTube no devolvio refresh_token. Revoca el acceso de la app en Google y reconecta el canal.");
+  }
+
+  const channelPayload = await fetchYouTubeChannel(accessToken);
+  const channels = Array.isArray(channelPayload.items)
+    ? channelPayload.items.map(asRecord).filter((channel): channel is Record<string, unknown> => Boolean(channel))
+    : [];
+
+  if (channels.length !== 1) {
+    throw new Error("Google no devolvio un unico canal de YouTube seleccionable.");
+  }
+
+  const channel = channels[0]!;
+  const snippet = asRecord(channel.snippet);
+  const accountExternalId = asString(channel.id);
+
+  if (!accountExternalId) {
+    throw new Error("YouTube no devolvio un channel ID utilizable.");
+  }
+
+  return {
+    platform: "youtube",
+    accessToken,
+    refreshToken,
+    tokenExpiresAt: expiresAtFromSeconds(asNumber(tokenPayload.expires_in)),
+    refreshTokenExpiresAt: null,
+    scopes: asString(tokenPayload.scope)?.split(" ").filter(Boolean) ?? getYouTubeScopes(),
+    accountExternalId,
+    accountUsername: asString(snippet?.customUrl),
+    displayName: asString(snippet?.title) ?? "Canal de YouTube",
+    rawProfile: {
+      channel,
+    },
+  };
+}
+
 export async function exchangeOAuthCode(
   platform: Platform,
   code: string,
@@ -330,6 +430,8 @@ export async function exchangeOAuthCode(
       return exchangeInstagramCode(code, baseUrl);
     case "tiktok":
       return exchangeTikTokCode(code, baseUrl, options?.codeVerifier ?? null);
+    case "youtube":
+      return exchangeYouTubeCode(code, baseUrl);
     default:
       throw new Error(`Unsupported OAuth platform: ${platform satisfies never}`);
   }
@@ -409,8 +511,61 @@ export async function refreshPlatformConnectionTokens(
           connection.refreshTokenExpiresAt,
       };
     }
+    case "youtube": {
+      if (!connection.refreshToken) {
+        return null;
+      }
+
+      const expiresAt = connection.tokenExpiresAt ? new Date(connection.tokenExpiresAt).getTime() : 0;
+
+      if (expiresAt > Date.now() + 1000 * 60 * 5) {
+        return null;
+      }
+
+      const body = new URLSearchParams({
+        client_id: requireEnvValue("YOUTUBE_CLIENT_ID"),
+        client_secret: requireEnvValue("YOUTUBE_CLIENT_SECRET"),
+        refresh_token: connection.refreshToken,
+        grant_type: "refresh_token",
+      });
+      const payload = await fetchJson("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body,
+      });
+      const accessToken = asString(payload.access_token);
+
+      if (!accessToken) {
+        return null;
+      }
+
+      return {
+        accessToken,
+        refreshToken: asString(payload.refresh_token) ?? connection.refreshToken,
+        tokenExpiresAt: expiresAtFromSeconds(asNumber(payload.expires_in)),
+        refreshTokenExpiresAt: null,
+      };
+    }
     default:
       return null;
+  }
+}
+
+export async function revokeYouTubeToken(token: string) {
+  const body = new URLSearchParams({ token });
+  const response = await fetch("https://oauth2.googleapis.com/revoke", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`No se pudo revocar el token de YouTube (${response.status}).`);
   }
 }
 

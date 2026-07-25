@@ -79,6 +79,8 @@ const envSchema = z.object({
   INSTAGRAM_GRAPH_API_VERSION: z.string().min(1).default("v25.0"),
   TIKTOK_CLIENT_KEY: z.string().min(1).optional(),
   TIKTOK_CLIENT_SECRET: z.string().min(1).optional(),
+  YOUTUBE_CLIENT_ID: z.string().min(1).optional(),
+  YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
@@ -141,6 +143,8 @@ export function getEnv() {
     INSTAGRAM_GRAPH_API_VERSION: normalizeEnvValue(process.env.INSTAGRAM_GRAPH_API_VERSION),
     TIKTOK_CLIENT_KEY: normalizeEnvValue(process.env.TIKTOK_CLIENT_KEY),
     TIKTOK_CLIENT_SECRET: normalizeEnvValue(process.env.TIKTOK_CLIENT_SECRET),
+    YOUTUBE_CLIENT_ID: normalizeEnvValue(process.env.YOUTUBE_CLIENT_ID),
+    YOUTUBE_CLIENT_SECRET: normalizeEnvValue(process.env.YOUTUBE_CLIENT_SECRET),
     SUPABASE_URL: normalizeEnvValue(process.env.SUPABASE_URL),
     SUPABASE_SERVICE_ROLE_KEY: normalizeEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY),
     UPSTASH_REDIS_REST_URL: normalizeEnvValue(process.env.UPSTASH_REDIS_REST_URL),
@@ -197,6 +201,11 @@ export function hasInstagramLegacyConfig() {
 export function hasTikTokOAuthConfig() {
   const current = getEnv();
   return Boolean(current.TIKTOK_CLIENT_KEY && current.TIKTOK_CLIENT_SECRET);
+}
+
+export function hasYouTubeOAuthConfig() {
+  const current = getEnv();
+  return Boolean(current.YOUTUBE_CLIENT_ID && current.YOUTUBE_CLIENT_SECRET);
 }
 
 export function hasGeminiConfig() {
@@ -322,6 +331,13 @@ export function getPlatformOAuthMissingKeys(platform: Platform) {
       return [
         !current.TIKTOK_CLIENT_KEY && "TIKTOK_CLIENT_KEY",
         !current.TIKTOK_CLIENT_SECRET && "TIKTOK_CLIENT_SECRET",
+        !(current.CONNECTION_ENCRYPTION_SECRET || current.AUTH_SECRET) &&
+          "CONNECTION_ENCRYPTION_SECRET",
+      ].filter(Boolean) as string[];
+    case "youtube":
+      return [
+        !current.YOUTUBE_CLIENT_ID && "YOUTUBE_CLIENT_ID",
+        !current.YOUTUBE_CLIENT_SECRET && "YOUTUBE_CLIENT_SECRET",
         !(current.CONNECTION_ENCRYPTION_SECRET || current.AUTH_SECRET) &&
           "CONNECTION_ENCRYPTION_SECRET",
       ].filter(Boolean) as string[];
