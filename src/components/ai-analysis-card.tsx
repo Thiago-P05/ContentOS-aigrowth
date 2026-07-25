@@ -2,12 +2,14 @@ import { BrainCircuit } from "lucide-react";
 import { getInsightEvidenceModeNote } from "@/lib/ai/insight-display";
 import { formatDateTime } from "@/lib/format";
 import type { AIInsight, AnalysisStatus } from "@/lib/types";
+import type { ReactNode } from "react";
 
 type Props = {
   insight: AIInsight | null;
   status: AnalysisStatus;
   updatedAt: string | null;
   error?: string | null;
+  action?: ReactNode;
 };
 
 function getStatusLabel(status: AnalysisStatus, hasInsight: boolean) {
@@ -19,6 +21,8 @@ function getStatusLabel(status: AnalysisStatus, hasInsight: boolean) {
       return "Analizado";
     case "fallback":
       return "Fallback";
+    case "processing":
+      return "Procesando";
     case "failed":
       return "Fallo";
     default:
@@ -47,7 +51,7 @@ function AnalysisList({ label, items }: { label: string; items: string[] }) {
   );
 }
 
-export function AIAnalysisCard({ insight, status, updatedAt, error }: Props) {
+export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Props) {
   const statusLabel = getStatusLabel(status, Boolean(insight));
   const evidenceNote = insight ? getInsightEvidenceModeNote(insight.evidenceMode) : null;
 
@@ -61,14 +65,17 @@ export function AIAnalysisCard({ insight, status, updatedAt, error }: Props) {
       </div>
 
       <div className="glass-panel rounded-[var(--r-md)] px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-foreground">
-            <BrainCircuit className="size-3" />
-            {statusLabel}
-          </span>
-          {insight?.model ? <span>Modelo: {insight.model}</span> : null}
-          {updatedAt ? <span>Actualizado: {formatDateTime(updatedAt)}</span> : null}
-          {insight ? <span>Confianza: {Math.round(insight.confidence * 100)}%</span> : null}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-foreground">
+              <BrainCircuit className="size-3" />
+              {statusLabel}
+            </span>
+            {insight?.model ? <span>Modelo: {insight.model}</span> : null}
+            {updatedAt ? <span>Actualizado: {formatDateTime(updatedAt)}</span> : null}
+            {insight ? <span>Confianza: {Math.round(insight.confidence * 100)}%</span> : null}
+          </div>
+          {action}
         </div>
 
         {insight ? (

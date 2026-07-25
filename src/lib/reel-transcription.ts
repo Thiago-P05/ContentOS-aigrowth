@@ -3,6 +3,7 @@ import { getContentKind, getTranscriptTextAsset, isVideoEligibleForTranscript } 
 import { env } from "@/lib/env";
 import { withLangfuseSpan } from "@/lib/observability/langfuse";
 import {
+  claimContentTranscriptionProcessing,
   getContentTextAssets,
   setTranscriptionState,
   upsertTextAsset,
@@ -20,6 +21,7 @@ export type ReelTranscriptionResult = {
 export type ReelTranscriptionStats = {
   eligibleItems: number;
   attempted: number;
+  disabled: number;
   reused: number;
   ready: number;
   failed: number;
@@ -37,6 +39,7 @@ export function createReelTranscriptionStats(): ReelTranscriptionStats {
   return {
     eligibleItems: 0,
     attempted: 0,
+    disabled: 0,
     reused: 0,
     ready: 0,
     failed: 0,
@@ -52,6 +55,18 @@ function getErrorMessage(error: unknown) {
 }
 
 export const TRANSCRIPTION_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
+export const TRANSCRIPTION_PROCESSING_LEASE_MS = 15 * 60 * 1000;
+
+export function isTranscriptionProcessingStale(
+  persisted: Pick<ContentItem, "transcriptionStatus" | "transcriptionUpdatedAt">,
+  now: number = Date.now(),
+) {
+  if (persisted.transcriptionStatus !== "processing") return false;
+  const startedAt = persisted.transcriptionUpdatedAt
+    ? Date.parse(persisted.transcriptionUpdatedAt)
+    : NaN;
+  return !Number.isFinite(startedAt) || now - startedAt >= TRANSCRIPTION_PROCESSING_LEASE_MS;
+}
 
 /**
  * Devuelve true si un reel con transcripción fallida debe omitirse en este sync
@@ -131,7 +146,10 @@ export function updateReelTranscriptionStats(
   }
 }
 
-export async function maybeTranscribeReel(persisted: ContentItem): Promise<ReelTranscriptionResult> {
+export async function maybeTranscribeReel(
+  persisted: ContentItem,
+  options: { retryFailed?: boolean } = {},
+): Promise<ReelTranscriptionResult> {
   return withLangfuseSpan(
     {
       name: "content.transcription.item",
@@ -155,11 +173,14 @@ export async function maybeTranscribeReel(persisted: ContentItem): Promise<ReelT
         durationMs: result.durationMs,
       }),
     },
-    () => runReelTranscription(persisted),
+    () => runReelTranscription(persisted, options),
   );
 }
 
-async function runReelTranscription(persisted: ContentItem): Promise<ReelTranscriptionResult> {
+async function runReelTranscription(
+  persisted: ContentItem,
+  options: { retryFailed?: boolean },
+): Promise<ReelTranscriptionResult> {
   if (!isVideoEligibleForTranscript(persisted)) {
     if (persisted.transcriptionStatus !== "not_applicable") {
       await setTranscriptionState(persisted.id, {
@@ -187,27 +208,25 @@ async function runReelTranscription(persisted: ContentItem): Promise<ReelTranscr
     return { eligible: true, attempted: false, durationMs: 0, outcome: "reused" };
   }
 
-  if (shouldSkipFailedTranscription(persisted)) {
+  if (!options.retryFailed && shouldSkipFailedTranscription(persisted)) {
     return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
   }
 
-  const pendingAt = new Date().toISOString();
-  await setTranscriptionState(persisted.id, {
-    transcriptionStatus: "pending",
-    transcriptionModel: env.OPENROUTER_TRANSCRIPTION_MODEL,
-    transcriptionError: null,
-    transcriptionUpdatedAt: pendingAt,
+  if (persisted.transcriptionStatus === "processing" && !isTranscriptionProcessingStale(persisted)) {
+    return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
+  }
+
+  const claimToken = await claimContentTranscriptionProcessing(persisted.id, {
+    status: persisted.transcriptionStatus,
+    updatedAt: persisted.transcriptionUpdatedAt,
   });
+  if (!claimToken) {
+    return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
+  }
 
   const startedAt = Date.now();
 
   try {
-    await setTranscriptionState(persisted.id, {
-      transcriptionStatus: "processing",
-      transcriptionModel: env.OPENROUTER_TRANSCRIPTION_MODEL,
-      transcriptionError: null,
-    });
-
     const transcript = await transcribeRemoteMedia(persisted.mediaUrl!);
     const normalizedTranscript = transcript.trim();
 
@@ -228,6 +247,7 @@ async function runReelTranscription(persisted: ContentItem): Promise<ReelTranscr
       transcriptionModel: env.OPENROUTER_TRANSCRIPTION_MODEL,
       transcriptionError: null,
       transcriptionUpdatedAt: completedAt,
+      expectedProcessingUpdatedAt: claimToken,
     });
 
     return {
@@ -244,6 +264,7 @@ async function runReelTranscription(persisted: ContentItem): Promise<ReelTranscr
       transcriptionModel: env.OPENROUTER_TRANSCRIPTION_MODEL,
       transcriptionError: message,
       transcriptionUpdatedAt: failedAt,
+      expectedProcessingUpdatedAt: claimToken,
     });
     console.warn(`No se pudo transcribir reel instagram:${persisted.externalId}: ${message}`);
 

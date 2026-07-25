@@ -1,4 +1,5 @@
 import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
+import { resolveAutomaticAgentSettings } from "@/lib/agent-settings";
 import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
 import { fetchTikTokVideos } from "@/lib/clients/tiktok";
 import { fetchTikTokDailyInsights } from "@/lib/clients/tiktok-daily";
@@ -301,6 +302,7 @@ async function syncConnection(
   let itemsSucceeded = 0;
   const transcriptionStats = createReelTranscriptionStats();
   const analysisStats = createContentAnalysisStats();
+  const agentSettings = resolveAutomaticAgentSettings(connection);
 
   try {
     const runAi = options.mode === "full";
@@ -311,8 +313,17 @@ async function syncConnection(
       // Dashboard refresh: content + metrics + daily insights only.
       // Transcription/analysis run on full sync and AI backfill paths.
       if (runAi) {
-        await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
-        await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+        if (agentSettings.autoTranscriptionEnabled) {
+          await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
+        } else {
+          transcriptionStats.disabled += 1;
+        }
+
+        if (agentSettings.autoAnalysisEnabled) {
+          await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+        } else {
+          analysisStats.disabled += 1;
+        }
       }
 
       if (connection.platform === "instagram" && connection.id !== "legacy-instagram-env") {
@@ -416,6 +427,8 @@ function getLegacyInstagramConnection() {
     refreshTokenExpiresAt: null,
     scopes: [],
     status: "active",
+    autoAnalysisEnabled: true,
+    autoTranscriptionEnabled: true,
     rawProfile: {},
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),

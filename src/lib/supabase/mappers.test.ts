@@ -34,6 +34,8 @@ describe("supabase mappers", () => {
 
     expect(credentials.accessToken).toBe("access-token");
     expect(credentials.refreshToken).toBe("refresh-token");
+    expect(credentials.autoAnalysisEnabled).toBe(true);
+    expect(credentials.autoTranscriptionEnabled).toBe(true);
   });
 
   it("elige la metrica mas reciente por contenido", () => {
