@@ -55,6 +55,7 @@ import {
   fetchInsightRowByContentItem,
   fetchInsightRows,
   fetchLatestSnapshotRows,
+  fetchSnapshotRows,
   fetchPlatformCommentRows,
   fetchPlatformDailyInsightRows,
   fetchSnapshotRowsByContentItem,
@@ -94,6 +95,7 @@ import type {
   SyncRun,
   TextAsset,
 } from "@/lib/types";
+import type { SnapshotRow } from "@/lib/supabase/types";
 import type {
   CompetitionAnalysisDetail,
   CompetitorAnalysisHistoryItem,
@@ -631,7 +633,12 @@ function toDailyPerformanceInput(
         linkClicks:
           row.link_clicks ??
           rawPayloadMetricValue(rawPayload, ["website_clicks", "profile_links_taps"]),
-        follows: row.platform === "youtube" ? row.subscribers_gained ?? followsFromApi : followerCount ?? followsFromApi,
+        follows:
+          row.platform === "instagram"
+            ? followerCount ?? followsFromApi
+            : row.platform === "youtube"
+              ? row.subscribers_gained ?? followsFromApi
+              : row.follows ?? followsFromApi,
         followerCount: followerCount,
         watchTimeMinutes:
           (row as { watch_time_minutes?: number | null }).watch_time_minutes ??
@@ -650,6 +657,57 @@ function toDailyPerformanceInput(
       },
     };
   });
+}
+
+export function buildTikTokSnapshotPerformanceInputs(
+  snapshots: SnapshotRow[],
+  catalog: ContentListItem[],
+): DailyPerformanceInput[] {
+  const connectionByContentId = new Map(catalog.map((item) => [item.id, item.connectionId]));
+  const snapshotsByContentId = new Map<string, SnapshotRow[]>();
+
+  for (const snapshot of snapshots) {
+    if (snapshot.source_platform !== "tiktok" || !connectionByContentId.has(snapshot.content_item_id)) {
+      continue;
+    }
+    const entries = snapshotsByContentId.get(snapshot.content_item_id) ?? [];
+    entries.push(snapshot);
+    snapshotsByContentId.set(snapshot.content_item_id, entries);
+  }
+
+  const inputs: DailyPerformanceInput[] = [];
+  const metricKeys = ["views", "likes", "comments", "shares"] as const;
+
+  for (const [contentItemId, entries] of snapshotsByContentId) {
+    entries.sort((left, right) => left.captured_at.localeCompare(right.captured_at));
+    const connectionId = connectionByContentId.get(contentItemId);
+    if (!connectionId) continue;
+
+    for (let index = 1; index < entries.length; index += 1) {
+      const previous = entries[index - 1]!;
+      const current = entries[index]!;
+      const metrics: DailyPerformanceInput["metrics"] = {};
+
+      for (const key of metricKeys) {
+        const currentValue = metricValue(current.metrics ?? {}, key);
+        const previousValue = metricValue(previous.metrics ?? {}, key);
+        if (typeof currentValue === "number" && typeof previousValue === "number") {
+          metrics[key] = Math.max(0, currentValue - previousValue);
+        }
+      }
+
+      if (Object.keys(metrics).length > 0) {
+        inputs.push({
+          insightDate: current.captured_at.slice(0, 10),
+          platform: "tiktok",
+          connectionId,
+          metrics,
+        });
+      }
+    }
+  }
+
+  return inputs;
 }
 
 function buildSuspiciousFollowerCountKeySet(
@@ -1058,6 +1116,7 @@ async function getDashboardOverviewUncached(
 
   let syncRuns: SyncRun[] = [];
   let catalog: ContentListItem[] = [];
+  let tiktokSnapshotRows: SnapshotRow[] = [];
 
   try {
     timer.start("catalog");
@@ -1076,12 +1135,16 @@ async function getDashboardOverviewUncached(
 
     if (itemRows.length > 0) {
       const contentItemIds = itemRows.map((row) => row.id);
-      const [latestSnapshotRows, insightRows] = await Promise.all([
+      const [latestSnapshotRows, insightRows, snapshots] = await Promise.all([
         fetchLatestSnapshotRows(contentItemIds),
         fetchInsightRowsOrEmpty(contentItemIds),
+        platform === "tiktok" || platform === "all"
+          ? fetchSnapshotRows({ contentItemIds })
+          : Promise.resolve([] as SnapshotRow[]),
       ]);
 
       catalog = buildCatalog(itemRows, latestSnapshotRows, insightRows);
+      tiktokSnapshotRows = snapshots;
     }
     timer.end("catalog", { itemRows: itemRows.length, catalogRows: catalog.length });
   } catch (error) {
@@ -1231,26 +1294,19 @@ async function getDashboardOverviewUncached(
   }
 
   timer.start("series");
+  const dailyPerformanceInputs = toDailyPerformanceInput(dailyInsightRows);
+  const tiktokSnapshotInputs = buildTikTokSnapshotPerformanceInputs(
+    tiktokSnapshotRows,
+    filteredCatalog,
+  );
   const performanceInputs: DailyPerformanceInput[] =
     platform === "tiktok"
-      ? filteredCatalog
-          .filter((item) => item.platform === "tiktok")
-          .map((item) => ({
-            insightDate: item.publishedAt.slice(0, 10),
-            platform: "tiktok" as const,
-            connectionId: item.connectionId ?? "unknown",
-            metrics: {
-              views: metricValue(item.latestMetrics, "views", "viewCount") ?? null,
-              likes: metricValue(item.latestMetrics, "likes") ?? null,
-              comments: metricValue(item.latestMetrics, "comments") ?? null,
-              shares: metricValue(item.latestMetrics, "shares") ?? null,
-            },
-          }))
-      : toDailyPerformanceInput(dailyInsightRows);
+      ? [...dailyPerformanceInputs, ...tiktokSnapshotInputs]
+      : platform === "all"
+        ? [...dailyPerformanceInputs, ...tiktokSnapshotInputs]
+        : dailyPerformanceInputs;
   const suspiciousFollowerCountKeys = buildSuspiciousFollowerCountKeySet(dailyInsightRows);
-  if (platform !== "tiktok") {
-    performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
-  }
+  performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
 
   const rangedCommentRows = filterCommentRowsByRange(commentRows, range, selectedAnchor);
 

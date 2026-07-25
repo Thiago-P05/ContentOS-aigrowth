@@ -30,6 +30,7 @@ export {
   deletePlatformConnectionAndData,
   deleteAgentThread,
   disconnectPlatformConnection,
+  disconnectTikTokConnectionByExternalId,
   finishSyncRun,
   renameAgentThread,
   setAnalysisState,

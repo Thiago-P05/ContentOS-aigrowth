@@ -162,6 +162,7 @@ export function toPlatformConnection(row: ConnectionRow): PlatformConnection {
     refreshTokenExpiresAt: row.refresh_token_expires_at,
     scopes: row.scopes ?? [],
     status: row.status,
+    disconnectedAt: row.disconnected_at ?? null,
     rawProfile: row.raw_profile ?? {},
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -171,6 +172,10 @@ export function toPlatformConnection(row: ConnectionRow): PlatformConnection {
 export function toPlatformConnectionCredentials(
   row: ConnectionRow,
 ): PlatformConnectionCredentials {
+  if (!row.access_token_encrypted) {
+    throw new Error("La conexion no tiene credenciales activas.");
+  }
+
   return {
     ...toPlatformConnection(row),
     accessToken: decryptSecret(row.access_token_encrypted),

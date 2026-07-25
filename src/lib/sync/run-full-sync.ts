@@ -1,6 +1,7 @@
 import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
 import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
 import { fetchTikTokVideos } from "@/lib/clients/tiktok";
+import { fetchTikTokDailyInsights } from "@/lib/clients/tiktok-daily";
 import { fetchYouTubeVideos } from "@/lib/clients/youtube";
 import { fetchYouTubeDailyInsights } from "@/lib/clients/youtube-daily";
 import {
@@ -28,6 +29,7 @@ import {
 import { env, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import {
   getLatestPlatformDailyInsightDate,
+  getPreviousPlatformDailyInsight,
   upsertPlatformDailyInsights,
 } from "@/lib/supabase/platform-daily-insights";
 import { withLangfuseTrace } from "@/lib/observability/langfuse";
@@ -256,6 +258,27 @@ async function refreshConnectionDailyInsights(connection: PlatformConnectionCred
     const dailyInsights = await fetchYouTubeDailyInsights(connection, {
       since: latestInsightDate,
     });
+    await upsertPlatformDailyInsights(dailyInsights);
+    return;
+  }
+
+  if (connection.platform === "tiktok") {
+    const dailyInsights = await fetchTikTokDailyInsights(connection);
+    const current = dailyInsights[0];
+
+    if (current) {
+      const previous = await getPreviousPlatformDailyInsight(
+        "tiktok",
+        connection.id,
+        current.insightDate,
+      );
+      const previousFollowerCount = previous?.follower_count;
+      current.follows =
+        typeof current.followerCount === "number" && typeof previousFollowerCount === "number"
+          ? current.followerCount - previousFollowerCount
+          : null;
+    }
+
     await upsertPlatformDailyInsights(dailyInsights);
   }
 }

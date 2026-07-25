@@ -226,6 +226,32 @@ describe("OAuth callback", () => {
     expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
   });
 
+  it("intercambia TikTok con su verifier PKCE y persiste la conexion", async () => {
+    const state = createState("tiktok");
+    const tiktokConnection = { ...connection, platform: "tiktok" as const };
+    oauthMocks.exchangeOAuthCode.mockResolvedValue(tiktokConnection);
+    const response = await callCallback(
+      callbackRequest(
+        "tiktok",
+        { code: "auth-code", state },
+        {
+          [getOAuthStateCookieName("tiktok")]: state,
+          oauth_pkce_tiktok: "pkce-verifier",
+        },
+      ),
+      "tiktok",
+    );
+
+    expect(oauthMocks.exchangeOAuthCode).toHaveBeenCalledWith(
+      "tiktok",
+      "auth-code",
+      undefined,
+      { codeVerifier: "pkce-verifier" },
+    );
+    expect(oauthMocks.upsertPlatformConnection).toHaveBeenCalledWith(tiktokConnection);
+    expectRedirect(response, "connected=tiktok");
+  });
+
   it("intercambia el code, persiste la conexion y expira cookies para Instagram", async () => {
     const state = createState("instagram");
     const response = await callCallback(

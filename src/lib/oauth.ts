@@ -37,6 +37,12 @@ function asNumber(value: unknown) {
   return typeof value === "number" ? value : null;
 }
 
+function getTikTokErrorCode(payload: Record<string, unknown>) {
+  const error = asRecord(payload.error);
+  const code = asString(error?.code);
+  return code && code !== "ok" && code !== "0" ? code : null;
+}
+
 function expiresAtFromSeconds(seconds: number | null) {
   if (!seconds || seconds <= 0) {
     return null;
@@ -81,7 +87,7 @@ function getInstagramScopes() {
 }
 
 function getTikTokScopes() {
-  return ["user.info.basic", "video.list"];
+  return ["user.info.basic", "user.info.profile", "user.info.stats", "video.list"];
 }
 
 function getYouTubeScopes() {
@@ -273,7 +279,10 @@ async function exchangeInstagramCode(
 async function fetchTikTokProfile(accessToken: string) {
   const url = new URL("https://open.tiktokapis.com/v2/user/info/");
 
-  url.searchParams.set("fields", "open_id,display_name,avatar_url");
+  url.searchParams.set(
+    "fields",
+    "open_id,display_name,avatar_url,username,bio_description,is_verified,follower_count,following_count,likes_count,video_count",
+  );
 
   return fetchJson(url, {
     headers: {
@@ -306,6 +315,10 @@ async function exchangeTikTokCode(
     },
     body,
   });
+  const tokenErrorCode = getTikTokErrorCode(tokenPayload);
+  if (tokenErrorCode) {
+    throw new Error(`TikTok OAuth fallo: ${tokenErrorCode}.`);
+  }
   const tokenData = asRecord(tokenPayload.data) ?? tokenPayload;
   const accessToken = asString(tokenData.access_token);
   const refreshToken = asString(tokenData.refresh_token);
@@ -315,10 +328,19 @@ async function exchangeTikTokCode(
   }
 
   const profilePayload = await fetchTikTokProfile(accessToken);
+  const profileErrorCode = getTikTokErrorCode(profilePayload);
+  if (profileErrorCode) {
+    throw new Error(`TikTok perfil fallo: ${profileErrorCode}.`);
+  }
   const user = asRecord(asRecord(profilePayload.data)?.user);
 
   if (!user) {
     throw new Error("TikTok no devolvio datos de usuario.");
+  }
+  const accountExternalId = asString(user.open_id);
+
+  if (!accountExternalId) {
+    throw new Error("TikTok no devolvio un open_id utilizable.");
   }
 
   return {
@@ -331,8 +353,8 @@ async function exchangeTikTokCode(
       asString(tokenData.scope)?.split(",").filter(Boolean) ??
       asString(tokenData.granted_scopes)?.split(",").filter(Boolean) ??
       getTikTokScopes(),
-    accountExternalId: asString(user.open_id) ?? "tiktok-open-id",
-    accountUsername: null,
+    accountExternalId,
+    accountUsername: asString(user.username),
     displayName: asString(user.display_name) ?? "Cuenta de TikTok",
     rawProfile: {
       token: tokenPayload,
@@ -566,6 +588,29 @@ export async function revokeYouTubeToken(token: string) {
 
   if (!response.ok) {
     throw new Error(`No se pudo revocar el token de YouTube (${response.status}).`);
+  }
+}
+
+export async function revokeTikTokToken(token: string) {
+  const body = new URLSearchParams({
+    client_key: requireEnvValue("TIKTOK_CLIENT_KEY"),
+    client_secret: requireEnvValue("TIKTOK_CLIENT_SECRET"),
+    token,
+  });
+  const response = await fetch("https://open.tiktokapis.com/v2/oauth/revoke/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+    cache: "no-store",
+  });
+  const payload = await readJson(response);
+  const error = asRecord(payload.error);
+
+  const errorCode = asString(error?.code);
+  if (!response.ok || (errorCode && errorCode !== "ok" && errorCode !== "0")) {
+    throw new Error(`No se pudo revocar el token de TikTok (${response.status}).`);
   }
 }
 

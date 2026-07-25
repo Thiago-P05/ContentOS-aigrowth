@@ -36,10 +36,11 @@ export async function proxy(request: NextRequest) {
 
   const isLoginRoute = pathname === "/login";
   const isAuthCallbackRoute = pathname.startsWith("/auth/callback");
+  const isTikTokWebhookRoute = pathname === "/api/webhooks/tiktok";
   const isApiRoute = pathname.startsWith("/api/");
 
   if (!hasSupabaseAuthConfig()) {
-    if (isLoginRoute || isAuthCallbackRoute) {
+    if (isLoginRoute || isAuthCallbackRoute || isTikTokWebhookRoute) {
       return NextResponse.next();
     }
 
@@ -50,6 +51,11 @@ export async function proxy(request: NextRequest) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("error", "setup");
     return NextResponse.redirect(loginUrl);
+  }
+
+  // TikTok signs this request itself; it cannot carry a browser session.
+  if (isTikTokWebhookRoute) {
+    return NextResponse.next();
   }
 
   const responseRef = { current: NextResponse.next({ request }) };

@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertNoError, isSchemaSetupError } from "@/lib/supabase/errors";
 import type { Platform, PlatformDailyInsightInput } from "@/lib/types";
+import type { PlatformDailyInsightRow } from "@/lib/supabase/types";
 
 export async function getLatestPlatformDailyInsightDate(
   platform: Platform,
@@ -19,6 +20,27 @@ export async function getLatestPlatformDailyInsightDate(
 
   assertNoError(error);
   return (data as { insight_date?: string } | null)?.insight_date ?? null;
+}
+
+export async function getPreviousPlatformDailyInsight(
+  platform: Platform,
+  connectionId: string,
+  beforeDate: string,
+) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("platform_daily_insights")
+    .select("*")
+    .eq("platform", platform)
+    .eq("connection_id", connectionId)
+    .eq("period", "day")
+    .lt("insight_date", beforeDate)
+    .order("insight_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as PlatformDailyInsightRow) : null;
 }
 
 export async function upsertPlatformDailyInsights(rows: PlatformDailyInsightInput[]) {
@@ -45,6 +67,9 @@ export async function upsertPlatformDailyInsights(rows: PlatformDailyInsightInpu
     average_view_duration_seconds: row.averageViewDurationSeconds,
     subscribers_gained: row.subscribersGained,
     subscribers_lost: row.subscribersLost,
+    following_count: row.followingCount ?? null,
+    profile_likes_count: row.profileLikesCount ?? null,
+    video_count: row.videoCount ?? null,
     raw_payload: row.rawPayload,
   }) as never);
   const { error } = await supabase.from("platform_daily_insights").upsert(payload, {
