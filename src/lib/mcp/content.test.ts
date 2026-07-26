@@ -54,8 +54,6 @@ describe("MCP safe content DTO", () => {
       platform: "youtube",
       latestMetrics: {
         views: 1200,
-        impressions: 8000,
-        impressionsClickThroughRate: 4.2,
         averageViewDurationSeconds: 102,
         averageViewPercentage: 48.5,
         watchTimeMinutes: 2040,
@@ -66,8 +64,6 @@ describe("MCP safe content DTO", () => {
     expect(value).toMatchObject({
       thumbnailUrl: "https://cdn.example.com/thumbnail.jpg",
       metrics: {
-        impressions: 8000,
-        clickThroughRate: 4.2,
         averageViewDurationSeconds: 102,
         averageViewPercentage: 48.5,
         watchTimeMinutes: 2040,

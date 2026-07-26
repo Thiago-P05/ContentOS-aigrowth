@@ -41,8 +41,6 @@ type YouTubeVideosResponse = { items?: YouTubeVideo[] };
 
 const EXCLUDED_PLAYLIST_TITLES = new Set(["curso", "no listado"]);
 const YOUTUBE_ANALYTICS_METRICS = [
-  "impressions",
-  "impressionsClickThroughRate",
   "averageViewDuration",
   "averageViewPercentage",
   "estimatedMinutesWatched",
@@ -51,8 +49,6 @@ const YOUTUBE_ANALYTICS_METRICS = [
 
 type YouTubeVideoAnalyticsMetrics = Pick<
   MetricMap,
-  | "impressions"
-  | "impressionsClickThroughRate"
   | "averageViewDurationSeconds"
   | "averageViewPercentage"
   | "watchTimeMinutes"
@@ -250,10 +246,6 @@ async function fetchYouTubeVideoAnalytics(
       if (!videoId) continue;
 
       results.set(videoId, {
-        impressions: asAnalyticsNumber(row.impressions as string | number | undefined),
-        impressionsClickThroughRate: asAnalyticsNumber(
-          row.impressionsClickThroughRate as string | number | undefined,
-        ),
         averageViewDurationSeconds: asAnalyticsNumber(
           row.averageViewDuration as string | number | undefined,
         ),

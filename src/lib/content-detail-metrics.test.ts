@@ -60,8 +60,6 @@ describe("content detail metrics", () => {
 
   it("muestra las metricas avanzadas de YouTube con sus unidades", () => {
     const groups = buildSecondaryMetricGroups({
-      impressions: 8000,
-      impressionsClickThroughRate: 4.2,
       averageViewDurationSeconds: 102,
       averageViewPercentage: 48.5,
       watchTimeMinutes: 2040,
@@ -71,12 +69,10 @@ describe("content detail metrics", () => {
 
     expect(cards).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ label: "Impresiones", value: 8000 }),
         expect.objectContaining({ label: "Suscriptores ganados", formattedValue: "18" }),
         expect.objectContaining({ label: "Duracion media", formattedValue: "1 m 42 s" }),
         expect.objectContaining({ label: "Porcentaje visto", formattedValue: "48.5%" }),
         expect.objectContaining({ label: "Tiempo visto", value: 2040 }),
-        expect.objectContaining({ label: "CTR impresiones", formattedValue: "4.2%" }),
       ]),
     );
   });

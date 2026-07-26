@@ -66,14 +66,12 @@ describe("fetchYouTubeVideos", () => {
         jsonResponse({
           columnHeaders: [
             { name: "video" },
-            { name: "impressions" },
-            { name: "impressionsClickThroughRate" },
             { name: "averageViewDuration" },
             { name: "averageViewPercentage" },
             { name: "estimatedMinutesWatched" },
             { name: "subscribersGained" },
           ],
-          rows: [["video-1", 8000, 4.2, 102, 48.5, 2040, 18]],
+          rows: [["video-1", 102, 48.5, 2040, 18]],
         }),
       );
     vi.stubGlobal("fetch", fetchMock);
@@ -92,8 +90,6 @@ describe("fetchYouTubeVideos", () => {
         views: 101,
         likes: 10,
         comments: 3,
-        impressions: 8000,
-        impressionsClickThroughRate: 4.2,
         averageViewDurationSeconds: 102,
         averageViewPercentage: 48.5,
         watchTimeMinutes: 2040,
