@@ -34,6 +34,11 @@ type YouTubePlaylistItemsResponse = {
 
 type YouTubeVideosResponse = { items?: YouTubeVideo[] };
 
+export type YouTubeVideosResult = {
+  items: NormalizedContentInput[];
+  unlistedVideoIds: string[];
+};
+
 async function fetchYouTubeJson<T>(url: URL, accessToken: string): Promise<T> {
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -168,10 +173,13 @@ function normalizeYouTubeVideo(
   };
 }
 
-export async function fetchYouTubeVideos(connection: PlatformConnectionCredentials) {
+export async function fetchYouTubeVideos(
+  connection: PlatformConnectionCredentials,
+): Promise<YouTubeVideosResult> {
   const uploadsPlaylistId = await getUploadsPlaylistId(connection);
   const videoIds = await getUploadedVideoIds(uploadsPlaylistId, connection.accessToken);
   const results: NormalizedContentInput[] = [];
+  const unlistedVideoIds: string[] = [];
 
   for (let index = 0; index < videoIds.length; index += 50) {
     const url = new URL("https://www.googleapis.com/youtube/v3/videos");
@@ -180,10 +188,15 @@ export async function fetchYouTubeVideos(connection: PlatformConnectionCredentia
     const payload = await fetchYouTubeJson<YouTubeVideosResponse>(url, connection.accessToken);
 
     for (const video of payload.items ?? []) {
+      if (video.status?.privacyStatus === "unlisted" && video.id) {
+        unlistedVideoIds.push(video.id);
+        continue;
+      }
+
       const normalized = normalizeYouTubeVideo(video, connection);
       if (normalized) results.push(normalized);
     }
   }
 
-  return results;
+  return { items: results, unlistedVideoIds };
 }

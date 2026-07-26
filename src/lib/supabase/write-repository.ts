@@ -396,6 +396,28 @@ export async function upsertContentItem(item: NormalizedContentInput) {
   return toContentItem(data as unknown as ContentRow);
 }
 
+export async function deleteContentItemsByExternalIds(
+  platform: Platform,
+  connectionId: string,
+  externalIds: string[],
+) {
+  if (externalIds.length === 0) {
+    return 0;
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_items")
+    .delete()
+    .eq("platform", platform)
+    .eq("connection_id", connectionId)
+    .in("external_id", externalIds)
+    .select("id");
+
+  assertNoError(error);
+  return data?.length ?? 0;
+}
+
 export async function setAnalysisState(
   contentItemId: string,
   payload: {

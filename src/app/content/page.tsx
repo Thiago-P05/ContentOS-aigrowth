@@ -375,7 +375,11 @@ export default async function ContentPage({ searchParams }: PageProps) {
                 >
                   <Link href={`/content/${item.id}`} className="flex flex-1 flex-col">
                   {/* Thumbnail */}
-                  <div className="relative aspect-[4/5] overflow-hidden bg-surface-elevated">
+                  <div
+                    className={`relative overflow-hidden bg-surface-elevated ${
+                      item.platform === "youtube" ? "aspect-video" : "aspect-[4/5]"
+                    }`}
+                  >
                     {item.thumbnailUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img

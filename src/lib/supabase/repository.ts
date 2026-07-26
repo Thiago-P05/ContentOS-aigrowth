@@ -29,6 +29,7 @@ export {
   createSyncRun,
   claimContentAnalysisProcessing,
   claimContentTranscriptionProcessing,
+  deleteContentItemsByExternalIds,
   deletePlatformConnectionAndData,
   deleteAgentThread,
   disconnectPlatformConnection,

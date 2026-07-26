@@ -63,7 +63,7 @@ describe("fetchYouTubeVideos", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const items = await fetchYouTubeVideos(connection);
+    const { items, unlistedVideoIds } = await fetchYouTubeVideos(connection);
 
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
@@ -76,6 +76,35 @@ describe("fetchYouTubeVideos", () => {
       metrics: { views: 101, likes: 10, comments: 3 },
       textAssets: [{ sourceType: "official_caption", content: "Descripcion", language: "es" }],
     });
+    expect(unlistedVideoIds).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("excluye videos no listados y devuelve sus IDs para removerlos del catalogo", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [{ contentDetails: { relatedPlaylists: { uploads: "UU123" } } }],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ items: [{ contentDetails: { videoId: "unlisted-1" } }] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            {
+              id: "unlisted-1",
+              snippet: { publishedAt: "2026-06-01T12:00:00Z" },
+              status: { privacyStatus: "unlisted" },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchYouTubeVideos(connection)).resolves.toEqual({
+      items: [],
+      unlistedVideoIds: ["unlisted-1"],
+    });
   });
 });

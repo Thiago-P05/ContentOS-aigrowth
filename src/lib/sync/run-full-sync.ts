@@ -18,6 +18,7 @@ import {
 } from "@/lib/constants";
 import {
   createSyncRun,
+  deleteContentItemsByExternalIds,
   finishSyncRun,
   getActivePlatformConnections,
   getPlatformConnectionCredentials,
@@ -52,6 +53,11 @@ type SyncExecutionMode = "full" | "dashboard";
 
 type SyncExecutionOptions = {
   mode: SyncExecutionMode;
+};
+
+type FetchedConnectionContent = {
+  items: NormalizedContentInput[];
+  unlistedYouTubeVideoIds?: string[];
 };
 
 export function formatSyncWarning(
@@ -231,11 +237,16 @@ async function getConnectionWithFreshTokens(connection: PlatformConnection) {
 async function fetchConnectionContent(connection: PlatformConnectionCredentials) {
   switch (connection.platform) {
     case "instagram":
-      return fetchInstagramContent(connection);
+      return { items: await fetchInstagramContent(connection) } satisfies FetchedConnectionContent;
     case "tiktok":
-      return fetchTikTokVideos(connection);
-    case "youtube":
-      return fetchYouTubeVideos(connection);
+      return { items: await fetchTikTokVideos(connection) } satisfies FetchedConnectionContent;
+    case "youtube": {
+      const result = await fetchYouTubeVideos(connection);
+      return {
+        items: result.items,
+        unlistedYouTubeVideoIds: result.unlistedVideoIds,
+      } satisfies FetchedConnectionContent;
+    }
     default:
       throw new Error(`Unsupported platform: ${connection.platform satisfies never}`);
   }
@@ -286,9 +297,10 @@ async function refreshConnectionDailyInsights(connection: PlatformConnectionCred
 
 async function syncConnection(
   connection: PlatformConnectionCredentials,
-  items: NormalizedContentInput[],
+  fetchedContent: FetchedConnectionContent,
   options: SyncExecutionOptions,
 ) {
+  const { items, unlistedYouTubeVideoIds = [] } = fetchedContent;
   const backfillStart = BACKFILL_START_ISO;
   const isLegacy = connection.id === "legacy-instagram-env";
   const isLegacyConnection = isLegacy;
@@ -300,12 +312,21 @@ async function syncConnection(
     syncMode: options.mode,
   });
   let itemsSucceeded = 0;
+  let unlistedItemsRemoved = 0;
   const transcriptionStats = createReelTranscriptionStats();
   const analysisStats = createContentAnalysisStats();
   const agentSettings = resolveAutomaticAgentSettings(connection);
 
   try {
     const runAi = options.mode === "full";
+
+    if (connection.platform === "youtube") {
+      unlistedItemsRemoved = await deleteContentItemsByExternalIds(
+        "youtube",
+        connection.id,
+        unlistedYouTubeVideoIds,
+      );
+    }
 
     for (const item of items) {
       const persisted = await persistItem(item);
@@ -351,6 +372,7 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
+        unlistedItemsRemoved,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },
@@ -375,6 +397,7 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
+        unlistedItemsRemoved,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },
@@ -494,7 +517,7 @@ async function runSyncInternal(
       !normalizedFilters.connectionId
     ) {
       const items = await fetchInstagramContent(legacyConnection);
-      const result = await syncConnection(legacyConnection, items, options);
+      const result = await syncConnection(legacyConnection, { items }, options);
 
       return {
         startedAt,
@@ -541,8 +564,8 @@ async function runSyncInternal(
     }
 
     try {
-      const items = await fetchConnectionContent(hydratedConnection);
-      results.push(await syncConnection(hydratedConnection, items, options));
+      const fetchedContent = await fetchConnectionContent(hydratedConnection);
+      results.push(await syncConnection(hydratedConnection, fetchedContent, options));
     } catch (error) {
       connectionErrors.push(error instanceof Error ? error : new Error(getErrorMessage(error)));
       console.warn(
