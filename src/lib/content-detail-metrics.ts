@@ -2,7 +2,7 @@ import {
   computeDerivedMetrics,
   createNullableDashboardMetricRecord,
 } from "@/lib/dashboard-metrics";
-import { formatCompactNumber, formatMilliseconds, formatPercent } from "@/lib/format";
+import { formatCompactNumber, formatMilliseconds, formatPercent, formatSeconds } from "@/lib/format";
 import type { DashboardTrendMetricKey, MetricMap } from "@/lib/types";
 
 const MAIN_METRIC_CONFIG = [
@@ -69,9 +69,19 @@ function formatContentMetricValue(key: string, value: number | null) {
     key === "commentRate" ||
     key === "shareRate" ||
     key === "saveRate" ||
-    key === "skipRate"
+    key === "skipRate" ||
+    key === "impressionsClickThroughRate" ||
+    key === "averageViewPercentage"
   ) {
     return formatPercent(value);
+  }
+
+  if (key === "averageViewDurationSeconds") {
+    return formatSeconds(value);
+  }
+
+  if (key === "watchTimeMinutes") {
+    return `${formatCompactNumber(value)} min`;
   }
 
   if (
@@ -172,6 +182,12 @@ export function buildSecondaryMetricGroups(metrics: MetricMap) {
       buildMetricCard("contentInteractions", "Interacciones", dashboardMetrics.contentInteractions),
       buildMetricCard("profileVisits", "Visitas perfil", dashboardMetrics.profileVisits),
       buildMetricCard("linkClicks", "Clics link", dashboardMetrics.linkClicks),
+      buildMetricCard("impressions", "Impresiones", getMetricByAliases(metrics, ["impressions"])),
+      buildMetricCard(
+        "subscribersGained",
+        "Suscriptores ganados",
+        getMetricByAliases(metrics, ["subscribersGained"]),
+      ),
     ]),
     buildGroup("retention", "Retencion", [
       buildMetricCard("avgWatchTimeMs", "Tiempo promedio visto", dashboardMetrics.avgWatchTimeMs),
@@ -181,12 +197,32 @@ export function buildSecondaryMetricGroups(metrics: MetricMap) {
         getMetricByAliases(metrics, ["ig_reels_video_view_total_time"]),
       ),
       buildMetricCard("skipRate", "Omision", dashboardMetrics.skipRate),
+      buildMetricCard(
+        "averageViewDurationSeconds",
+        "Duracion media",
+        getMetricByAliases(metrics, ["averageViewDurationSeconds"]),
+      ),
+      buildMetricCard(
+        "averageViewPercentage",
+        "Porcentaje visto",
+        getMetricByAliases(metrics, ["averageViewPercentage"]),
+      ),
+      buildMetricCard(
+        "watchTimeMinutes",
+        "Tiempo visto",
+        getMetricByAliases(metrics, ["watchTimeMinutes"]),
+      ),
     ]),
     buildGroup("rates", "Rates", [
       buildMetricCard("engagementRate", "Engagement rate", derived.engagementRate ?? null),
       buildMetricCard("commentRate", "Comment rate", derived.commentRate ?? null),
       buildMetricCard("shareRate", "Share rate", derived.shareRate ?? null),
       buildMetricCard("saveRate", "Save rate", derived.saveRate ?? null),
+      buildMetricCard(
+        "impressionsClickThroughRate",
+        "CTR impresiones",
+        getMetricByAliases(metrics, ["impressionsClickThroughRate"]),
+      ),
     ]),
   ].filter((group): group is ContentDetailMetricGroup => group !== null);
 }

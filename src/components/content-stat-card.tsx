@@ -23,6 +23,8 @@ const KEY_ICONS: Record<string, LucideIcon> = {
   comments: MessageCircle,
   shares: Share2,
   saves: Bookmark,
+  impressions: Eye,
+  impressionsClickThroughRate: MousePointerClick,
   contentInteractions: MousePointerClick,
   profileVisits: Eye,
   linkClicks: Link,
@@ -35,6 +37,8 @@ const KEY_ICONS: Record<string, LucideIcon> = {
   avgWatchTimeMs: Timer,
   watchTimeMinutes: Clock,
   averageViewDurationSeconds: Timer,
+  averageViewPercentage: Activity,
+  subscribersGained: UserPlus,
   skipRate: TrendingDown,
 };
 
