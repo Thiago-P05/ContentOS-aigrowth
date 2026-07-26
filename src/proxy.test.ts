@@ -81,6 +81,12 @@ describe("auth proxy", () => {
     expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
   });
 
+  it("deja pasar MCP para que valide su propio bearer token", async () => {
+    expectPassThrough(await proxy(request("/mcp")));
+    expectPassThrough(await proxy(request("/.well-known/oauth-protected-resource/mcp")));
+    expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
+  });
+
   it("redirige paginas y rechaza APIs cuando no hay usuario autenticado", async () => {
     const pageUrl = expectRedirect(await proxy(request("/dashboard")), "/login");
     expect(pageUrl.searchParams.get("next")).toBe("/dashboard");

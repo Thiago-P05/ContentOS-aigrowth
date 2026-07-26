@@ -15,6 +15,7 @@ function normalizeEnvValue(value: string | undefined) {
 
 const envSchema = z.object({
   APP_URL: z.string().url().optional(),
+  MCP_SERVER_URL: z.string().url().optional(),
   ALLOWED_USER_EMAIL: z.string().email().optional(),
   ALLOWED_USER_ID: z.string().min(1).optional(),
   AUTH_USERNAME: z.string().min(1).optional(),
@@ -83,6 +84,8 @@ const envSchema = z.object({
   YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
   // IDs de conexión separados por coma que NO deben generar análisis de IA
@@ -93,6 +96,7 @@ const envSchema = z.object({
 export function getEnv() {
   return envSchema.parse({
     APP_URL: normalizeEnvValue(process.env.APP_URL),
+    MCP_SERVER_URL: normalizeEnvValue(process.env.MCP_SERVER_URL),
     ALLOWED_USER_EMAIL: normalizeEnvValue(process.env.ALLOWED_USER_EMAIL),
     ALLOWED_USER_ID: normalizeEnvValue(process.env.ALLOWED_USER_ID),
     AUTH_USERNAME: normalizeEnvValue(process.env.AUTH_USERNAME),
@@ -147,6 +151,8 @@ export function getEnv() {
     YOUTUBE_CLIENT_SECRET: normalizeEnvValue(process.env.YOUTUBE_CLIENT_SECRET),
     SUPABASE_URL: normalizeEnvValue(process.env.SUPABASE_URL),
     SUPABASE_SERVICE_ROLE_KEY: normalizeEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY),
+    NEXT_PUBLIC_SUPABASE_URL: normalizeEnvValue(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: normalizeEnvValue(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     UPSTASH_REDIS_REST_URL: normalizeEnvValue(process.env.UPSTASH_REDIS_REST_URL),
     UPSTASH_REDIS_REST_TOKEN: normalizeEnvValue(process.env.UPSTASH_REDIS_REST_TOKEN),
     SKIP_AI_ANALYSIS_CONNECTIONS: normalizeEnvValue(process.env.SKIP_AI_ANALYSIS_CONNECTIONS),

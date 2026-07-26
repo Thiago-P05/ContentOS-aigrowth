@@ -37,10 +37,11 @@ export async function proxy(request: NextRequest) {
   const isLoginRoute = pathname === "/login";
   const isAuthCallbackRoute = pathname.startsWith("/auth/callback");
   const isTikTokWebhookRoute = pathname === "/api/webhooks/tiktok";
+  const isMcpRoute = pathname === "/mcp" || pathname === "/.well-known/oauth-protected-resource/mcp";
   const isApiRoute = pathname.startsWith("/api/");
 
   if (!hasSupabaseAuthConfig()) {
-    if (isLoginRoute || isAuthCallbackRoute || isTikTokWebhookRoute) {
+    if (isLoginRoute || isAuthCallbackRoute || isTikTokWebhookRoute || isMcpRoute) {
       return NextResponse.next();
     }
 
@@ -55,6 +56,11 @@ export async function proxy(request: NextRequest) {
 
   // TikTok signs this request itself; it cannot carry a browser session.
   if (isTikTokWebhookRoute) {
+    return NextResponse.next();
+  }
+
+  // MCP uses OAuth bearer tokens rather than the browser's Supabase cookies.
+  if (isMcpRoute) {
     return NextResponse.next();
   }
 

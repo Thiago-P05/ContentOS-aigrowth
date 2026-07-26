@@ -20,6 +20,7 @@
   "dependencies": {
     "@langfuse/otel": "^5.2.0",
     "@langfuse/tracing": "^5.2.0",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "@opentelemetry/sdk-node": "^0.215.0",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-slot": "^1.2.4",

@@ -61,6 +61,7 @@ La app hoy cubre estos flujos principales:
 8. Vista de audiencia y demografía.
 9. Chat `Ask AI` con contexto real de negocio y performance.
 10. Base preparada para módulos más avanzados: competencia, automatizaciones y asistentes.
+11. Servidor MCP remoto de solo lectura para conectar agentes externos con contexto real de contenido.
 
 ## Principios de diseño
 
