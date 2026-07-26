@@ -4,8 +4,6 @@ import type { NormalizedCompetitorPostInput, NormalizedCompetitorProfileInput } 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertNoError } from "@/lib/supabase/errors";
 import {
-  toAgentMessage,
-  toAgentThread,
   toAutomationOutput,
   toAutomationRun,
   toAutomationRunItem,
@@ -260,12 +258,6 @@ export async function deletePlatformConnectionAndData(connectionId: string) {
     .delete()
     .eq("connection_id", connectionId);
   assertNoError(commentsError);
-
-  const { error: threadsError } = await supabase
-    .from("spark_threads")
-    .delete()
-    .eq("connection_id", connectionId);
-  assertNoError(threadsError);
 
   const { error: dailyInsightsError } = await supabase
     .from("platform_daily_insights")
@@ -689,78 +681,6 @@ export async function upsertPlatformComments(
   });
 
   assertNoError(error);
-}
-
-export async function createAgentThread(input: {
-  title: string;
-  agentType?: import("@/lib/types").AgentType;
-  platform: Platform;
-  connectionId?: string | null;
-}) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_threads")
-    .insert({
-      title: input.title,
-      agent_type: input.agentType ?? "content_assistant",
-      platform: input.platform,
-      connection_id: input.connectionId ?? null,
-    } as never)
-    .select("*")
-    .single();
-
-  assertNoError(error);
-  return toAgentThread(data as never);
-}
-
-export async function renameAgentThread(threadId: string, title: string) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_threads")
-    .update({ title } as never)
-    .eq("id", threadId)
-    .select("*")
-    .single();
-
-  assertNoError(error);
-  return toAgentThread(data as never);
-}
-
-export async function deleteAgentThread(threadId: string) {
-  const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from("spark_threads").delete().eq("id", threadId);
-  assertNoError(error);
-}
-
-export async function createAgentMessage(input: {
-  threadId: string;
-  role: "system" | "user" | "assistant";
-  content: string;
-  model?: string | null;
-  metadata?: Record<string, unknown>;
-}) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_messages")
-    .insert({
-      thread_id: input.threadId,
-      role: input.role,
-      content: input.content,
-      model: input.model ?? null,
-      metadata: input.metadata ?? {},
-    } as never)
-    .select("*")
-    .single();
-
-  assertNoError(error);
-
-  const { error: touchError } = await supabase
-    .from("spark_threads")
-    .update({ updated_at: new Date().toISOString() } as never)
-    .eq("id", input.threadId);
-
-  assertNoError(touchError);
-  return toAgentMessage(data as never);
 }
 
 export async function createAutomationRun(input: {

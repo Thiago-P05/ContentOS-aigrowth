@@ -47,10 +47,6 @@ export type TextSourceType =
 
 export type AnalysisEvidenceMode = "multimodal_video" | "multimodal_carousel" | "text_plus_cover" | "text_only";
 
-export type AgentMessageRole = "system" | "user" | "assistant";
-
-export type AgentType = "content_assistant";
-
 export type AutomationType = "opusclip_video_clipper" | "super_assistant";
 export type AutomationRunStatus =
   | "created"
@@ -68,17 +64,6 @@ export type AutomationRunItemStatus =
   | "analyzing"
   | "ready"
   | "failed";
-
-export interface AgentDefinition {
-  id: AgentType;
-  name: string;
-  description: string;
-  enabled: boolean;
-  hidden?: boolean;
-  path: string;
-  defaultPlatform: Platform;
-  simpleSystemPrompt: string;
-}
 
 export type MetricMap = Record<string, number | null>;
 
@@ -382,26 +367,6 @@ export interface PlatformComment {
   rawPayload: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface AgentThread {
-  id: string;
-  title: string;
-  agentType: AgentType;
-  platform: Platform;
-  connectionId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AgentMessage {
-  id: string;
-  threadId: string;
-  role: AgentMessageRole;
-  content: string;
-  model: string | null;
-  metadata: Record<string, unknown>;
-  createdAt: string;
 }
 
 export interface AutomationRun {

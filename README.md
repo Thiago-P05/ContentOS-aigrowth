@@ -2,7 +2,7 @@
 
 Workspace privado para operar el contenido de AI Growth desde un solo lugar.
 
-La app conecta cuentas de Instagram y TikTok por OAuth, sincroniza contenido y métricas a Supabase, genera transcripciones y análisis con IA, permite consultar insights desde dashboard y biblioteca, y agrega un chat operativo (`Ask AI`) que responde con contexto real del negocio y de la base de datos.
+La app conecta cuentas sociales por OAuth, sincroniza contenido y métricas a Supabase, genera transcripciones y análisis con IA, permite consultar insights desde dashboard y biblioteca, y expone un MCP remoto de solo lectura para agentes externos.
 
 Este README busca documentar el proyecto completo: qué hace, cómo está armado, por qué está diseñado así, qué módulos existen, qué rutas expone, qué tablas usa, cómo se despliega y qué supuestos de arquitectura hay detrás.
 
@@ -22,16 +22,15 @@ Este README busca documentar el proyecto completo: qué hace, cómo está armado
 12. [Flujo OAuth por plataforma](#flujo-oauth-por-plataforma)
 13. [Flujo de sincronización](#flujo-de-sincronización)
 14. [Flujo de análisis IA](#flujo-de-análisis-ia)
-15. [Flujo de Ask AI](#flujo-de-ask-ai)
-16. [Módulos de competencia y automatizaciones](#módulos-de-competencia-y-automatizaciones)
-17. [Variables de entorno](#variables-de-entorno)
-18. [Scripts disponibles](#scripts-disponibles)
-19. [Cómo correr el proyecto localmente](#cómo-correr-el-proyecto-localmente)
-20. [Cómo desplegar en Vercel](#cómo-desplegar-en-vercel)
-21. [Testing y validaciones](#testing-y-validaciones)
-22. [Decisiones técnicas y por qué se hicieron así](#decisiones-técnicas-y-por-qué-se-hicieron-así)
-23. [Limitaciones actuales](#limitaciones-actuales)
-24. [Checklist de producción](#checklist-de-producción)
+15. [Módulos de competencia y automatizaciones](#módulos-de-competencia-y-automatizaciones)
+16. [Variables de entorno](#variables-de-entorno)
+17. [Scripts disponibles](#scripts-disponibles)
+18. [Cómo correr el proyecto localmente](#cómo-correr-el-proyecto-localmente)
+19. [Cómo desplegar en Vercel](#cómo-desplegar-en-vercel)
+20. [Testing y validaciones](#testing-y-validaciones)
+21. [Decisiones técnicas y por qué se hicieron así](#decisiones-técnicas-y-por-qué-se-hicieron-así)
+22. [Limitaciones actuales](#limitaciones-actuales)
+23. [Checklist de producción](#checklist-de-producción)
 
 ## Objetivo del proyecto
 
@@ -42,10 +41,10 @@ El objetivo es tener un **sistema operativo de contenido privado**, orientado a 
 - las cuentas sociales se conectan una vez,
 - los datos se sincronizan y se almacenan de forma durable,
 - la IA trabaja sobre datos propios en vez de prompts vacíos,
-- el análisis, la biblioteca, la audiencia y el chat comparten el mismo contexto,
+- el análisis, la biblioteca, la audiencia y el MCP comparten el mismo contexto,
 - todo queda protegido para un único usuario autorizado.
 
-En otras palabras: no es solo un dashboard, ni solo un chat, ni solo un sync. Es una base de datos viva de contenido con una capa de lectura, consulta y operación encima.
+En otras palabras: no es solo un dashboard ni solo un sync. Es una base de datos viva de contenido con una capa de lectura, consulta y operación encima.
 
 ## Qué hace la app
 
@@ -59,9 +58,8 @@ La app hoy cubre estos flujos principales:
 6. Dashboard con métricas agregadas y tendencias.
 7. Biblioteca de contenido con filtros y detalle por pieza.
 8. Vista de audiencia y demografía.
-9. Chat `Ask AI` con contexto real de negocio y performance.
-10. Base preparada para módulos más avanzados: competencia, automatizaciones y asistentes.
-11. Servidor MCP remoto de solo lectura para conectar agentes externos con contexto real de contenido.
+9. Servidor MCP remoto de solo lectura para conectar agentes externos con contexto real de contenido.
+10. Base preparada para módulos más avanzados: competencia y automatizaciones.
 
 ## Principios de diseño
 
@@ -94,7 +92,6 @@ Este proyecto sigue varias decisiones deliberadas:
 - TypeScript
 - Tailwind CSS 4
 - Radix UI en algunos componentes base
-- Framer Motion / Motion para interacciones puntuales
 
 ### Backend / Datos
 
@@ -106,9 +103,6 @@ Este proyecto sigue varias decisiones deliberadas:
 ### IA / Observabilidad
 
 - OpenRouter
-- OpenAI
-- Gemini
-- xAI / Anthropic vía OpenRouter para Content Assistant
 - Langfuse
 
 ### Integraciones externas
@@ -200,9 +194,9 @@ Documenta la historia del esquema. Este proyecto depende mucho del modelo de dat
 
 Archivo: `src/app/page.tsx`
 
-No tiene lógica propia. Redirige a `/ask-ai`.
+No tiene lógica propia. Redirige a `/dashboard`.
 
-**Por qué**: el chat es la entrada operativa principal del sistema actual.
+**Por qué**: el dashboard es la entrada operativa principal del sistema actual.
 
 ### `/login`
 
@@ -255,23 +249,11 @@ Archivo: `src/app/account/page.tsx`
 
 Es el centro de control de OAuth y de briefs estratégicos por cuenta.
 
-### `/ask-ai`
-
-Archivo: `src/app/ask-ai/page.tsx`
-
-Es el front del Content Assistant. Administra threads, mensajes, selección de modelo y renderizado del chat.
-
 ### `/agents`
 
 Archivo: `src/app/agents/page.tsx`
 
-Actualmente actúa como redirección / compatibilidad hacia el flujo actual de `Ask AI`.
-
-### `/agents/content-assistant`
-
-Archivo: `src/app/agents/content-assistant/page.tsx`
-
-Redirección hacia `Ask AI` con soporte de `thread` en query string.
+Administra el MCP remoto y permite activar o pausar análisis y transcripción por cuenta.
 
 ### `/patterns`
 
@@ -319,22 +301,11 @@ Placeholder / superficie futura.
   - Archivo: `src/app/api/content/[id]/route.ts`
   - Devuelve el detalle de una pieza.
 
-### Agentes / chat
+### Configuración de agentes automáticos
 
-- `GET /api/agents/threads`
-- `POST /api/agents/threads`
-- `PATCH /api/agents/threads/[id]`
-- `DELETE /api/agents/threads/[id]`
-- `GET /api/agents/threads/[id]/messages`
-- `POST /api/agents/threads/[id]/messages`
+- `PATCH /api/agents/settings/[connectionId]`
 
-Archivos:
-
-- `src/app/api/agents/threads/route.ts`
-- `src/app/api/agents/threads/[id]/route.ts`
-- `src/app/api/agents/threads/[id]/messages/route.ts`
-
-Estas rutas cubren toda la vida del Content Assistant.
+Activa o pausa análisis y transcripción por cuenta.
 
 ### Cuenta / briefs
 
@@ -504,22 +475,6 @@ Orquesta análisis por pieza, decide inputs y cómo persistir resultados.
 
 Resuelve transcripciones y el manejo de sus estados.
 
-### `src/lib/agents/*`
-
-Implementa el Content Assistant:
-
-- `chat.ts`: armado de contexto y prompts
-- `commands.ts`: comandos slash
-- `definitions.ts`: definición de agentes
-- `model-options.ts`: selección de modelos
-- `content-assistant-completion.ts`: helpers de completion
-
-**Por qué está así**:
-
-- el chat necesita contexto real del producto,
-- ese contexto proviene de varias fuentes (dashboard, catálogo, briefs, mensajes, contenido top),
-- separar el prompt orchestration del route handler simplifica mucho el mantenimiento.
-
 ## Observabilidad
 
 Archivo: `src/lib/observability/langfuse.ts`
@@ -651,10 +606,6 @@ Esta tabla es importante porque convierte a la IA de “genérica” a “alinea
 
 Comentarios sincronizados de contenido.
 
-### `spark_threads` y `spark_messages`
-
-Persisten threads y mensajes del sistema de agentes/chat.
-
 ### `competitor_*`
 
 Persisten perfiles, corridas y snapshots de competencia.
@@ -671,18 +622,15 @@ Las migraciones relevantes del repo son:
 - `20260326_embeddings_3072.sql`
 - `20260328_oauth_connections.sql`
 - `20260330_phase2_performance.sql`
-- `20260331_comments_and_spark.sql`
 - `20260403_platform_metric_expansion.sql`
-- `20260403_spark_agent_type.sql`
 - `20260404_connection_briefs_and_strategic_analysis.sql`
 - `20260409_remove_youtube_support.sql`
-- `20260419_content_assistant_agent.sql`
 - `20260422_reel_transcription_status.sql`
 - `20260424_competition_analysis.sql`
-- `20260424_two_agents_only.sql`
 - `20260426_automations.sql`
 - `20260430_super_assistant_automation.sql`
 - `20260504_lock_down_public_access.sql`
+- `20260726232921_remove_content_assistant.sql`
 
 ## Flujo de autenticación y seguridad
 
@@ -856,53 +804,6 @@ Los estados típicos son:
 - en contenido real muchas veces no hay transcript ideal,
 - el sistema necesita seguir produciendo una lectura útil con el mejor input disponible.
 
-## Flujo de Ask AI
-
-`Ask AI` no es un chat aislado. Es una interfaz sobre la base de datos y el contexto de negocio.
-
-## Lo que hace un mensaje
-
-1. El cliente carga o crea un thread.
-2. La API valida auth, origin y rate limit.
-3. Se busca el thread real en Supabase.
-4. Se carga history del hilo.
-5. Se construye contexto de negocio:
-   - plataforma,
-   - cuenta,
-   - métricas,
-   - contenido reciente,
-   - top content,
-   - transcripciones,
-   - brief.
-6. Se arma un prompt con instrucciones y contexto.
-7. Se llama al proveedor/modelo elegido.
-8. Se guarda la respuesta y metadata de uso.
-9. Langfuse instrumenta la ejecución.
-
-## Modelos
-
-El Content Assistant soporta varios backends/modelos según configuración y selección:
-
-- OpenAI
-- xAI vía OpenRouter
-- Anthropic vía OpenRouter
-- Gemini en algunos flujos
-
-## Comandos
-
-El sistema soporta comandos slash desde `src/lib/agents/commands.ts`, por ejemplo:
-
-- `/ideas`
-- `/guion`
-- `/feedback`
-- `/analisis`
-
-**Por qué existe esta capa de comandos**:
-
-- da tareas explícitas al asistente,
-- reduce ambigüedad,
-- hace más repetible el output para flujos reales.
-
 ## Módulos de competencia y automatizaciones
 
 ## Competencia
@@ -952,15 +853,10 @@ Esto significa que el proyecto no es solo dashboard/chat: ya está modelado para
 
 ## IA
 
-- `GEMINI_API_KEY`
-- `OPENAI_API_KEY`
 - `OPENROUTER_API_KEY`
 - `OPENROUTER_API_KEY_ANALYSIS`
 - `OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA`
 - `OPENROUTER_API_KEY_TRANSCRIPTION`
-- `CONTENT_ASSISTANT_OPENAI_API_KEY`
-- `CONTENT_ASSISTANT_XAI_API_KEY`
-- `CONTENT_ASSISTANT_ANTHROPIC_API_KEY`
 
 ## Observabilidad
 
@@ -1197,19 +1093,13 @@ Es una de las decisiones más importantes del proyecto.
 
 Sin esto, el análisis IA solo podría evaluar performance. Con esto, también puede evaluar **alineación estratégica**.
 
-## 7. Ask AI con contexto real
-
-El chat no es un wrapper de LLM. Está diseñado para responder sobre la operación del negocio.
-
-Eso es lo que le da valor práctico.
-
-## 8. Calendario simulado primero
+## 7. Calendario simulado primero
 
 Se priorizó validar UX antes de integrar publicación real con storage/media workflows complejos.
 
 Es una decisión pragmática: primero probar el flujo, después endurecer la automatización.
 
-## 9. CSP en report-only antes que estricta inmediata
+## 8. CSP en report-only antes que estricta inmediata
 
 Porque una CSP estricta mal aplicada rompe apps modernas rápido.
 
@@ -1251,7 +1141,7 @@ Eso evita rediseños dolorosos después.
 14. Probar sync manual
 15. Probar dashboard
 16. Probar `/content`
-17. Probar `/ask-ai`
+17. Probar `/agents` y `/mcp`
 
 ## Resumen final
 

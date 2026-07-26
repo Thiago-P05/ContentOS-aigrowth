@@ -8,8 +8,6 @@ import type {
   PlatformCommentRow,
   PlatformDailyInsightRow,
   SnapshotRow,
-  AgentMessageRow,
-  AgentThreadRow,
   AutomationOutputRow,
   AutomationRunRow,
   AutomationRunItemRow,
@@ -439,69 +437,6 @@ export async function fetchPlatformCommentRows(filters?: {
   return (data ?? []) as PlatformCommentRow[];
 }
 
-
-export async function fetchAgentThreadRows(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
-  const supabase = getSupabaseAdmin();
-  let query = supabase
-    .from("spark_threads")
-    .select("*")
-    .in("platform", [...SUPPORTED_PLATFORMS])
-    .order("updated_at", { ascending: false })
-    .limit(limit);
-
-  if (filters?.agentType) {
-    query = query.eq("agent_type", filters.agentType);
-  }
-
-  const { data, error } = await query;
-
-  assertNoError(error);
-  return (data ?? []) as AgentThreadRow[];
-}
-
-export async function fetchAgentThreadRow(threadId: string) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_threads")
-    .select("*")
-    .eq("id", threadId)
-    .in("platform", [...SUPPORTED_PLATFORMS])
-    .maybeSingle();
-
-  assertNoError(error);
-  return data ? (data as AgentThreadRow) : null;
-}
-
-export async function fetchAgentMessageRows(
-  threadId: string,
-  options?: {
-    limit?: number;
-  },
-) {
-  const supabase = getSupabaseAdmin();
-
-  const limit =
-    typeof options?.limit === "number" && Number.isFinite(options.limit)
-      ? Math.max(1, Math.trunc(options.limit))
-      : null;
-
-  const query = supabase
-    .from("spark_messages")
-    .select("*")
-    .eq("thread_id", threadId);
-
-  if (limit) {
-    const { data, error } = await query.order("created_at", { ascending: false }).limit(limit);
-
-    assertNoError(error);
-    return [...((data ?? []) as AgentMessageRow[])].reverse();
-  }
-
-  const { data, error } = await query.order("created_at", { ascending: true });
-
-  assertNoError(error);
-  return (data ?? []) as AgentMessageRow[];
-}
 
 export async function fetchCompetitorProfileByUsername(platform: "instagram", username: string) {
   const supabase = getSupabaseAdmin();

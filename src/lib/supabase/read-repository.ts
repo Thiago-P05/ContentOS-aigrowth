@@ -32,8 +32,6 @@ import {
   toPlatformConnection,
   toPlatformConnectionBrief,
   toPlatformConnectionCredentials,
-  toAgentMessage,
-  toAgentThread,
   toAutomationOutput,
   toAutomationRun,
   toAutomationRunItem,
@@ -59,8 +57,6 @@ import {
   fetchPlatformCommentRows,
   fetchPlatformDailyInsightRows,
   fetchSnapshotRowsByContentItem,
-  fetchAgentMessageRows,
-  fetchAgentThreadRows,
   fetchAutomationOutputRows,
   fetchAutomationRunItemRows,
   fetchAutomationRunRow,
@@ -124,7 +120,6 @@ function attachConnectionBriefs(
       },
   }));
 }
-
 function normalizeConnectionSelection(
   availableConnections: PlatformConnection[],
   connectionId?: string | null,
@@ -362,7 +357,6 @@ async function fetchInsightRowsOrEmpty(contentItemIds: string[]) {
     throw error;
   }
 }
-
 async function fetchInsightRowOrNull(contentItemId: string) {
   try {
     return await fetchInsightRowByContentItem(contentItemId);
@@ -1933,22 +1927,6 @@ async function getDashboardOverviewCached(
 
 export const getDashboardOverview = cache(getDashboardOverviewCached);
 
-export async function listAgentThreads(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
-  if (!hasSupabaseConfig()) {
-    return [];
-  }
-
-  try {
-    const rows = await fetchAgentThreadRows(limit, filters);
-    return rows.map(toAgentThread);
-  } catch (error) {
-    if (isRecoverableSetupError(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
-
 function buildCompetitionAnalysisDetail(
   runId: string,
   runRows: Awaited<ReturnType<typeof fetchCompetitorAnalysisRunRows>>,
@@ -2133,38 +2111,6 @@ export async function getCompetitorAnalysisDetail(runId: string): Promise<Compet
       return null;
     }
 
-    throw error;
-  }
-}
-
-export async function listAgentMessages(threadId: string) {
-  if (!hasSupabaseConfig()) {
-    return [];
-  }
-
-  try {
-    const rows = await fetchAgentMessageRows(threadId);
-    return rows.map(toAgentMessage);
-  } catch (error) {
-    if (isRecoverableSetupError(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
-
-export async function listAgentMessagesForPrompt(threadId: string, limit = 15) {
-  if (!hasSupabaseConfig()) {
-    return [];
-  }
-
-  try {
-    const rows = await fetchAgentMessageRows(threadId, { limit });
-    return rows.map(toAgentMessage);
-  } catch (error) {
-    if (isRecoverableSetupError(error)) {
-      return [];
-    }
     throw error;
   }
 }

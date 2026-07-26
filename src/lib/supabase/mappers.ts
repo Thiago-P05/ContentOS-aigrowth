@@ -15,8 +15,6 @@ import type {
   PlatformConnection,
   PlatformConnectionBrief,
   PlatformConnectionCredentials,
-  AgentMessage,
-  AgentThread,
   AutomationOutput,
   AutomationRun,
   AutomationRunItem,
@@ -30,8 +28,6 @@ import type {
   ContentRow,
   PlatformCommentRow,
   SnapshotRow,
-  AgentMessageRow,
-  AgentThreadRow,
   AutomationOutputRow,
   AutomationRunRow,
   AutomationRunItemRow,
@@ -221,30 +217,6 @@ export function toPlatformComment(row: PlatformCommentRow): PlatformComment {
     rawPayload: row.raw_payload ?? {},
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  };
-}
-
-export function toAgentThread(row: AgentThreadRow): AgentThread {
-  return {
-    id: row.id,
-    title: row.title,
-    agentType: row.agent_type ?? "content_assistant",
-    platform: row.platform,
-    connectionId: row.connection_id,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-export function toAgentMessage(row: AgentMessageRow): AgentMessage {
-  return {
-    id: row.id,
-    threadId: row.thread_id,
-    role: row.role,
-    content: row.content,
-    model: row.model,
-    metadata: row.metadata ?? {},
-    createdAt: row.created_at,
   };
 }
 

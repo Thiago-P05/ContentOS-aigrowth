@@ -1,7 +1,6 @@
 import type {
   AnalysisEvidenceMode,
   AnalysisStatus,
-  AgentType,
   AutomationOutputType,
   AutomationRunItemStatus,
   AutomationRunItemType,
@@ -186,26 +185,6 @@ export type PlatformCommentRow = {
   raw_payload: Record<string, unknown>;
   created_at: string;
   updated_at: string;
-};
-
-export type AgentThreadRow = {
-  id: string;
-  title: string;
-  agent_type?: AgentType | null;
-  platform: Platform;
-  connection_id: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type AgentMessageRow = {
-  id: string;
-  thread_id: string;
-  role: "system" | "user" | "assistant";
-  content: string;
-  model: string | null;
-  metadata: Record<string, unknown>;
-  created_at: string;
 };
 
 export type CompetitorProfileRow = {

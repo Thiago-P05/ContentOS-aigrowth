@@ -5,8 +5,7 @@ import { getMcpDashboardOverview } from "@/lib/mcp/dashboard";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listPlatformConnections } from "@/lib/supabase/repository";
 import type { Platform, PlatformConnection } from "@/lib/types";
-import { ArrowUpRight, AudioLines, Bot, BrainCircuit, Cable, CircleDot, Link2, ShieldCheck, Users } from "lucide-react";
-import Link from "next/link";
+import { AudioLines, BrainCircuit, Cable, CircleDot, Link2, ShieldCheck, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +137,7 @@ export default async function AgentsPage() {
         </div>
       </section>
 
-      <section className="animate-in delay-1 grid gap-px border border-line bg-line md:grid-cols-3">
+      <section className="animate-in delay-1 grid gap-px border border-line bg-line md:grid-cols-2">
         <div className="bg-card p-5">
           <BrainCircuit className="text-success" aria-hidden="true" />
           <p className="mt-5 text-[14px] font-medium text-foreground">Analisis de contenido</p>
@@ -152,20 +151,6 @@ export default async function AgentsPage() {
           <p className="mt-2 text-[12px] leading-6 text-muted">
             Convierte videos elegibles en texto antes del analisis para mejorar la evidencia.
           </p>
-        </div>
-        <div className="bg-card p-5">
-          <Bot className="text-foreground" aria-hidden="true" />
-          <p className="mt-5 text-[14px] font-medium text-foreground">Asistente de contenido</p>
-          <p className="mt-2 text-[12px] leading-6 text-muted">
-            Funciona bajo demanda y no depende de estas automatizaciones.
-          </p>
-          <Link
-            href="/ask-ai"
-            className="mt-4 inline-flex items-center gap-2 text-[12px] font-medium text-secondary transition hover:text-foreground"
-          >
-            Abrir Ask AI
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
         </div>
       </section>
 

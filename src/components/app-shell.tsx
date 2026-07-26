@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  BarChart3,
   CalendarDays,
   ChevronDown,
   ChevronRight,
@@ -55,13 +54,6 @@ const NAV_SECTIONS = [
     title: "Content",
     items: [
       {
-        href: "/ask-ai",
-        label: "Ask AI",
-        icon: BarChart3,
-        isActive: (p: string) => p.startsWith("/ask-ai"),
-        hasSubmenu: true,
-      },
-      {
         href: "/agents",
         label: "Agentes",
         icon: Puzzle,
@@ -84,17 +76,6 @@ const NAV_SECTIONS = [
 ];
 
 const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
-
-function getPageLabel(pathname: string): string {
-  const all = NAV_SECTIONS.flatMap((s) => s.items);
-  return all.find((item) => item.isActive(pathname))?.label ?? "Dashboard";
-}
-
-function getPageIcon(pathname: string) {
-  const all = NAV_SECTIONS.flatMap((s) => s.items);
-  const match = all.find((item) => item.isActive(pathname));
-  return match?.icon ?? LayoutDashboard;
-}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -121,8 +102,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const PageIcon = getPageIcon(pathname);
-  const pageLabel = getPageLabel(pathname);
   const allNavItems = NAV_SECTIONS.flatMap((s) => s.items);
 
   return (

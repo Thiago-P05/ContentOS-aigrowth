@@ -1,7 +1,4 @@
 import {
-  DEFAULT_GEMINI_EMBEDDING_MODEL,
-  DEFAULT_GEMINI_TEXT_MODEL,
-  DEFAULT_GEMINI_TRANSCRIPTION_MODEL,
   DEFAULT_OPENROUTER_ANALYSIS_MODEL,
   DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL,
 } from "@/lib/constants";
@@ -23,19 +20,6 @@ const envSchema = z.object({
   AUTH_SECRET: z.string().min(1).optional(),
   CONNECTION_ENCRYPTION_SECRET: z.string().min(16).optional(),
   CRON_SECRET: z.string().min(1).optional(),
-  GEMINI_API_KEY: z.string().min(1).optional(),
-  GEMINI_TEXT_MODEL: z.string().min(1).default(DEFAULT_GEMINI_TEXT_MODEL),
-  GEMINI_EMBEDDING_MODEL: z
-    .string()
-    .min(1)
-    .default(DEFAULT_GEMINI_EMBEDDING_MODEL),
-  GEMINI_TRANSCRIPTION_MODEL: z
-    .string()
-    .min(1)
-    .default(DEFAULT_GEMINI_TRANSCRIPTION_MODEL),
-  OPENAI_API_KEY: z.string().min(1).optional(),
-  OPENAI_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
-  OPENAI_TEXT_MODEL: z.string().min(1).default("gpt-5-mini"),
   OPENROUTER_API_KEY: z.string().min(1).optional(),
   OPENROUTER_API_KEY_ANALYSIS: z.string().min(1).optional(),
   OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA: z.string().min(1).optional(),
@@ -53,12 +37,6 @@ const envSchema = z.object({
     .string()
     .min(1)
     .default(DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL),
-  CONTENT_ASSISTANT_OPENAI_API_KEY: z.string().min(1).optional(),
-  CONTENT_ASSISTANT_XAI_API_KEY: z.string().min(1).optional(),
-  CONTENT_ASSISTANT_ANTHROPIC_API_KEY: z.string().min(1).optional(),
-  CONTENT_ASSISTANT_GROK_MODEL: z.string().min(1).default("x-ai/grok-4.1-fast"),
-  CONTENT_ASSISTANT_CLAUDE_MODEL: z.string().min(1).default("anthropic/claude-sonnet-4.6"),
-  CONTENT_ASSISTANT_OPENAI_MODEL: z.string().min(1).default("openai/gpt-5-mini"),
   LANGFUSE_PUBLIC_KEY: z.string().min(1).optional(),
   LANGFUSE_SECRET_KEY: z.string().min(1).optional(),
   LANGFUSE_BASE_URL: z.string().url().default("https://cloud.langfuse.com"),
@@ -104,13 +82,6 @@ export function getEnv() {
     AUTH_SECRET: normalizeEnvValue(process.env.AUTH_SECRET),
     CONNECTION_ENCRYPTION_SECRET: normalizeEnvValue(process.env.CONNECTION_ENCRYPTION_SECRET),
     CRON_SECRET: normalizeEnvValue(process.env.CRON_SECRET),
-    GEMINI_API_KEY: normalizeEnvValue(process.env.GEMINI_API_KEY),
-    GEMINI_TEXT_MODEL: normalizeEnvValue(process.env.GEMINI_TEXT_MODEL),
-    GEMINI_EMBEDDING_MODEL: normalizeEnvValue(process.env.GEMINI_EMBEDDING_MODEL),
-    GEMINI_TRANSCRIPTION_MODEL: normalizeEnvValue(process.env.GEMINI_TRANSCRIPTION_MODEL),
-    OPENAI_API_KEY: normalizeEnvValue(process.env.OPENAI_API_KEY),
-    OPENAI_BASE_URL: normalizeEnvValue(process.env.OPENAI_BASE_URL),
-    OPENAI_TEXT_MODEL: normalizeEnvValue(process.env.OPENAI_TEXT_MODEL),
     OPENROUTER_API_KEY: normalizeEnvValue(process.env.OPENROUTER_API_KEY),
     OPENROUTER_API_KEY_ANALYSIS: normalizeEnvValue(process.env.OPENROUTER_API_KEY_ANALYSIS),
     OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA: normalizeEnvValue(
@@ -123,12 +94,6 @@ export function getEnv() {
       process.env.OPENROUTER_ANALYSIS_COMPETENCIA_MODEL,
     ),
     OPENROUTER_TRANSCRIPTION_MODEL: normalizeEnvValue(process.env.OPENROUTER_TRANSCRIPTION_MODEL),
-    CONTENT_ASSISTANT_OPENAI_API_KEY: normalizeEnvValue(process.env.CONTENT_ASSISTANT_OPENAI_API_KEY),
-    CONTENT_ASSISTANT_XAI_API_KEY: normalizeEnvValue(process.env.CONTENT_ASSISTANT_XAI_API_KEY),
-    CONTENT_ASSISTANT_ANTHROPIC_API_KEY: normalizeEnvValue(process.env.CONTENT_ASSISTANT_ANTHROPIC_API_KEY),
-    CONTENT_ASSISTANT_GROK_MODEL: normalizeEnvValue(process.env.CONTENT_ASSISTANT_GROK_MODEL),
-    CONTENT_ASSISTANT_CLAUDE_MODEL: normalizeEnvValue(process.env.CONTENT_ASSISTANT_CLAUDE_MODEL),
-    CONTENT_ASSISTANT_OPENAI_MODEL: normalizeEnvValue(process.env.CONTENT_ASSISTANT_OPENAI_MODEL),
     LANGFUSE_PUBLIC_KEY: normalizeEnvValue(process.env.LANGFUSE_PUBLIC_KEY),
     LANGFUSE_SECRET_KEY: normalizeEnvValue(process.env.LANGFUSE_SECRET_KEY),
     LANGFUSE_BASE_URL: normalizeEnvValue(process.env.LANGFUSE_BASE_URL),
@@ -214,10 +179,6 @@ export function hasYouTubeOAuthConfig() {
   return Boolean(current.YOUTUBE_CLIENT_ID && current.YOUTUBE_CLIENT_SECRET);
 }
 
-export function hasGeminiConfig() {
-  return Boolean(getEnv().GEMINI_API_KEY);
-}
-
 export function hasOpenRouterConfig() {
   const current = getEnv();
   return Boolean(
@@ -238,21 +199,6 @@ export function hasOpenRouterCompetitionAnalysisConfig() {
       current.OPENROUTER_API_KEY_ANALYSIS ||
       current.OPENROUTER_API_KEY,
   );
-}
-
-export function getContentAssistantOpenAIApiKey() {
-  const current = getEnv();
-  return current.CONTENT_ASSISTANT_OPENAI_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
-}
-
-export function getContentAssistantXaiApiKey() {
-  const current = getEnv();
-  return current.CONTENT_ASSISTANT_XAI_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
-}
-
-export function getContentAssistantAnthropicApiKey() {
-  const current = getEnv();
-  return current.CONTENT_ASSISTANT_ANTHROPIC_API_KEY ?? current.OPENROUTER_API_KEY ?? null;
 }
 
 export function hasApifyCompetitionConfig() {
@@ -311,10 +257,6 @@ export function isAIAnalysisSkippedForConnection(connectionId: string) {
   const raw = getEnv().SKIP_AI_ANALYSIS_CONNECTIONS;
   if (!raw) return false;
   return raw.split(",").map((id) => id.trim()).includes(connectionId);
-}
-
-export function hasOpenAIConfig() {
-  return Boolean(getEnv().OPENAI_API_KEY);
 }
 
 export function hasConnectionCryptoConfig() {

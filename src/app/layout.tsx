@@ -8,7 +8,7 @@ const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
   title: "Content OS",
-  description: "Workspace privado para dashboard, contenido y Ask AI.",
+  description: "Workspace privado para dashboard, contenido y agentes de automatizacion.",
 };
 
 export default function RootLayout({
