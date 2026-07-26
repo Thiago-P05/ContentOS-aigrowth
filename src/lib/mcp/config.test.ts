@@ -17,7 +17,7 @@ describe("MCP configuration", () => {
       serverUrl: "https://contentos.example.com/mcp",
       authorizationServerUrl: "https://project.supabase.co/auth/v1",
       resourceMetadataUrl: "https://contentos.example.com/.well-known/oauth-protected-resource/mcp",
-      scopes: ["content:read"],
+      scopes: ["openid", "profile", "email"],
     });
   });
 

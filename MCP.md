@@ -29,7 +29,7 @@ Todos son read-only. `get_content_transcript` pagina el texto y `get_script_cont
 - Solo puede autorizar el usuario configurado en `ALLOWED_USER_ID` o `ALLOWED_USER_EMAIL`.
 - Se valida firma, emisor, vencimiento, `client_id` y audiencia del JWT de Supabase.
 - Cada uso se registra en `mcp_audit_events` sin almacenar prompts ni transcripciones.
-- Los permisos OAuth se muestran como `content:read`; el control efectivo es el contrato read-only del servidor y la validacion de bearer token.
+- Supabase usa los scopes estándar `openid`, `profile` y `email` para identificar al usuario. El control efectivo del acceso a contenido es el contrato read-only del servidor y la validacion de bearer token.
 - La version actual sigue siendo monousuario. No conectar cuentas de terceros hasta migrar el modelo de datos a ownership por workspace y RLS por usuario.
 
 Revoca accesos desde **Authentication > OAuth Apps** en Supabase.

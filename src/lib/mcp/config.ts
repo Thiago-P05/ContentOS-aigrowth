@@ -2,7 +2,9 @@ import "server-only";
 
 import { env } from "@/lib/env";
 
-export const MCP_READ_SCOPE = "content:read";
+// Supabase OAuth Server currently publishes these standard OIDC scopes only.
+// Content access remains enforced by the read-only MCP tool contract.
+export const MCP_OAUTH_SCOPES = ["openid", "profile", "email"];
 
 function withoutTrailingSlash(value: string) {
   return value.endsWith("/") ? value.slice(0, -1) : value;
@@ -26,7 +28,7 @@ export function getMcpConfig() {
     serverUrl,
     authorizationServerUrl: `${withoutTrailingSlash(supabaseUrl)}/auth/v1`,
     anonKey,
-    scopes: [MCP_READ_SCOPE],
+    scopes: MCP_OAUTH_SCOPES,
     resourceMetadataUrl: `${new URL(serverUrl).origin}/.well-known/oauth-protected-resource/mcp`,
   };
 }
