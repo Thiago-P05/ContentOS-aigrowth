@@ -1,10 +1,11 @@
 import { AgentSettingsForm } from "@/components/agent-settings-form";
 import { PlatformIcon } from "@/components/platform-icon";
 import { getPlatformLabel } from "@/lib/platforms";
+import { getMcpDashboardOverview } from "@/lib/mcp/dashboard";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listPlatformConnections } from "@/lib/supabase/repository";
 import type { Platform, PlatformConnection } from "@/lib/types";
-import { ArrowUpRight, AudioLines, Bot, BrainCircuit, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, AudioLines, Bot, BrainCircuit, Cable, CircleDot, Link2, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +14,22 @@ function getConnectionLabel(connection: PlatformConnection) {
   return connection.accountUsername ?? connection.displayName ?? connection.accountExternalId;
 }
 
+function formatLastSeen(value: string) {
+  return new Intl.DateTimeFormat("es-AR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
 export default async function AgentsPage() {
   await requireAllowedPageUser();
-  const connections = await listPlatformConnections({
-    includeDisconnected: false,
-    includeBriefs: false,
-  });
+  const [connections, mcp] = await Promise.all([
+    listPlatformConnections({
+      includeDisconnected: false,
+      includeBriefs: false,
+    }),
+    getMcpDashboardOverview(),
+  ]);
   const enabledAutomations = connections.reduce(
     (total, connection) =>
       total +
@@ -57,6 +68,72 @@ export default async function AgentsPage() {
                 {enabledAutomations}
               </p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="animate-in delay-1 overflow-hidden border border-border bg-card">
+        <div className="flex flex-col justify-between gap-5 border-b border-line p-5 sm:flex-row sm:items-start sm:p-6">
+          <div className="flex gap-4">
+            <div className="flex size-10 shrink-0 items-center justify-center border border-success/30 bg-success/10 text-success">
+              <Cable className="size-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted">MCP remoto</p>
+                <span className={`border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.16em] ${mcp.configured ? "border-success/30 bg-success/10 text-success" : "border-warning/30 bg-warning/10 text-warning"}`}>
+                  {mcp.configured ? "Configurado" : "Pendiente"}
+                </span>
+              </div>
+              <h2 className="mt-2 text-[17px] font-medium tracking-[-0.02em] text-foreground">Datos reales para agentes externos.</h2>
+              <p className="mt-1 max-w-2xl text-[12px] leading-6 text-muted">Cada cuenta conectada abajo queda disponible para clientes OAuth autorizados mediante briefs, metricas, analisis y transcripciones.</p>
+            </div>
+          </div>
+          {mcp.serverUrl ? (
+            <div className="min-w-0 border border-line bg-surface-elevated px-3 py-2 sm:max-w-[320px]">
+              <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">Endpoint</p>
+              <code className="mt-1 block truncate font-mono text-[11px] text-secondary">{mcp.serverUrl}</code>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1.15fr)_minmax(290px,0.85fr)]">
+          <div className="bg-card p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-foreground"><Link2 className="size-4 text-secondary" aria-hidden="true" /><p className="text-[13px] font-medium">Cuentas expuestas al MCP</p></div>
+              <span className="font-mono text-[11px] text-secondary">{connections.length}</span>
+            </div>
+            {connections.length ? (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {connections.map((connection) => (
+                  <span key={connection.id} className="inline-flex items-center gap-2 border border-line bg-surface-elevated px-2.5 py-2 text-[11px] text-foreground">
+                    <PlatformIcon platform={connection.platform} className="text-secondary" />
+                    <span className="max-w-40 truncate">{getConnectionLabel(connection)}</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 text-[12px] leading-6 text-muted">Conecta una cuenta social para habilitarla como fuente del MCP.</p>
+            )}
+          </div>
+
+          <div className="bg-surface-elevated p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-foreground"><Users className="size-4 text-secondary" aria-hidden="true" /><p className="text-[13px] font-medium">Clientes conectados</p></div>
+              <span className="font-mono text-[11px] text-secondary">{mcp.clients.length}</span>
+            </div>
+            {mcp.activityAvailable && mcp.clients.length ? (
+              <div className="mt-4 divide-y divide-line border-y border-line">
+                {mcp.clients.slice(0, 3).map((client) => (
+                  <div key={client.clientId} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0"><p className="truncate font-mono text-[11px] text-foreground">{client.clientId}</p><p className="mt-1 text-[10px] text-muted">{client.calls} llamadas · {formatLastSeen(client.lastSeenAt)}</p></div>
+                    <CircleDot className="size-3 shrink-0 text-success" aria-label="Activo" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 text-[12px] leading-6 text-muted">{mcp.activityAvailable ? "Todavia no hay clientes OAuth usando el MCP." : "La actividad aparecera cuando se aplique la migracion de auditoria."}</p>
+            )}
           </div>
         </div>
       </section>
