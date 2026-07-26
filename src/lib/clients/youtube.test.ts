@@ -61,6 +61,20 @@ describe("fetchYouTubeVideos", () => {
             },
           ],
         }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          columnHeaders: [
+            { name: "video" },
+            { name: "impressions" },
+            { name: "impressionsClickThroughRate" },
+            { name: "averageViewDuration" },
+            { name: "averageViewPercentage" },
+            { name: "estimatedMinutesWatched" },
+            { name: "subscribersGained" },
+          ],
+          rows: [["video-1", 8000, 4.2, 102, 48.5, 2040, 18]],
+        }),
       );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -74,11 +88,21 @@ describe("fetchYouTubeVideos", () => {
       permalink: "https://www.youtube.com/watch?v=video-1",
       thumbnailUrl: "https://image.test/high.jpg",
       mediaUrl: null,
-      metrics: { views: 101, likes: 10, comments: 3 },
+      metrics: {
+        views: 101,
+        likes: 10,
+        comments: 3,
+        impressions: 8000,
+        impressionsClickThroughRate: 4.2,
+        averageViewDurationSeconds: 102,
+        averageViewPercentage: 48.5,
+        watchTimeMinutes: 2040,
+        subscribersGained: 18,
+      },
       textAssets: [{ sourceType: "official_caption", content: "Descripcion", language: "es" }],
     });
     expect(excludedVideoIds).toEqual([]);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("excluye videos no listados y devuelve sus IDs para removerlos del catalogo", async () => {
@@ -151,7 +175,8 @@ describe("fetchYouTubeVideos", () => {
             },
           ],
         }),
-      );
+      )
+      .mockResolvedValueOnce(jsonResponse({ columnHeaders: [], rows: [] }));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(fetchYouTubeVideos(connection)).resolves.toMatchObject({

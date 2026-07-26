@@ -22,6 +22,12 @@ function safeMetrics(item: ContentListItem) {
     comments: metricValue(item.latestMetrics, "comments") ?? null,
     shares: metricValue(item.latestMetrics, "shares") ?? null,
     saves: metricValue(item.latestMetrics, "saves") ?? null,
+    impressions: metricValue(item.latestMetrics, "impressions") ?? null,
+    clickThroughRate: metricValue(item.latestMetrics, "impressionsClickThroughRate") ?? null,
+    averageViewDurationSeconds: metricValue(item.latestMetrics, "averageViewDurationSeconds") ?? null,
+    averageViewPercentage: metricValue(item.latestMetrics, "averageViewPercentage") ?? null,
+    watchTimeMinutes: metricValue(item.latestMetrics, "watchTimeMinutes") ?? null,
+    subscribersGained: metricValue(item.latestMetrics, "subscribersGained") ?? null,
   };
 }
 
@@ -58,6 +64,7 @@ export function toSafeContent(item: ContentListItem, options?: { transcriptExcer
     permalink: item.permalink,
     publishedAt: item.publishedAt,
     durationSeconds: item.durationSeconds,
+    thumbnailUrl: item.platform === "youtube" ? item.thumbnailUrl : null,
     metrics: safeMetrics(item),
     analysisStatus: item.analysisStatus,
     transcriptionStatus: item.transcriptionStatus,

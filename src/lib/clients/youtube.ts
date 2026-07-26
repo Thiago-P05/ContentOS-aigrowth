@@ -40,6 +40,29 @@ type YouTubePlaylistsResponse = {
 type YouTubeVideosResponse = { items?: YouTubeVideo[] };
 
 const EXCLUDED_PLAYLIST_TITLES = new Set(["curso", "no listado"]);
+const YOUTUBE_ANALYTICS_METRICS = [
+  "impressions",
+  "impressionsClickThroughRate",
+  "averageViewDuration",
+  "averageViewPercentage",
+  "estimatedMinutesWatched",
+  "subscribersGained",
+] as const;
+
+type YouTubeVideoAnalyticsMetrics = Pick<
+  MetricMap,
+  | "impressions"
+  | "impressionsClickThroughRate"
+  | "averageViewDurationSeconds"
+  | "averageViewPercentage"
+  | "watchTimeMinutes"
+  | "subscribersGained"
+>;
+
+type YouTubeAnalyticsResponse = {
+  columnHeaders?: Array<{ name?: string }>;
+  rows?: Array<Array<string | number>>;
+};
 
 export type YouTubeVideosResult = {
   items: NormalizedContentInput[];
@@ -116,6 +139,15 @@ function normalizePlaylistTitle(value: string) {
     .toLowerCase();
 }
 
+function asAnalyticsNumber(value: string | number | undefined) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  return asNumber(value);
+}
+
+function dateOnly(value: Date) {
+  return value.toISOString().slice(0, 10);
+}
+
 async function getPlaylistVideoIds(playlistId: string, accessToken: string) {
   const videoIds: string[] = [];
   let pageToken: string | null = null;
@@ -174,9 +206,75 @@ async function getExcludedPlaylistVideoIds(accessToken: string) {
   return excludedVideoIds;
 }
 
+async function fetchYouTubeVideoAnalytics(
+  connection: PlatformConnectionCredentials,
+  videoIds: string[],
+) {
+  const results = new Map<string, YouTubeVideoAnalyticsMetrics>();
+  const startDate = dateOnly(new Date(BACKFILL_START_ISO));
+  const endDate = dateOnly(new Date(Date.now() - 24 * 60 * 60 * 1000));
+
+  if (startDate > endDate || videoIds.length === 0) {
+    return results;
+  }
+
+  for (let index = 0; index < videoIds.length; index += 500) {
+    const url = new URL("https://youtubeanalytics.googleapis.com/v2/reports");
+    url.searchParams.set("ids", "channel==MINE");
+    url.searchParams.set("startDate", startDate);
+    url.searchParams.set("endDate", endDate);
+    url.searchParams.set("dimensions", "video");
+    url.searchParams.set("filters", `video==${videoIds.slice(index, index + 500).join(",")}`);
+    url.searchParams.set("metrics", YOUTUBE_ANALYTICS_METRICS.join(","));
+    url.searchParams.set("maxResults", "500");
+
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${connection.accessToken}` },
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      const rawBody = await response.text();
+      throw new Error(
+        `YouTube Analytics API error: ${response.status} ${response.statusText}${rawBody ? ` - ${rawBody}` : ""}`,
+      );
+    }
+
+    const payload = (await response.json()) as YouTubeAnalyticsResponse;
+    const names = (payload.columnHeaders ?? []).map((header) => header.name ?? "");
+
+    for (const values of payload.rows ?? []) {
+      const row = Object.fromEntries(names.map((name, valueIndex) => [name, values[valueIndex]]));
+      const videoId = typeof row.video === "string" ? row.video : null;
+
+      if (!videoId) continue;
+
+      results.set(videoId, {
+        impressions: asAnalyticsNumber(row.impressions as string | number | undefined),
+        impressionsClickThroughRate: asAnalyticsNumber(
+          row.impressionsClickThroughRate as string | number | undefined,
+        ),
+        averageViewDurationSeconds: asAnalyticsNumber(
+          row.averageViewDuration as string | number | undefined,
+        ),
+        averageViewPercentage: asAnalyticsNumber(
+          row.averageViewPercentage as string | number | undefined,
+        ),
+        watchTimeMinutes: asAnalyticsNumber(
+          row.estimatedMinutesWatched as string | number | undefined,
+        ),
+        subscribersGained: asAnalyticsNumber(row.subscribersGained as string | number | undefined),
+      });
+    }
+  }
+
+  return results;
+}
+
 function normalizeYouTubeVideo(
   video: YouTubeVideo,
   connection: PlatformConnectionCredentials,
+  analyticsMetrics?: YouTubeVideoAnalyticsMetrics,
 ): NormalizedContentInput | null {
   const videoId = video.id;
   const publishedAt = video.snippet?.publishedAt;
@@ -194,6 +292,7 @@ function normalizeYouTubeVideo(
     views: asNumber(video.statistics?.viewCount),
     likes: asNumber(video.statistics?.likeCount),
     comments: asNumber(video.statistics?.commentCount),
+    ...analyticsMetrics,
   };
 
   return {
@@ -229,7 +328,7 @@ export async function fetchYouTubeVideos(
   const uploadsPlaylistId = await getUploadsPlaylistId(connection);
   const videoIds = await getPlaylistVideoIds(uploadsPlaylistId, connection.accessToken);
   const excludedVideoIds = await getExcludedPlaylistVideoIds(connection.accessToken);
-  const results: NormalizedContentInput[] = [];
+  const videos: YouTubeVideo[] = [];
 
   for (let index = 0; index < videoIds.length; index += 50) {
     const url = new URL("https://www.googleapis.com/youtube/v3/videos");
@@ -237,19 +336,39 @@ export async function fetchYouTubeVideos(
     url.searchParams.set("id", videoIds.slice(index, index + 50).join(","));
     const payload = await fetchYouTubeJson<YouTubeVideosResponse>(url, connection.accessToken);
 
-    for (const video of payload.items ?? []) {
-      if (
-        video.id &&
-        (video.status?.privacyStatus === "unlisted" || excludedVideoIds.has(video.id))
-      ) {
-        excludedVideoIds.add(video.id);
-        continue;
-      }
-
-      const normalized = normalizeYouTubeVideo(video, connection);
-      if (normalized) results.push(normalized);
-    }
+    videos.push(...(payload.items ?? []));
   }
+
+  const includedVideos = videos.filter((video) => {
+    if (!video.id || video.status?.privacyStatus === "unlisted" || excludedVideoIds.has(video.id)) {
+      if (video.id) excludedVideoIds.add(video.id);
+      return false;
+    }
+
+    return true;
+  });
+  let analyticsByVideoId = new Map<string, YouTubeVideoAnalyticsMetrics>();
+
+  try {
+    analyticsByVideoId = await fetchYouTubeVideoAnalytics(
+      connection,
+      includedVideos.map((video) => video.id!).filter(Boolean),
+    );
+  } catch (error) {
+    console.warn(
+      `No se pudieron obtener metricas por video de YouTube: ${error instanceof Error ? error.message : "Unknown error"}`,
+    );
+  }
+
+  const results = includedVideos
+    .map((video) =>
+      normalizeYouTubeVideo(
+        video,
+        connection,
+        video.id ? analyticsByVideoId.get(video.id) : undefined,
+      ),
+    )
+    .filter((item): item is NormalizedContentInput => Boolean(item));
 
   return { items: results, excludedVideoIds: [...excludedVideoIds] };
 }

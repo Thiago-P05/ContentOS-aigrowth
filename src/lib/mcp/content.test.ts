@@ -44,6 +44,35 @@ describe("MCP safe content DTO", () => {
     expect(serialized).not.toContain("access_token");
     expect(serialized).not.toContain("private-video");
     expect(serialized).not.toContain("Entrada privada");
-    expect(serialized).not.toContain("thumbnail");
+    expect(value.thumbnailUrl).toBeNull();
+    expect(serialized).not.toContain("cdn.example.com/thumbnail");
+  });
+
+  it("expone la thumbnail publica y las metricas avanzadas de YouTube", () => {
+    const value = toSafeContent({
+      ...content(),
+      platform: "youtube",
+      latestMetrics: {
+        views: 1200,
+        impressions: 8000,
+        impressionsClickThroughRate: 4.2,
+        averageViewDurationSeconds: 102,
+        averageViewPercentage: 48.5,
+        watchTimeMinutes: 2040,
+        subscribersGained: 18,
+      },
+    });
+
+    expect(value).toMatchObject({
+      thumbnailUrl: "https://cdn.example.com/thumbnail.jpg",
+      metrics: {
+        impressions: 8000,
+        clickThroughRate: 4.2,
+        averageViewDurationSeconds: 102,
+        averageViewPercentage: 48.5,
+        watchTimeMinutes: 2040,
+        subscribersGained: 18,
+      },
+    });
   });
 });
