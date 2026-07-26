@@ -32,11 +32,18 @@ type YouTubePlaylistItemsResponse = {
   items?: Array<{ contentDetails?: { videoId?: string } }>;
 };
 
+type YouTubePlaylistsResponse = {
+  nextPageToken?: string;
+  items?: Array<{ id?: string; snippet?: { title?: string } }>;
+};
+
 type YouTubeVideosResponse = { items?: YouTubeVideo[] };
+
+const EXCLUDED_PLAYLIST_TITLES = new Set(["curso", "no listado"]);
 
 export type YouTubeVideosResult = {
   items: NormalizedContentInput[];
-  unlistedVideoIds: string[];
+  excludedVideoIds: string[];
 };
 
 async function fetchYouTubeJson<T>(url: URL, accessToken: string): Promise<T> {
@@ -101,14 +108,22 @@ async function getUploadsPlaylistId(connection: PlatformConnectionCredentials) {
   return uploadsPlaylistId;
 }
 
-async function getUploadedVideoIds(uploadsPlaylistId: string, accessToken: string) {
+function normalizePlaylistTitle(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+async function getPlaylistVideoIds(playlistId: string, accessToken: string) {
   const videoIds: string[] = [];
   let pageToken: string | null = null;
 
   do {
     const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
     url.searchParams.set("part", "contentDetails");
-    url.searchParams.set("playlistId", uploadsPlaylistId);
+    url.searchParams.set("playlistId", playlistId);
     url.searchParams.set("maxResults", "50");
     if (pageToken) url.searchParams.set("pageToken", pageToken);
 
@@ -122,6 +137,41 @@ async function getUploadedVideoIds(uploadsPlaylistId: string, accessToken: strin
   } while (pageToken);
 
   return videoIds;
+}
+
+async function getExcludedPlaylistVideoIds(accessToken: string) {
+  const playlistIds: string[] = [];
+  let pageToken: string | null = null;
+
+  do {
+    const url = new URL("https://www.googleapis.com/youtube/v3/playlists");
+    url.searchParams.set("part", "snippet");
+    url.searchParams.set("mine", "true");
+    url.searchParams.set("maxResults", "50");
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+
+    const payload = await fetchYouTubeJson<YouTubePlaylistsResponse>(url, accessToken);
+    playlistIds.push(
+      ...(payload.items ?? [])
+        .filter((playlist) => {
+          const title = playlist.snippet?.title;
+          return Boolean(title && EXCLUDED_PLAYLIST_TITLES.has(normalizePlaylistTitle(title)));
+        })
+        .map((playlist) => playlist.id)
+        .filter((playlistId): playlistId is string => Boolean(playlistId)),
+    );
+    pageToken = payload.nextPageToken ?? null;
+  } while (pageToken);
+
+  const excludedVideoIds = new Set<string>();
+
+  for (const playlistId of playlistIds) {
+    for (const videoId of await getPlaylistVideoIds(playlistId, accessToken)) {
+      excludedVideoIds.add(videoId);
+    }
+  }
+
+  return excludedVideoIds;
 }
 
 function normalizeYouTubeVideo(
@@ -177,9 +227,9 @@ export async function fetchYouTubeVideos(
   connection: PlatformConnectionCredentials,
 ): Promise<YouTubeVideosResult> {
   const uploadsPlaylistId = await getUploadsPlaylistId(connection);
-  const videoIds = await getUploadedVideoIds(uploadsPlaylistId, connection.accessToken);
+  const videoIds = await getPlaylistVideoIds(uploadsPlaylistId, connection.accessToken);
+  const excludedVideoIds = await getExcludedPlaylistVideoIds(connection.accessToken);
   const results: NormalizedContentInput[] = [];
-  const unlistedVideoIds: string[] = [];
 
   for (let index = 0; index < videoIds.length; index += 50) {
     const url = new URL("https://www.googleapis.com/youtube/v3/videos");
@@ -188,8 +238,11 @@ export async function fetchYouTubeVideos(
     const payload = await fetchYouTubeJson<YouTubeVideosResponse>(url, connection.accessToken);
 
     for (const video of payload.items ?? []) {
-      if (video.status?.privacyStatus === "unlisted" && video.id) {
-        unlistedVideoIds.push(video.id);
+      if (
+        video.id &&
+        (video.status?.privacyStatus === "unlisted" || excludedVideoIds.has(video.id))
+      ) {
+        excludedVideoIds.add(video.id);
         continue;
       }
 
@@ -198,5 +251,5 @@ export async function fetchYouTubeVideos(
     }
   }
 
-  return { items: results, unlistedVideoIds };
+  return { items: results, excludedVideoIds: [...excludedVideoIds] };
 }

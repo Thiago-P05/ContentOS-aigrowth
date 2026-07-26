@@ -57,7 +57,7 @@ type SyncExecutionOptions = {
 
 type FetchedConnectionContent = {
   items: NormalizedContentInput[];
-  unlistedYouTubeVideoIds?: string[];
+  excludedYouTubeVideoIds?: string[];
 };
 
 export function formatSyncWarning(
@@ -244,7 +244,7 @@ async function fetchConnectionContent(connection: PlatformConnectionCredentials)
       const result = await fetchYouTubeVideos(connection);
       return {
         items: result.items,
-        unlistedYouTubeVideoIds: result.unlistedVideoIds,
+        excludedYouTubeVideoIds: result.excludedVideoIds,
       } satisfies FetchedConnectionContent;
     }
     default:
@@ -300,7 +300,7 @@ async function syncConnection(
   fetchedContent: FetchedConnectionContent,
   options: SyncExecutionOptions,
 ) {
-  const { items, unlistedYouTubeVideoIds = [] } = fetchedContent;
+  const { items, excludedYouTubeVideoIds = [] } = fetchedContent;
   const backfillStart = BACKFILL_START_ISO;
   const isLegacy = connection.id === "legacy-instagram-env";
   const isLegacyConnection = isLegacy;
@@ -312,7 +312,7 @@ async function syncConnection(
     syncMode: options.mode,
   });
   let itemsSucceeded = 0;
-  let unlistedItemsRemoved = 0;
+  let excludedItemsRemoved = 0;
   const transcriptionStats = createReelTranscriptionStats();
   const analysisStats = createContentAnalysisStats();
   const agentSettings = resolveAutomaticAgentSettings(connection);
@@ -321,10 +321,10 @@ async function syncConnection(
     const runAi = options.mode === "full";
 
     if (connection.platform === "youtube") {
-      unlistedItemsRemoved = await deleteContentItemsByExternalIds(
+      excludedItemsRemoved = await deleteContentItemsByExternalIds(
         "youtube",
         connection.id,
-        unlistedYouTubeVideoIds,
+        excludedYouTubeVideoIds,
       );
     }
 
@@ -372,7 +372,7 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
-        unlistedItemsRemoved,
+        excludedItemsRemoved,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },
@@ -397,7 +397,7 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
-        unlistedItemsRemoved,
+        excludedItemsRemoved,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },

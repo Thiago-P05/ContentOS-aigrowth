@@ -39,6 +39,7 @@ describe("fetchYouTubeVideos", () => {
           items: [{ contentDetails: { videoId: "video-1" } }, { contentDetails: { videoId: "video-2" } }],
         }),
       )
+      .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(
         jsonResponse({
           items: [
@@ -63,7 +64,7 @@ describe("fetchYouTubeVideos", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const { items, unlistedVideoIds } = await fetchYouTubeVideos(connection);
+    const { items, excludedVideoIds } = await fetchYouTubeVideos(connection);
 
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
@@ -76,8 +77,8 @@ describe("fetchYouTubeVideos", () => {
       metrics: { views: 101, likes: 10, comments: 3 },
       textAssets: [{ sourceType: "official_caption", content: "Descripcion", language: "es" }],
     });
-    expect(unlistedVideoIds).toEqual([]);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(excludedVideoIds).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("excluye videos no listados y devuelve sus IDs para removerlos del catalogo", async () => {
@@ -89,6 +90,7 @@ describe("fetchYouTubeVideos", () => {
         }),
       )
       .mockResolvedValueOnce(jsonResponse({ items: [{ contentDetails: { videoId: "unlisted-1" } }] }))
+      .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(
         jsonResponse({
           items: [
@@ -104,7 +106,57 @@ describe("fetchYouTubeVideos", () => {
 
     await expect(fetchYouTubeVideos(connection)).resolves.toEqual({
       items: [],
-      unlistedVideoIds: ["unlisted-1"],
+      excludedVideoIds: ["unlisted-1"],
+    });
+  });
+
+  it("excluye videos de las playlists Curso y No listado aunque sean publicos", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [{ contentDetails: { relatedPlaylists: { uploads: "UU123" } } }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            { contentDetails: { videoId: "course-video" } },
+            { contentDetails: { videoId: "visible-video" } },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            { id: "PL-course", snippet: { title: "CURSO" } },
+            { id: "PL-unlisted", snippet: { title: "No listado" } },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ items: [{ contentDetails: { videoId: "course-video" } }] }))
+      .mockResolvedValueOnce(jsonResponse({ items: [{ contentDetails: { videoId: "another-hidden-video" } }] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            {
+              id: "course-video",
+              snippet: { publishedAt: "2026-06-01T12:00:00Z" },
+              status: { privacyStatus: "public" },
+            },
+            {
+              id: "visible-video",
+              snippet: { publishedAt: "2026-06-02T12:00:00Z" },
+              status: { privacyStatus: "public" },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchYouTubeVideos(connection)).resolves.toMatchObject({
+      items: [{ externalId: "visible-video" }],
+      excludedVideoIds: ["course-video", "another-hidden-video"],
     });
   });
 });
