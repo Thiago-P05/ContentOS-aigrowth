@@ -38,7 +38,7 @@ function SegmentedSelector({
             key={opt.value}
             href={hrefFn(opt.value)}
             className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
-              isActive ? "bg-[oklch(0.28_0_0)] text-foreground shadow-sm" : "text-muted hover:text-foreground"
+              isActive ? "bg-[oklch(0.28_0_0)] text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {opt.label}
@@ -52,9 +52,9 @@ function SegmentedSelector({
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="border border-border bg-card p-4">
-      <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">{label}</p>
+      <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted-foreground">{label}</p>
       <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      {sub && <p className="mt-1 text-[11px] text-muted">{sub}</p>}
+      {sub && <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p>}
     </div>
   );
 }
@@ -71,16 +71,16 @@ function BarList({
   const top = items[0]?.share ?? 0;
   return (
     <div className="border border-border bg-card p-4">
-      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">{title}</p>
+      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted-foreground">{title}</p>
       {items.length === 0 ? (
-        <p className="text-[12px] text-muted">Sin datos.</p>
+        <p className="text-[12px] text-muted-foreground">Sin datos.</p>
       ) : (
         <div className="space-y-3">
           {items.map((item, i) => (
             <div key={item.label + i}>
               <div className="mb-1 flex items-center justify-between text-[12px]">
                 <span className="truncate text-foreground">{item.label}</span>
-                <span className="ml-3 shrink-0 tabular-nums text-muted">
+                <span className="ml-3 shrink-0 tabular-nums text-muted-foreground">
                   {formatCompactNumber(item.value)}{" "}
                   <span className="text-[10px]">{formatPercent(item.share)}</span>
                 </span>
@@ -112,9 +112,9 @@ function GenderDonut({ genders }: { genders: AudienceOverview["genders"] }) {
 
   return (
     <div className="border border-border bg-card p-4">
-      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">Género</p>
+      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted-foreground">Género</p>
       {data.length === 0 ? (
-        <p className="text-[12px] text-muted">Sin datos.</p>
+        <p className="text-[12px] text-muted-foreground">Sin datos.</p>
       ) : (
         <div className="flex items-center gap-6">
           <div className="relative shrink-0" style={{ width: 120, height: 120 }}>
@@ -130,7 +130,7 @@ function GenderDonut({ genders }: { genders: AudienceOverview["genders"] }) {
                     active && payload?.length ? (
                       <div className="border border-border bg-card px-2.5 py-1.5 text-xs">
                         <span className="text-foreground">{payload[0].name}: </span>
-                        <span className="text-muted">{formatPercent(payload[0].payload.share)}</span>
+                        <span className="text-muted-foreground">{formatPercent(payload[0].payload.share)}</span>
                       </div>
                     ) : null
                   }
@@ -142,7 +142,7 @@ function GenderDonut({ genders }: { genders: AudienceOverview["genders"] }) {
             {data.map((item) => (
               <div key={item.name} className="flex items-center gap-2 text-[12px]">
                 <div className="size-2.5 shrink-0 rounded-full" style={{ background: item.color }} />
-                <span className="text-muted">{item.name}</span>
+                <span className="text-muted-foreground">{item.name}</span>
                 <span className="ml-auto pl-4 tabular-nums text-foreground">{formatPercent(item.share)}</span>
               </div>
             ))}
@@ -157,14 +157,14 @@ function AgeChart({ ages }: { ages: AudienceOverview["ages"] }) {
   const top = ages[0]?.share ?? 0;
   return (
     <div className="border border-border bg-card p-4">
-      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">Edad</p>
+      <p className="mb-4 font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted-foreground">Edad</p>
       {ages.length === 0 ? (
-        <p className="text-[12px] text-muted">Sin datos.</p>
+        <p className="text-[12px] text-muted-foreground">Sin datos.</p>
       ) : (
         <div className="space-y-2.5">
           {ages.map((item, i) => (
             <div key={item.label} className="flex items-center gap-3 text-[12px]">
-              <span className="w-12 shrink-0 text-right tabular-nums text-muted">{item.label}</span>
+              <span className="w-12 shrink-0 text-right tabular-nums text-muted-foreground">{item.label}</span>
               <div className="relative flex-1">
                 <div className="h-5 overflow-hidden rounded-sm bg-border">
                   <div
@@ -176,7 +176,7 @@ function AgeChart({ ages }: { ages: AudienceOverview["ages"] }) {
                   />
                 </div>
               </div>
-              <span className="w-10 shrink-0 tabular-nums text-muted">{formatPercent(item.share)}</span>
+              <span className="w-10 shrink-0 tabular-nums text-muted-foreground">{formatPercent(item.share)}</span>
             </div>
           ))}
         </div>
@@ -226,11 +226,11 @@ export function AudienceClient({
           <div className="text-center">
             {audienceError ? (
               <>
-                <p className="text-[13px] text-muted">No se pudieron cargar los datos demográficos.</p>
-                <p className="mt-2 font-mono text-[11px] text-muted/50">{audienceError}</p>
+                <p className="text-[13px] text-muted-foreground">No se pudieron cargar los datos demográficos.</p>
+                <p className="mt-2 font-mono text-[11px] text-muted-foreground/50">{audienceError}</p>
               </>
             ) : (
-              <p className="text-[13px] text-muted">
+              <p className="text-[13px] text-muted-foreground">
                 {selectedPlatform === "instagram" || selectedPlatform === "all"
                   ? "No hay datos demográficos disponibles para esta plataforma."
                   : `Los datos demográficos de ${selectedPlatform === "youtube" ? "YouTube" : "TikTok"} no están disponibles aún.`}

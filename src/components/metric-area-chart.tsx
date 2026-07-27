@@ -37,10 +37,10 @@ function CustomTooltip({ active, payload, label, metricLabel, metricKey }: Custo
   if (!active || !payload?.length) return null;
   return (
     <div className="border border-border bg-card px-3 py-2 shadow-lg">
-      <p className="text-xs text-muted">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <div className="mt-1 flex items-center gap-2">
         <div className="size-2 bg-green-500" />
-        <span className="text-sm text-muted">{metricLabel}</span>
+        <span className="text-sm text-muted-foreground">{metricLabel}</span>
         <span className="text-sm font-medium text-foreground">
           {formatDashboardMetricValue(metricKey, payload[0].value)}
         </span>
@@ -72,14 +72,14 @@ export function MetricAreaChart({ metric, points, platform: _platform }: Props) 
   if (!hasData) {
     return (
       <div className="flex h-[280px] items-center justify-center border border-border border-t-0 bg-card">
-        <p className="text-sm text-muted">Sin datos para este periodo.</p>
+        <p className="text-sm text-muted-foreground">Sin datos para este periodo.</p>
       </div>
     );
   }
 
   return (
     <div className="border border-border border-t-0 bg-card p-4">
-      <div className="mb-2 text-sm text-muted">{def.label}</div>
+      <div className="mb-2 text-sm text-muted-foreground">{def.label}</div>
       <div ref={containerRef} className="h-[280px] w-full overflow-hidden">
         <AreaChart
           width={chartWidth}

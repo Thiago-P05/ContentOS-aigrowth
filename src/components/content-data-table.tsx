@@ -88,7 +88,7 @@ function KindBadge({ kind }: { kind: string }) {
       </span>
     );
   return (
-    <span className={`${base} border-border bg-surface-elevated text-muted`}>
+    <span className={`${base} border-border bg-surface-elevated text-muted-foreground`}>
       <span className="size-1.5 bg-muted" />
       {kind}
     </span>
@@ -96,7 +96,7 @@ function KindBadge({ kind }: { kind: string }) {
 }
 
 function EngagementCell({ rate }: { rate: number | null }) {
-  if (rate === null) return <span className="text-muted">—</span>;
+  if (rate === null) return <span className="text-muted-foreground">—</span>;
   const isHigh = rate >= 5;
   const isLow = rate < 1;
   return (
@@ -128,7 +128,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
     <div className="border border-border border-t-0 bg-card">
       {/* Table header */}
       <div className="flex items-center justify-between border-b border-border p-4">
-        <div className="flex items-center gap-2 text-sm text-muted">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <FileText className="size-4" />
           <span>Posts recientes</span>
         </div>
@@ -144,7 +144,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                   onClick={() => setSort(option.value)}
                   className={[
                     "relative pb-1 text-[12px] font-medium transition-colors",
-                    isActive ? "text-foreground" : "text-muted hover:text-foreground",
+                    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                   ].join(" ")}
                 >
                   {option.label}
@@ -158,19 +158,19 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
 
           {/* Search */}
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar..."
-              className="h-8 w-[180px] bg-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted outline-none border border-border focus:border-border focus:ring-0"
+              className="h-8 w-[180px] bg-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground outline-none border border-border focus:border-border focus:ring-0"
             />
           </div>
 
           <button
             type="button"
-            className="flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+            className="flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
           >
             <MoreHorizontal className="size-4" />
           </button>
@@ -197,7 +197,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
             <TableRow>
               <TableCell
                 colSpan={9}
-                className="h-24 text-center text-sm text-muted"
+                className="h-24 text-center text-sm text-muted-foreground"
               >
                 Sin contenido disponible.
               </TableCell>
@@ -249,11 +249,11 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                     {formatCompactNumber(views)}
                   </TableCell>
 
-                  <TableCell className="text-right font-mono text-[13px] tabular-nums text-muted">
+                  <TableCell className="text-right font-mono text-[13px] tabular-nums text-muted-foreground">
                     {formatCompactNumber(interactions)}
                   </TableCell>
 
-                  <TableCell className="text-right font-mono text-[13px] tabular-nums text-muted">
+                  <TableCell className="text-right font-mono text-[13px] tabular-nums text-muted-foreground">
                     {formatCompactNumber(comments)}
                   </TableCell>
 
@@ -261,7 +261,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                     <EngagementCell rate={engRate} />
                   </TableCell>
 
-                  <TableCell className="hidden text-[12px] text-muted md:table-cell">
+                  <TableCell className="hidden text-[12px] text-muted-foreground md:table-cell">
                     {formatDateOnly(item.publishedAt)}
                   </TableCell>
 
@@ -269,7 +269,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                     <Link href={`/content/${item.id}`}>
                       <button
                         type="button"
-                        className="flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+                        className="flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
                       >
                         <ArrowUpRight className="size-4" />
                         <span className="sr-only">Ver detalle</span>

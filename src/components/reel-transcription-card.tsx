@@ -60,13 +60,13 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
     <div>
       <div className="mb-4 flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-[#6df0d0]" />
-        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
           Transcripcion
         </p>
       </div>
 
       <div className="glass-panel rounded-[var(--r-md)] px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
           <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-foreground">
             {getStatusLabel(status)}
           </span>
@@ -79,13 +79,13 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
         ) : null}
 
         {status === "pending" ? (
-          <p className="mt-4 text-[13px] text-muted">
+          <p className="mt-4 text-[13px] text-muted-foreground">
             El reel quedo marcado para transcripcion y se procesara en la sync automatica.
           </p>
         ) : null}
 
         {status === "processing" ? (
-          <p className="mt-4 text-[13px] text-muted">
+          <p className="mt-4 text-[13px] text-muted-foreground">
             La transcripcion se esta generando ahora mismo.
           </p>
         ) : null}

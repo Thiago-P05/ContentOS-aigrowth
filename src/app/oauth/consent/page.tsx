@@ -18,7 +18,7 @@ export default async function OAuthConsentPage({
   const { authorization_id: authorizationId } = await searchParams;
 
   if (!authorizationId) {
-    return <main className="mx-auto flex min-h-screen max-w-xl items-center px-6"><p className="text-sm text-muted">Solicitud de autorizacion invalida.</p></main>;
+    return <main className="mx-auto flex min-h-screen max-w-xl items-center px-6"><p className="text-sm text-muted-foreground">Solicitud de autorizacion invalida.</p></main>;
   }
 
   const supabase = await createServerSupabaseClient();
@@ -32,7 +32,7 @@ export default async function OAuthConsentPage({
   const details = data as AuthorizationDetails | null;
 
   if (error || !details) {
-    return <main className="mx-auto flex min-h-screen max-w-xl items-center px-6"><p className="text-sm text-muted">La solicitud expiro o ya no es valida.</p></main>;
+    return <main className="mx-auto flex min-h-screen max-w-xl items-center px-6"><p className="text-sm text-muted-foreground">La solicitud expiro o ya no es valida.</p></main>;
   }
 
   if (!details.authorization_id && details.redirect_url) {
@@ -47,15 +47,15 @@ export default async function OAuthConsentPage({
       <section className="ds-card w-full rounded-[var(--r-xl)] p-7 sm:p-10">
         <p className="ds-label">MCP Access</p>
         <h1 className="mt-3 text-4xl font-semibold tracking-[-2px] text-foreground">Conectar agente</h1>
-        <p className="mt-4 max-w-[48ch] text-sm leading-6 text-muted">
+        <p className="mt-4 max-w-[48ch] text-sm leading-6 text-muted-foreground">
           <strong className="font-medium text-foreground">{details.client?.name ?? "Un agente externo"}</strong> solicita acceso de solo lectura a tus datos de ContentOS.
         </p>
         <dl className="mt-8 space-y-4 rounded-[var(--r-lg)] border border-border bg-surface-elevated p-5 text-sm">
-          <div><dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">Cliente</dt><dd className="mt-1 text-foreground">{details.client?.name ?? details.client?.client_id ?? "Desconocido"}</dd></div>
-          <div><dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">Destino</dt><dd className="mt-1 break-all text-foreground">{redirectHost}</dd></div>
-          <div><dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">Permisos</dt><dd className="mt-2 flex flex-wrap gap-2">{scopes.length ? scopes.map((scope) => <span key={scope} className="rounded-full bg-background px-3 py-1 font-mono text-[11px] text-foreground">{scope}</span>) : <span className="text-muted">Sin permisos declarados</span>}</dd></div>
+          <div><dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Cliente</dt><dd className="mt-1 text-foreground">{details.client?.name ?? details.client?.client_id ?? "Desconocido"}</dd></div>
+          <div><dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Destino</dt><dd className="mt-1 break-all text-foreground">{redirectHost}</dd></div>
+          <div><dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Permisos</dt><dd className="mt-2 flex flex-wrap gap-2">{scopes.length ? scopes.map((scope) => <span key={scope} className="rounded-full bg-background px-3 py-1 font-mono text-[11px] text-foreground">{scope}</span>) : <span className="text-muted-foreground">Sin permisos declarados</span>}</dd></div>
         </dl>
-        <p className="mt-5 text-xs leading-5 text-muted">El agente puede leer briefs, metricas, analisis y transcripciones. No puede editar, publicar ni acceder a credenciales de cuentas.</p>
+        <p className="mt-5 text-xs leading-5 text-muted-foreground">El agente puede leer briefs, metricas, analisis y transcripciones. No puede editar, publicar ni acceder a credenciales de cuentas.</p>
         <form action="/api/oauth/decision" method="POST" className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <input type="hidden" name="authorization_id" value={details.authorization_id ?? authorizationId} />
           <button name="decision" value="deny" className="ds-button-secondary px-5 py-3 text-sm">Cancelar</button>

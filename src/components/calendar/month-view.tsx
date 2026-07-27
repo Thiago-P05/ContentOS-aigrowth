@@ -45,10 +45,10 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
           </button>
           <div className="flex items-center overflow-hidden rounded-[6px] bg-surface shadow-[var(--shadow-ring-light)]">
             <button onClick={prevMonth} className="p-2 transition-colors hover:bg-surface-elevated">
-              <ChevronLeft className="h-4 w-4 text-muted hover:text-foreground" />
+              <ChevronLeft className="h-4 w-4 text-muted-foreground hover:text-foreground" />
             </button>
             <button onClick={nextMonth} className="p-2 hover:bg-surface-elevated transition-colors">
-              <ChevronRight className="h-4 w-4 text-muted hover:text-foreground" />
+              <ChevronRight className="h-4 w-4 text-muted-foreground hover:text-foreground" />
             </button>
           </div>
           <button 
@@ -63,7 +63,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
 
       <div className="grid grid-cols-7 bg-surface shadow-[var(--shadow-border)]">
         {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((day) => (
-          <div key={day} className="py-3 text-center text-xs font-semibold tracking-wide text-secondary uppercase">
+          <div key={day} className="py-3 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             {day}
           </div>
         ))}
@@ -91,7 +91,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
                       ? "bg-foreground text-background"
                       : isCurrentMonth
                       ? "text-foreground"
-                      : "text-muted opacity-50"
+                      : "text-muted-foreground opacity-50"
                   )}
                 >
                   {format(day, "d")}
@@ -100,7 +100,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
                 {/* Botón flotante para subir contenido ese día */}
                 <button 
                   onClick={(e) => { e.stopPropagation(); handleOpenModal(day); }}
-                  className="rounded-[9999px] bg-surface px-2 py-0.5 text-xs font-medium text-secondary opacity-0 shadow-[var(--shadow-ring-light)] transition-opacity hover:text-foreground group-hover:opacity-100"
+                  className="rounded-[9999px] bg-surface px-2 py-0.5 text-xs font-medium text-muted-foreground opacity-0 shadow-[var(--shadow-ring-light)] transition-opacity hover:text-foreground group-hover:opacity-100"
                 >
                   + Añadir
                 </button>

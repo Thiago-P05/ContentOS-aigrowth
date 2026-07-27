@@ -167,12 +167,12 @@ export function DashboardDateFilter({
   if (range === "all") return null;
 
   return (
-    <div className="animate-in delay-1 relative isolate z-[120] flex flex-wrap items-center gap-2">
+    <div className="ds-animate-in ds-delay-1 relative isolate z-[120] flex flex-wrap items-center gap-2">
       {/* Quick nav: Actual */}
       <button
         type="button"
         onClick={() => pushAnchor(currentAnchor)}
-        className="rounded-full border border-line bg-surface px-3.5 py-2 text-[12px] text-muted transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
+        className="rounded-full border border-line bg-surface px-3.5 py-2 text-[12px] text-muted-foreground transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
       >
         Actual
       </button>
@@ -182,7 +182,7 @@ export function DashboardDateFilter({
         <button
           type="button"
           onClick={openPicker}
-          className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 text-[12px] text-muted transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
+          className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 text-[12px] text-muted-foreground transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
         >
           <CalendarDays className="size-3.5" />
           Fecha: {formatDisplayDate(resolvedAnchor)}

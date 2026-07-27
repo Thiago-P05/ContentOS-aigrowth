@@ -83,7 +83,7 @@ export function ContentDerivedMetrics({
               isCompact ? "px-3 py-3" : "px-4 py-4",
             ].join(" ")}
           >
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">{item.label}</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{item.label}</p>
             <p
               className={[
                 "mt-3 font-medium tracking-[-0.03em] text-foreground",

@@ -105,7 +105,7 @@ export function ContentMetricDualTrend({
         <p className="mt-2 text-[1.4rem] font-semibold tracking-[-0.96px] text-foreground">
           Evolucion de views y comentarios
         </p>
-        <div className="mt-5 flex min-h-56 items-center justify-center rounded-[var(--r-md)] bg-surface-elevated text-[13px] text-muted shadow-[var(--shadow-ring-light)]">
+        <div className="mt-5 flex min-h-56 items-center justify-center rounded-[var(--r-md)] bg-surface-elevated text-[13px] text-muted-foreground shadow-[var(--shadow-ring-light)]">
           Sin historial diario para views/comentarios.
         </div>
       </article>
@@ -178,7 +178,7 @@ export function ContentMetricDualTrend({
           <p className="mt-1 text-[1.4rem] font-semibold tracking-[-0.96px] text-foreground">
             Evolucion de views y comentarios
           </p>
-          <p className="mt-2 text-[12px] text-muted">{description}</p>
+          <p className="mt-2 text-[12px] text-muted-foreground">{description}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -194,7 +194,7 @@ export function ContentMetricDualTrend({
                   "px-1 py-1.5 text-[11.5px] transition-colors border-b-2 font-medium tracking-normal whitespace-nowrap",
                   isActive
                     ? "border-foreground text-foreground"
-                    : "border-transparent text-muted hover:text-foreground",
+                    : "border-transparent text-muted-foreground hover:text-foreground",
                 ].join(" ")}
               >
                 {option.label}
@@ -215,7 +215,7 @@ export function ContentMetricDualTrend({
                 transform: "translate(-50%, 0)",
               }}
             >
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-secondary/70">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground/70">
                 {hoveredPoint.label}
               </p>
               <div className="mt-2 flex items-center gap-2 text-[12px]">
@@ -223,7 +223,7 @@ export function ContentMetricDualTrend({
                   className="size-2 rounded-full"
                   style={{ backgroundColor: selectedOption.color }}
                 />
-                <span className="text-muted">{selectedOption.shortLabel}</span>
+                <span className="text-muted-foreground">{selectedOption.shortLabel}</span>
                 <span className="ml-auto text-foreground">
                   {formatCompactNumber(hoveredPoint[selectedOption.key])}
                 </span>

@@ -65,13 +65,13 @@ function PlatformCard({
     <article className="glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-muted">
+          <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-muted-foreground">
             {getPlatformLabel(platform)}
           </p>
           <p className="mt-2 text-[1.2rem] font-semibold tracking-[-0.03em] text-foreground">
             {allowsMultipleConnections ? "Multi-cuenta habilitada" : "Una conexion activa en v1"}
           </p>
-          <p className="mt-2 max-w-xl text-[13px] leading-7 text-muted">
+          <p className="mt-2 max-w-xl text-[13px] leading-7 text-muted-foreground">
             {allowsMultipleConnections
               ? `Conecta todas las cuentas de ${getPlatformLabel(platform)} que quieras usar en el dashboard.`
               : "Esta plataforma usa una sola conexion activa por ahora; una reconexion reemplaza la anterior."}
@@ -88,7 +88,7 @@ function PlatformCard({
         {oauthReady ? (
           <a
             href={`/api/oauth/${platform}/start`}
-            className="shrink-0 rounded-[var(--r-sm)] border border-line px-4 py-2 text-[13px] font-medium text-muted transition hover:border-line-strong hover:text-foreground"
+            className="shrink-0 rounded-[var(--r-sm)] border border-line px-4 py-2 text-[13px] font-medium text-muted-foreground transition hover:border-line-strong hover:text-foreground"
           >
             {allowsMultipleConnections
               ? "Conectar otra cuenta"
@@ -110,7 +110,7 @@ function PlatformCard({
       </div>
 
       {connections.length === 0 ? (
-        <div className="mt-5 rounded-[var(--r-md)] border border-dashed border-line px-5 py-10 text-center text-[13px] text-muted">
+        <div className="mt-5 rounded-[var(--r-md)] border border-dashed border-line px-5 py-10 text-center text-[13px] text-muted-foreground">
           No hay cuentas conectadas todavia.
         </div>
       ) : (
@@ -131,7 +131,7 @@ function PlatformCard({
                       </p>
                       <StatusBadge status={connection.status} />
                     </div>
-                    <p className="mt-1 text-[12px] text-muted">
+                    <p className="mt-1 text-[12px] text-muted-foreground">
                       {connection.accountUsername
                         ? `@${connection.accountUsername}`
                         : connection.accountExternalId}
@@ -144,7 +144,7 @@ function PlatformCard({
                   >
                     <button
                       type="submit"
-                      className="rounded-[var(--r-sm)] border border-line px-3.5 py-2 text-[12px] text-muted transition hover:border-line-strong hover:text-foreground"
+                      className="rounded-[var(--r-sm)] border border-line px-3.5 py-2 text-[12px] text-muted-foreground transition hover:border-line-strong hover:text-foreground"
                     >
                       Desconectar
                     </button>
@@ -153,7 +153,7 @@ function PlatformCard({
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
                   <div>
-                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-muted">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
                       Estado
                     </p>
                     <p className="mt-1 text-[13px] text-foreground">
@@ -161,7 +161,7 @@ function PlatformCard({
                     </p>
                   </div>
                   <div>
-                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-muted">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
                       Ultimo sync
                     </p>
                     <p className="mt-1 text-[13px] text-foreground">
@@ -169,7 +169,7 @@ function PlatformCard({
                     </p>
                   </div>
                   <div>
-                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-muted">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
                       Token
                     </p>
                     <p className="mt-1 text-[13px] text-foreground">
@@ -205,43 +205,43 @@ export default async function AccountPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-4 py-1">
-      <section className="animate-in flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <section className="ds-animate-in flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-muted">Account</p>
+          <p className="font-mono text-[9px] uppercase tracking-[0.32em] text-muted-foreground">Account</p>
           <h1 className="mt-2 text-[1.6rem] font-semibold tracking-[-0.04em] text-foreground">
             Conexiones OAuth
           </h1>
-          <p className="mt-2 max-w-3xl text-[13px] leading-7 text-muted">
+          <p className="mt-2 max-w-3xl text-[13px] leading-7 text-muted-foreground">
             Desde aca conectas Instagram, TikTok y YouTube. Las cuentas desconectadas conservan su historial, pero no sus credenciales.
           </p>
         </div>
       </section>
 
       {params.connected ? (
-        <section className="animate-in delay-1 rounded-[var(--r-md)] border border-secondary/20 bg-secondary/[0.06] px-5 py-4 text-[13px] text-secondary">
+        <section className="ds-animate-in ds-delay-1 rounded-[var(--r-md)] border border-secondary/20 bg-secondary/[0.06] px-5 py-4 text-[13px] text-muted-foreground">
           Conexion {params.connected} guardada correctamente.
         </section>
       ) : null}
 
       {params.disconnected ? (
-        <section className="animate-in delay-1 rounded-[var(--r-md)] border border-warning/20 bg-warning/[0.06] px-5 py-4 text-[13px] text-warning">
+        <section className="ds-animate-in ds-delay-1 rounded-[var(--r-md)] border border-warning/20 bg-warning/[0.06] px-5 py-4 text-[13px] text-warning">
           La cuenta se desconecto correctamente.
         </section>
       ) : null}
 
       {params.briefSaved ? (
-        <section className="animate-in delay-1 rounded-[var(--r-md)] border border-secondary/20 bg-secondary/[0.06] px-5 py-4 text-[13px] text-secondary">
+        <section className="ds-animate-in ds-delay-1 rounded-[var(--r-md)] border border-secondary/20 bg-secondary/[0.06] px-5 py-4 text-[13px] text-muted-foreground">
           Brief de la cuenta actualizado correctamente.
         </section>
       ) : null}
 
       {params.error ? (
-        <section className="animate-in delay-1 rounded-[var(--r-md)] border border-danger/20 bg-danger/[0.06] px-5 py-4 text-[13px] text-danger">
+        <section className="ds-animate-in ds-delay-1 rounded-[var(--r-md)] border border-danger/20 bg-danger/[0.06] px-5 py-4 text-[13px] text-danger">
           {accountMessages[params.error] ?? "No se pudo completar la operacion."}
         </section>
       ) : null}
 
-      <section className="animate-in delay-2 space-y-4">
+      <section className="ds-animate-in ds-delay-2 space-y-4">
         {(["instagram", "tiktok", "youtube"] as Platform[]).map((platform) => (
           <PlatformCard
             key={platform}

@@ -111,7 +111,7 @@ function getContentHref({
 function getFilterLinkClass(isActive: boolean) {
   return [
     "relative inline-flex items-center gap-1.5 pb-1 text-[11px] font-medium transition-colors",
-    isActive ? "text-foreground" : "text-secondary hover:text-foreground",
+    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
   ].join(" ");
 }
 
@@ -159,7 +159,7 @@ function getAnalysisStatusClass(status: AnalysisStatus, hasInsight: boolean) {
     return "ds-status-failed";
   }
 
-  return "bg-surface-elevated text-muted shadow-[var(--shadow-ring-light)]";
+  return "bg-surface-elevated text-muted-foreground shadow-[var(--shadow-ring-light)]";
 }
 
 
@@ -257,8 +257,8 @@ export default async function ContentPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-3 py-1">
-      <section className="animate-in">
-        <p className="text-[12px] text-muted">Analisis profundo del contenido sincronizado.</p>
+      <section className="ds-animate-in">
+        <p className="text-[12px] text-muted-foreground">Analisis profundo del contenido sincronizado.</p>
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {SECTION_TABS.map((tab) => {
             const isActive = "section" in tab && tab.section === selectedSection;
@@ -284,7 +284,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-4">
-          <span className="text-[10.5px] font-medium text-secondary">Plataforma:</span>
+          <span className="text-[10.5px] font-medium text-muted-foreground">Plataforma:</span>
           {PLATFORM_OPTIONS.map((option) => {
             const isActive = option.value === selectedPlatform;
             return (
@@ -309,7 +309,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
 
         {selectedPlatform !== "all" && platformConnections.length > 0 ? (
           <div className="mt-3 flex flex-wrap items-center gap-4">
-            <span className="text-[10.5px] font-medium text-secondary">Cuenta:</span>
+            <span className="text-[10.5px] font-medium text-muted-foreground">Cuenta:</span>
             <Link
               prefetch={false}
               href={getContentHref({
@@ -355,10 +355,10 @@ export default async function ContentPage({ searchParams }: PageProps) {
       ) : null}
 
 
-      <section className="animate-in delay-1">
+      <section className="ds-animate-in ds-delay-1">
         {visibleReels.length === 0 ? (
           <article className="ds-card rounded-[var(--r-lg)] p-6">
-            <p className="text-[13px] text-muted">No hay contenido disponible en esta seccion.</p>
+            <p className="text-[13px] text-muted-foreground">No hay contenido disponible en esta seccion.</p>
           </article>
         ) : (
           <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
@@ -393,7 +393,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                         className="h-full w-full object-cover object-center transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[11px] text-muted">
+                      <div className="flex h-full w-full items-center justify-center text-[11px] text-muted-foreground">
                         Sin preview
                       </div>
                     )}
@@ -401,10 +401,10 @@ export default async function ContentPage({ searchParams }: PageProps) {
                     <span className="absolute left-2 top-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-green-500">
                       +{(engagement / 2).toFixed(1)}
                     </span>
-                    <span className="absolute bottom-2 left-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-muted">
+                    <span className="absolute bottom-2 left-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-muted-foreground">
                       {ageLabel}
                     </span>
-                    <span className="absolute right-2 top-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-muted">
+                    <span className="absolute right-2 top-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-[9px] text-muted-foreground">
                       #{index + 1}
                     </span>
                   </div>
@@ -424,7 +424,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                     {/* Metrics — 3 stat cards in a row */}
                     <div className="grid grid-cols-3 border border-border">
                       <div className="border-r border-border px-2 py-2">
-                        <div className="flex items-center gap-1 text-[9px] text-muted">
+                        <div className="flex items-center gap-1 text-[9px] text-muted-foreground">
                           <Play className="size-2.5" />
                           <span>Views</span>
                         </div>
@@ -433,7 +433,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                         </p>
                       </div>
                       <div className="border-r border-border px-2 py-2">
-                        <div className="flex items-center gap-1 text-[9px] text-muted">
+                        <div className="flex items-center gap-1 text-[9px] text-muted-foreground">
                           <Eye className="size-2.5" />
                           <span>Alcance</span>
                         </div>
@@ -442,7 +442,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                         </p>
                       </div>
                       <div className="px-2 py-2">
-                        <div className="flex items-center gap-1 text-[9px] text-muted">
+                        <div className="flex items-center gap-1 text-[9px] text-muted-foreground">
                           <MessageCircle className="size-2.5" />
                           <span>Comentarios</span>
                         </div>
@@ -452,7 +452,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                       </div>
                     </div>
 
-                    <p className="text-[10px] text-muted">{formatDateOnly(item.publishedAt)}</p>
+                    <p className="text-[10px] text-muted-foreground">{formatDateOnly(item.publishedAt)}</p>
                   </div>
                   </Link>
                   {item.analysisStatus === "pending" ||

@@ -59,7 +59,7 @@ export function ThemeToggle({ className }: { className?: string }) {
           "inline-flex items-center gap-1.5 rounded-[9999px] px-3 py-2 text-[11px] font-medium transition",
           theme === "dark"
             ? "bg-foreground text-background"
-            : "text-secondary hover:bg-surface-elevated hover:text-foreground",
+            : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
         )}
       >
         <Moon className="size-3.5" />
@@ -74,7 +74,7 @@ export function ThemeToggle({ className }: { className?: string }) {
           "inline-flex items-center gap-1.5 rounded-[9999px] px-3 py-2 text-[11px] font-medium transition",
           theme === "light"
             ? "bg-foreground text-background"
-            : "text-secondary hover:bg-surface-elevated hover:text-foreground",
+            : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
         )}
       >
         <Sun className="size-3.5" />

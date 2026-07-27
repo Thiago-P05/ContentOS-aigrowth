@@ -37,9 +37,9 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
   if (total === 0) {
     return (
       <div className="p-4">
-        <div className="mb-4 text-sm text-muted">Desglose interacciones</div>
+        <div className="mb-4 text-sm text-muted-foreground">Desglose interacciones</div>
         <div className="flex h-[120px] items-center justify-center">
-          <p className="text-xs text-muted">Sin datos de interacciones.</p>
+          <p className="text-xs text-muted-foreground">Sin datos de interacciones.</p>
         </div>
       </div>
     );
@@ -47,7 +47,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
 
   return (
     <div className="p-4">
-      <div className="mb-4 text-sm text-muted">Desglose interacciones</div>
+      <div className="mb-4 text-sm text-muted-foreground">Desglose interacciones</div>
 
       <div className="flex items-center gap-6">
         <div className="relative size-[120px] shrink-0">
@@ -87,7 +87,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
             <span className="text-lg font-semibold text-foreground">
               {formatCompactNumber(total)}
             </span>
-            <span className="text-[10px] text-muted">total</span>
+            <span className="text-[10px] text-muted-foreground">total</span>
           </div>
         </div>
 
@@ -95,7 +95,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
           {data.map((item) => (
             <div key={item.key} className="flex items-center gap-2">
               <div className="size-2.5 shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="text-xs text-muted">{item.label}</span>
+              <span className="text-xs text-muted-foreground">{item.label}</span>
               <span className="text-xs font-medium text-foreground">
                 {formatCompactNumber(item.value)}
               </span>

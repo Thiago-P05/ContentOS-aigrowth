@@ -25,7 +25,7 @@ export default async function CalendarPage() {
         <div>
           <p className="ds-label">Calendario</p>
           <h1 className="mt-2 text-[1.75rem] font-semibold tracking-[-1.28px] text-foreground">Content Calendar</h1>
-          <p className="text-sm text-secondary mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             Organiza, agenda y programa tu contenido en un entorno centralizado.
           </p>
         </div>

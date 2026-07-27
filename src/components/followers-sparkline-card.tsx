@@ -24,7 +24,7 @@ function SparkTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   const item = payload[0];
   return (
     <div className="border border-border bg-card px-2.5 py-1.5 shadow-lg">
-      <p className="text-[10px] text-muted">{item.payload.date}</p>
+      <p className="text-[10px] text-muted-foreground">{item.payload.date}</p>
       <p className="text-xs font-medium text-green-500">
         +{formatCompactNumber(item.value)} seguidores
       </p>
@@ -57,7 +57,7 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
   return (
     <div className="border-r border-border p-4">
       <div className="flex items-center justify-between">
-        <div className="text-sm text-muted">Seguidores del período</div>
+        <div className="text-sm text-muted-foreground">Seguidores del período</div>
       </div>
 
       <div className="mt-2">
@@ -68,7 +68,7 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
           {delta !== null ? (
             <div
               className={`flex items-center gap-0.5 text-xs ${
-                isUp ? "text-green-500" : isDown ? "text-red-400" : "text-muted"
+                isUp ? "text-green-500" : isDown ? "text-red-400" : "text-muted-foreground"
               }`}
             >
               {isUp ? <ArrowUp className="size-3" /> : isDown ? <ArrowDown className="size-3" /> : null}
@@ -76,7 +76,7 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
             </div>
           ) : null}
         </div>
-        <p className="text-xs text-muted">seguidores ganados en el período</p>
+        <p className="text-xs text-muted-foreground">seguidores ganados en el período</p>
       </div>
 
       <div ref={containerRef} className="mt-4 h-[44px] w-full overflow-hidden">

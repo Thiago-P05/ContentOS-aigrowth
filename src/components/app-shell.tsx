@@ -129,14 +129,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             </svg>
           </div>
           <span className="font-semibold text-foreground">AI Growth</span>
-          <ChevronDown className="ml-auto size-4 text-muted" />
+          <ChevronDown className="ml-auto size-4 text-muted-foreground" />
         </div>
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-2 py-4">
           {NAV_SECTIONS.map((section) => (
             <div key={section.title} className="mb-4">
-              <div className="mb-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted">
+              <div className="mb-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
                 {section.title}
               </div>
               <ul className="space-y-0">
@@ -151,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           "flex items-center gap-3 px-3 py-2 text-sm transition-colors",
                           active
                             ? "bg-surface-elevated text-foreground"
-                            : "text-muted hover:bg-surface-elevated hover:text-foreground",
+                            : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
                         )}
                       >
                         <Icon className="size-4 shrink-0" />
@@ -173,7 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <form action="/api/auth/logout" method="post">
             <button
               type="submit"
-              className="flex w-full items-center gap-2 px-2 py-1.5 text-sm text-muted transition-colors hover:bg-surface-elevated hover:text-foreground"
+              className="flex w-full items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
             >
               <LogOut className="size-4 shrink-0" />
               <span>Salir</span>
@@ -190,7 +190,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setSidebarHidden(false)}
-              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              className="hidden lg:flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
               aria-label="Mostrar navegación"
             >
               <PanelRightOpen className="size-4" />
@@ -199,7 +199,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setSidebarHidden(true)}
-              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              className="hidden lg:flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
               aria-label="Ocultar navegación"
             >
               <PanelRightClose className="size-4" />
@@ -208,7 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={toggle}
-            className="ml-auto flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+            className="ml-auto flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
             aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
           >
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -232,7 +232,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href={item.href}
               className={cn(
                 "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
-                active ? "bg-surface-elevated text-foreground" : "text-muted",
+                active ? "bg-surface-elevated text-foreground" : "text-muted-foreground",
               )}
             >
               <Icon className="size-[18px]" />

@@ -99,7 +99,7 @@ export function AgentSettingsForm({
         <div className="flex items-start justify-between gap-4 bg-card p-4">
           <div>
             <p className="text-[13px] font-medium text-foreground">Analisis de contenido</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted">
+            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
               Genera insights en cada full sync para esta cuenta.
             </p>
           </div>
@@ -114,7 +114,7 @@ export function AgentSettingsForm({
         <div className="flex items-start justify-between gap-4 bg-card p-4">
           <div>
             <p className="text-[13px] font-medium text-foreground">Transcripcion</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted">
+            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
               Se ejecuta solo cuando la plataforma entrega un video descargable.
             </p>
           </div>

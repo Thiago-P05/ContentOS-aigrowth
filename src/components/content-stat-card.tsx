@@ -59,7 +59,7 @@ export function ContentStatCard({ label, value, metricKey, index = 0 }: Props) {
         index > 0 && "border-l-0",
       )}
     >
-      <div className="flex items-center gap-2 text-xs text-muted">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <Icon className="size-3.5 shrink-0" />
         <span>{label}</span>
       </div>

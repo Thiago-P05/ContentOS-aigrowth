@@ -17,7 +17,7 @@ export function StatusBadge({ status }: { status: string }) {
     <span
       className={cn(
         "inline-flex items-center gap-1.5 text-[12px]",
-        status === "running" ? "text-foreground" : "text-secondary",
+        status === "running" ? "text-foreground" : "text-muted-foreground",
       )}
     >
       <span

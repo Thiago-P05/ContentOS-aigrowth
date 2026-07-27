@@ -57,7 +57,7 @@ export function MetricCard({
         ) : null}
       </CardHeader>
 
-      <CardFooter className="mt-auto min-h-10 text-[11px] leading-relaxed text-secondary">
+      <CardFooter className="mt-auto min-h-10 text-[11px] leading-relaxed text-muted-foreground">
         {compLabel ? (
           <div className="flex items-center gap-1.5">
             {isUp && <TrendingUp size={11} className="comparison-up flex-shrink-0" />}

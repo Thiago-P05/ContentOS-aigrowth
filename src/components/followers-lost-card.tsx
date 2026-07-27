@@ -23,7 +23,7 @@ function SparkTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   const item = payload[0];
   return (
     <div className="border border-border bg-card px-2.5 py-1.5 shadow-lg">
-      <p className="text-[10px] text-muted">{item.payload.date}</p>
+      <p className="text-[10px] text-muted-foreground">{item.payload.date}</p>
       <p className="text-xs font-medium text-red-400">
         -{formatCompactNumber(item.value)} seguidores
       </p>
@@ -46,7 +46,7 @@ export function FollowersLostCard({ followersLost, series }: Props) {
   return (
     <div className="border-r border-border p-4">
       <div className="flex items-center justify-between">
-        <div className="text-sm text-muted">Seguidores perdidos</div>
+        <div className="text-sm text-muted-foreground">Seguidores perdidos</div>
       </div>
 
       <div className="mt-2">
@@ -60,7 +60,7 @@ export function FollowersLostCard({ followersLost, series }: Props) {
             </div>
           ) : null}
         </div>
-        <p className="text-xs text-muted">seguidores perdidos en el período</p>
+        <p className="text-xs text-muted-foreground">seguidores perdidos en el período</p>
       </div>
 
       <div ref={containerRef} className="mt-4 h-[44px] w-full overflow-hidden">

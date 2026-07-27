@@ -59,14 +59,14 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
     <div>
       <div className="mb-4 flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-[#b3f36d]" />
-        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
           Analisis de IA
         </p>
       </div>
 
       <div className="glass-panel rounded-[var(--r-md)] px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-foreground">
               <BrainCircuit className="size-3" />
               {statusLabel}
@@ -85,7 +85,7 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
             </p>
 
             {evidenceNote ? (
-              <p className="rounded-[var(--r-sm)] border border-line bg-surface-elevated/60 px-3 py-2 text-[11px] leading-5 text-muted">
+              <p className="rounded-[var(--r-sm)] border border-line bg-surface-elevated/60 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
                 {evidenceNote}
               </p>
             ) : null}
@@ -99,7 +99,7 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
 
             {insight.hooks.length > 0 || insight.hookAssessment ? (
               <div className="rounded-[var(--r-sm)] border border-line bg-surface-elevated/60 px-3 py-3">
-                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-secondary">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">
                   Hook
                 </p>
                 {insight.hooks.length > 0 ? (
@@ -108,7 +108,7 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
                   </p>
                 ) : null}
                 {insight.hookAssessment ? (
-                  <p className="mt-2 text-[11px] leading-5 text-muted">
+                  <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
                     {insight.hookAssessment}
                   </p>
                 ) : null}
@@ -119,7 +119,7 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
         ) : null}
 
         {!insight && status === "pending" ? (
-          <p className="mt-4 text-[13px] text-muted">
+          <p className="mt-4 text-[13px] text-muted-foreground">
             El analisis se generara en la proxima sincronizacion.
           </p>
         ) : null}

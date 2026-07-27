@@ -58,7 +58,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
 
   return (
     <div className="border-r border-border p-4">
-      <div className="mb-4 text-sm text-muted">Views por Red Social</div>
+      <div className="mb-4 text-sm text-muted-foreground">Views por Red Social</div>
 
       <div className="flex items-center gap-6">
         <div className="relative" style={{ width: 140, height: 140 }}>
@@ -96,7 +96,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
             <span className="text-xl font-semibold text-foreground">
               {formatCompactNumber(total)}
             </span>
-            <span className="text-[10px] text-muted">total views</span>
+            <span className="text-[10px] text-muted-foreground">total views</span>
           </div>
         </div>
 
@@ -104,7 +104,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
           {displayData.map((item: SliceItem) => (
             <div key={item.name} className="flex items-center gap-2">
               <div className="size-3 shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="text-sm text-muted">{item.name}</span>
+              <span className="text-sm text-muted-foreground">{item.name}</span>
               <span className="text-sm font-medium text-foreground">
                 {formatCompactNumber(item.value)}
               </span>

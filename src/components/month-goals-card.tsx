@@ -38,7 +38,7 @@ function GoalProgress({
         <p className="text-[12px] font-medium text-foreground">{label}</p>
         <p className="text-[12px] text-[#71717A]">{displayProgress}</p>
       </div>
-      <p className="mb-3 font-mono text-[11px] tracking-normal text-secondary tabular-nums">
+      <p className="mb-3 font-mono text-[11px] tracking-normal text-muted-foreground tabular-nums">
         {formatDashboardMetricValue(metricKey, current)} de {formatDashboardMetricValue(metricKey, target)}
       </p>
       <div className="h-[3px] w-full overflow-hidden rounded-[9999px] bg-line">
@@ -217,7 +217,7 @@ export function MonthGoalsCard({
 
         {isEditing ? (
           <div className="flex flex-col gap-2.5">
-            <label className="block text-[10px] uppercase tracking-[0.1em] text-muted">
+            <label className="block text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
               Meta de views
               <input
                 type="number"
@@ -233,7 +233,7 @@ export function MonthGoalsCard({
                 className="ds-input mt-1 px-2.5 py-2 text-[12px]"
               />
             </label>
-            <label className="block text-[10px] uppercase tracking-[0.1em] text-muted">
+            <label className="block text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
               Meta de seguidores
               <input
                 type="number"

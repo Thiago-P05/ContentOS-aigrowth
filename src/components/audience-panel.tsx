@@ -19,17 +19,17 @@ function BreakdownColumn({
 
   return (
     <div className="panel-elevated rounded-[var(--r-md)] p-4">
-      <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">{title}</p>
+      <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted-foreground">{title}</p>
       {items.length === 0 ? (
-        <p className="mt-4 text-[12px] text-muted">Sin datos.</p>
+        <p className="mt-4 text-[12px] text-muted-foreground">Sin datos.</p>
       ) : (
         <div className="mt-4 space-y-3">
           {items.map((item, i) => (
             <div key={title + "-" + item.label}>
               <div className="mb-1.5 flex items-center justify-between gap-3 text-[12px]">
                 <span className="truncate font-medium text-foreground">{item.label}</span>
-                <span className="shrink-0 text-[11px] tabular-nums text-muted">
-                  {formatCompactNumber(item.value)} <span className="text-secondary">{formatPercent(item.share)}</span>
+                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                  {formatCompactNumber(item.value)} <span className="text-muted-foreground">{formatPercent(item.share)}</span>
                 </span>
               </div>
               <div className="h-[3px] overflow-hidden rounded-full bg-line">
@@ -53,27 +53,27 @@ export function AudiencePanel({ audience, selectedPlatform, error }: AudiencePan
   return (
     <article className="glass-panel rounded-[var(--r-lg)] p-5 sm:p-6">
       <div>
-        <p className="font-mono text-[8.5px] uppercase tracking-[0.34em] text-muted">Publico</p>
+        <p className="font-mono text-[8.5px] uppercase tracking-[0.34em] text-muted-foreground">Publico</p>
         <p className="mt-2 text-[1.5rem] font-semibold tracking-[-0.05em] text-foreground">
           Audiencia y demografia
         </p>
-        <p className="mt-2 max-w-3xl text-[13px] leading-7 text-muted">
+        <p className="mt-2 max-w-3xl text-[13px] leading-7 text-muted-foreground">
           Pais, ciudad, provincia, genero y edad del publico disponible por plataforma.
         </p>
       </div>
 
       {!audience ? (
         <div className="mt-6 rounded-[var(--r-md)] border border-dashed border-line px-6 py-14 text-center">
-          <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted">
+          <p className="font-mono text-[8.5px] uppercase tracking-[0.28em] text-muted-foreground">
             {getPlatformLabel(selectedPlatform)}
           </p>
           {error ? (
             <>
-              <p className="mt-4 text-[14px] text-muted">No se pudieron cargar los datos demograficos.</p>
-              <p className="mt-2 font-mono text-[11px] text-muted/60">{error}</p>
+              <p className="mt-4 text-[14px] text-muted-foreground">No se pudieron cargar los datos demograficos.</p>
+              <p className="mt-2 font-mono text-[11px] text-muted-foreground/60">{error}</p>
             </>
           ) : (
-            <p className="mt-4 text-[14px] text-muted">
+            <p className="mt-4 text-[14px] text-muted-foreground">
               Todavia no hay datos demograficos disponibles para esta plataforma.
             </p>
           )}
@@ -82,21 +82,21 @@ export function AudiencePanel({ audience, selectedPlatform, error }: AudiencePan
         <>
           <div className="mt-6 grid gap-3 xl:grid-cols-3">
             <div className="panel-elevated rounded-[var(--r-md)] p-4">
-              <p className="font-mono text-[8.5px] uppercase tracking-[0.24em] text-muted">Plataforma</p>
+              <p className="font-mono text-[8.5px] uppercase tracking-[0.24em] text-muted-foreground">Plataforma</p>
               <p className="mt-3 text-[1rem] font-medium text-foreground">{audience.sourceLabel}</p>
             </div>
             <div className="panel-elevated rounded-[var(--r-md)] p-4">
-              <p className="font-mono text-[8.5px] uppercase tracking-[0.24em] text-muted">Seguidores totales</p>
+              <p className="font-mono text-[8.5px] uppercase tracking-[0.24em] text-muted-foreground">Seguidores totales</p>
               <p className="mt-2 text-[2.5rem] font-semibold leading-none tracking-[-0.06em] text-foreground">
                 {formatCompactNumber(audience.totalFollowers)}
               </p>
             </div>
             <div className="panel-elevated rounded-[var(--r-md)] p-4">
-              <p className="font-mono text-[8.5px] uppercase tracking-[0.24em] text-muted">Pais principal</p>
+              <p className="font-mono text-[8.5px] uppercase tracking-[0.24em] text-muted-foreground">Pais principal</p>
               <p className="mt-3 text-[1rem] font-medium text-foreground">
                 {audience.countries[0]?.label ?? "Sin dato"}
               </p>
-              <p className="mt-1 text-[12px] text-muted">
+              <p className="mt-1 text-[12px] text-muted-foreground">
                 {audience.countries[0] ? formatPercent(audience.countries[0].share) + " del publico" : "Sin dato"}
               </p>
             </div>

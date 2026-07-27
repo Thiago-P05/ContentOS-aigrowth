@@ -57,7 +57,7 @@ export function AccountViewsChart({
 
   return (
     <div className="p-4">
-      <div className="mb-4 text-sm text-muted">Views por Cuenta - {platformLabel}</div>
+      <div className="mb-4 text-sm text-muted-foreground">Views por Cuenta - {platformLabel}</div>
 
       <div className="flex items-center gap-6">
         <div className="relative" style={{ width: 140, height: 140 }}>
@@ -95,7 +95,7 @@ export function AccountViewsChart({
             <span className="text-xl font-semibold text-foreground">
               {formatCompactNumber(totalViews || total)}
             </span>
-            <span className="text-[10px] text-muted">total views</span>
+            <span className="text-[10px] text-muted-foreground">total views</span>
           </div>
         </div>
 
@@ -103,7 +103,7 @@ export function AccountViewsChart({
           {data.map((item) => (
             <div key={item.name} className="flex items-center gap-2">
               <div className="size-3 shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="max-w-[120px] truncate text-sm text-muted">{item.name}</span>
+              <span className="max-w-[120px] truncate text-sm text-muted-foreground">{item.name}</span>
               <span className="text-sm font-medium text-foreground">
                 {formatCompactNumber(item.value)}
               </span>

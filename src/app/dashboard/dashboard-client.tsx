@@ -133,7 +133,7 @@ function SegmentedSelector({
             className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
               isActive
                 ? "bg-[oklch(0.28_0_0)] text-foreground shadow-sm"
-                : "text-muted hover:text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {opt.label}
@@ -243,7 +243,7 @@ export function DashboardClient({
           />
           <button
             type="button"
-            className="flex size-9 items-center justify-center border border-border border-l-0 bg-secondary text-muted transition hover:text-foreground"
+            className="flex size-9 items-center justify-center border border-border border-l-0 bg-secondary text-muted-foreground transition hover:text-foreground"
           >
             <MoreHorizontal className="size-4" />
           </button>

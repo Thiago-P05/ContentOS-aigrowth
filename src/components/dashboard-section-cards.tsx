@@ -59,7 +59,7 @@ const METRIC_ICONS: Partial<Record<DashboardTrendMetricKey, LucideIcon>> = {
 export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }: Props) {
   return (
     <div
-      className="grid animate-in delay-2"
+      className="grid ds-animate-in ds-delay-2"
       style={{ gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` }}
     >
       {cards.map((card, index) => {
@@ -89,7 +89,7 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
           >
             {/* Label row: icon + label left, delta right */}
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-muted">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 {Icon ? <Icon className="size-3.5 shrink-0" /> : null}
                 <span>{card.label}</span>
               </div>
@@ -97,7 +97,7 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
                 <div
                   className={cn(
                     "flex items-center gap-0.5 text-xs",
-                    compUp ? "text-green-500" : compDown ? "text-red-500" : "text-muted",
+                    compUp ? "text-green-500" : compDown ? "text-red-500" : "text-muted-foreground",
                   )}
                 >
                   {compUp ? (
@@ -108,7 +108,7 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
                   <span>{compLabel}</span>
                 </div>
               ) : card.hint ? (
-                <span className="text-[10px] text-muted">{card.hint}</span>
+                <span className="text-[10px] text-muted-foreground">{card.hint}</span>
               ) : null}
             </div>
 

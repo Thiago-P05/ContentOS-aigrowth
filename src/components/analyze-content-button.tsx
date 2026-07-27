@@ -81,7 +81,7 @@ export function AnalyzeContentButton({
             : "Analizar"}
       </button>
       {message ? (
-        <p className={compact ? "text-[10px] leading-4 text-muted" : "text-[11px] text-muted"}>
+        <p className={compact ? "text-[10px] leading-4 text-muted-foreground" : "text-[11px] text-muted-foreground"}>
           {message}
         </p>
       ) : null}
