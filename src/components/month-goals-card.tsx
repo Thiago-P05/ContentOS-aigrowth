@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 type GoalsDraft = {
   viewsTarget: string;
@@ -219,7 +220,7 @@ export function MonthGoalsCard({
           <div className="flex flex-col gap-2.5">
             <label className="block text-label uppercase tracking-label text-muted-foreground">
               Meta de views
-              <input
+              <Input
                 type="number"
                 min={1}
                 step={1}
@@ -230,12 +231,12 @@ export function MonthGoalsCard({
                     viewsTarget: event.target.value,
                   }))
                 }
-                className="ds-input mt-1 px-2.5 py-2 text-body-sm"
+                className="mt-1 text-body-sm"
               />
             </label>
             <label className="block text-label uppercase tracking-label text-muted-foreground">
               Meta de seguidores
-              <input
+              <Input
                 type="number"
                 min={1}
                 step={1}
@@ -246,7 +247,7 @@ export function MonthGoalsCard({
                     followersTarget: event.target.value,
                   }))
                 }
-                className="ds-input mt-1 px-2.5 py-2 text-body-sm"
+                className="mt-1 text-body-sm"
               />
             </label>
             <div className="flex items-center gap-2">

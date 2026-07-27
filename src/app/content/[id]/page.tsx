@@ -68,7 +68,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
 
   return (
     <div className="space-y-4 py-1">
-      <section className="ds-animate-in border border-border bg-card p-5 sm:p-6">
+      <section className="ds-animate-in rounded-lg border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
           <div className="flex min-w-0 flex-1 gap-4">
             <div className="min-w-0 space-y-3">
@@ -123,7 +123,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
             </p>
           </div>
           <div
-            className="grid w-full"
+            className="grid w-full overflow-hidden rounded-lg"
             style={{ gridTemplateColumns: `repeat(${mainMetricCards.length}, minmax(0, 1fr))` }}
           >
             {mainMetricCards.map((metric, i) => (
@@ -141,7 +141,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
         {/* Analisis secundario */}
         <div>
           <div className="mb-3 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 bg-muted" />
+            <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />
             <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">
               Analisis secundario
             </p>
@@ -154,7 +154,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
               const secondaryCards = secondaryMetricGroups.flatMap((group) => group.cards);
               return (
                 <div
-                  className="grid w-full"
+                  className="grid w-full overflow-hidden rounded-lg"
                   style={{ gridTemplateColumns: `repeat(${secondaryCards.length}, minmax(0, 1fr))` }}
                 >
                   {secondaryCards.map((card, i) => (
@@ -174,7 +174,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
       </div>
 
       <section className="ds-animate-in ds-delay-1 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <article className="border border-border bg-card p-5 sm:p-6">
+        <article className="rounded-lg border border-border bg-card p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">

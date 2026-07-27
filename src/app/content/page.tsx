@@ -4,7 +4,9 @@ import {
   MessageCircle,
   Play,
 } from "lucide-react";
+import type * as React from "react";
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import {
@@ -146,20 +148,14 @@ function getAnalysisStatusLabel(status: AnalysisStatus, hasInsight: boolean) {
   }
 }
 
-function getAnalysisStatusClass(status: AnalysisStatus, hasInsight: boolean) {
-  if (status === "fallback") {
-    return "ds-status-pending";
-  }
-
-  if (hasInsight || status === "ready") {
-    return "ds-status-ready";
-  }
-
-  if (status === "failed") {
-    return "ds-status-failed";
-  }
-
-  return "bg-surface-elevated text-muted-foreground shadow-[var(--shadow-ring-light)]";
+function getAnalysisStatusVariant(
+  status: AnalysisStatus,
+  hasInsight: boolean,
+): React.ComponentProps<typeof Badge>["variant"] {
+  if (status === "fallback") return "warning";
+  if (hasInsight || status === "ready") return "success";
+  if (status === "failed") return "destructive";
+  return "secondary";
 }
 
 
@@ -370,7 +366,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const title = item.title ?? item.caption ?? "Contenido sin titulo";
               const ageLabel = getPublishedAgeLabel(item.publishedAt);
               const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, item.hasInsight);
-              const analysisClass = getAnalysisStatusClass(item.analysisStatus, item.hasInsight);
+              const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
 
               return (
                 <article
@@ -415,10 +411,10 @@ export default async function ContentPage({ searchParams }: PageProps) {
 
                     {/* Analysis badge */}
                     <div>
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-micro ${analysisClass}`}>
-                        <BrainCircuit className="size-3" />
+                      <Badge variant={analysisVariant}>
+                        <BrainCircuit />
                         {analysisLabel}
-                      </span>
+                      </Badge>
                     </div>
 
                     {/* Metrics — 3 stat cards in a row */}

@@ -1,4 +1,6 @@
-﻿export function SetupChecklist({
+﻿import { Badge } from "@/components/ui/badge";
+
+export function SetupChecklist({
   missingEnv,
   setupIssues = [],
 }: {
@@ -19,12 +21,9 @@
 
         <div className="flex flex-wrap gap-2">
           {missingEnv.map((key) => (
-            <span
-              key={key}
-              className="ds-pill font-mono text-caption"
-            >
+            <Badge key={key} variant="success" className="font-mono">
               {key}
-            </span>
+            </Badge>
           ))}
           {setupIssues.map((issue) => (
             <span

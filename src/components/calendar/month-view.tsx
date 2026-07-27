@@ -8,6 +8,7 @@ import { clsx } from "clsx";
 import { PublishModal } from "./publish-modal";
 import { PlatformIcon } from "@/components/platform-icon";
 import type { PlatformConnection, ContentListItem } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 export function MonthView({ connections, items = [] }: { connections: PlatformConnection[], items?: ContentListItem[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -40,24 +41,21 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
           </h2>
         </div>
         <div className="flex items-center space-x-2">
-          <button onClick={today} className="ds-button-secondary px-3 py-1 text-sm">
+          <Button onClick={today} variant="secondary" size="sm">
             Hoy
-          </button>
-          <div className="flex items-center overflow-hidden rounded-sm bg-surface shadow-[var(--shadow-ring-light)]">
-            <button onClick={prevMonth} className="p-2 transition-colors hover:bg-surface-elevated">
-              <ChevronLeft className="h-4 w-4 text-muted-foreground hover:text-foreground" />
-            </button>
-            <button onClick={nextMonth} className="p-2 hover:bg-surface-elevated transition-colors">
-              <ChevronRight className="h-4 w-4 text-muted-foreground hover:text-foreground" />
-            </button>
+          </Button>
+          <div className="flex items-center overflow-hidden rounded-md bg-surface shadow-[var(--shadow-ring-light)]">
+            <Button onClick={prevMonth} variant="ghost" size="icon" className="rounded-none" aria-label="Mes anterior">
+              <ChevronLeft />
+            </Button>
+            <Button onClick={nextMonth} variant="ghost" size="icon" className="rounded-none" aria-label="Mes siguiente">
+              <ChevronRight />
+            </Button>
           </div>
-          <button 
-            onClick={() => handleOpenModal(null)}
-            className="ds-button-primary ml-4 px-4 py-1.5 text-sm"
-          >
-            <Plus className="h-4 w-4" />
+          <Button onClick={() => handleOpenModal(null)} className="ml-4">
+            <Plus />
             Programar
-          </button>
+          </Button>
         </div>
       </div>
 

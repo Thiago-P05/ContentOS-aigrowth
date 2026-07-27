@@ -469,11 +469,6 @@
    These live in @layer components so Tailwind utilities can override them.
 --------------------------------------------------------------------------- */
 @layer components {
-  .ds-page {
-    width: 100%;
-    max-width: none;
-    margin: 0 auto;
-  }
 
   .ds-card,
   .glass-panel {
@@ -498,90 +493,13 @@
     box-shadow: var(--shadow-border);
   }
 
-  .ds-button-primary,
-  .primary-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 34px;
-    border-radius: var(--r-md);
-    background: var(--foreground);
-    color: var(--background);
-    box-shadow: var(--shadow-border);
-    font-size: var(--text-lead);
-    font-weight: 500;
-    line-height: 1;
-    transition: opacity 0.15s ease;
-  }
 
-  .ds-button-primary:hover,
-  .primary-button:hover {
-    opacity: 0.86;
-  }
 
-  .ds-button-secondary,
-  .secondary-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 34px;
-    border-radius: var(--r-md);
-    background: var(--secondary);
-    color: var(--foreground);
-    border: 0;
-    box-shadow: var(--shadow-ring-light);
-    font-size: var(--text-lead);
-    font-weight: 500;
-    line-height: 1;
-    transition: background-color 0.15s ease;
-  }
 
-  .ds-button-secondary:hover,
-  .secondary-button:hover {
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
 
-  .ds-pill,
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 22px;
-    padding: 0 10px;
-    border-radius: var(--r-pill);
-    border: 0;
-    background: var(--success-bg);
-    color: var(--success);
-    box-shadow: color-mix(in srgb, var(--success) 24%, transparent) 0px 0px 0px 1px;
-    font-size: var(--text-body-sm);
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-  }
 
-  .pill--active {
-    background: var(--foreground);
-    color: var(--background);
-    box-shadow: var(--shadow-border);
-    font-weight: 600;
-  }
 
-  .ds-input {
-    width: 100%;
-    border: 0;
-    border-radius: var(--r-md);
-    background: var(--secondary);
-    color: var(--foreground);
-    box-shadow: var(--shadow-ring-light);
-    transition: box-shadow 0.15s ease;
-  }
 
-  .ds-input:focus {
-    box-shadow: var(--shadow-focus);
-  }
 
   .ds-label {
     font-family: var(--font-mono);
@@ -604,32 +522,11 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .ds-status-ready {
-    background: var(--success-bg);
-    color: var(--success);
-    box-shadow: color-mix(in srgb, var(--success) 24%, transparent) 0px 0px 0px 1px;
-  }
 
-  .ds-status-failed {
-    background: var(--danger-bg);
-    color: var(--danger);
-    box-shadow: color-mix(in srgb, var(--danger) 24%, transparent) 0px 0px 0px 1px;
-  }
 
-  .ds-status-pending {
-    background: var(--warning-bg);
-    color: var(--warning);
-    box-shadow: color-mix(in srgb, var(--warning) 24%, transparent) 0px 0px 0px 1px;
-  }
 
   .modal-scrim { background: var(--scrim); }
 
-  .skeleton {
-    background: linear-gradient(90deg, var(--surface) 25%, var(--surface-elevated) 50%, var(--surface) 75%);
-    background-size: 200% 100%;
-    border-radius: var(--r-sm);
-    animation: shimmer 1.6s ease infinite;
-  }
 
   .status-dot {
     display: inline-block;

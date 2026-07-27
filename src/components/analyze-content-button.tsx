@@ -4,6 +4,7 @@ import { BrainCircuit, LoaderCircle, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { AnalysisStatus } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 export function AnalyzeContentButton({
   contentId,
@@ -59,15 +60,13 @@ export function AnalyzeContentButton({
 
   return (
     <div className={compact ? "flex flex-col gap-1.5" : "flex flex-wrap items-center gap-3"}>
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size={compact ? "sm" : "default"}
         disabled={isPending}
         onClick={analyze}
-        className={
-          compact
-            ? "secondary-button inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-caption font-medium disabled:cursor-not-allowed disabled:opacity-40"
-            : "secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-body-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
-        }
+        className={compact ? "w-full" : undefined}
       >
         {isPending ? (
           <LoaderCircle data-icon="inline-start" className="animate-spin" />
@@ -79,7 +78,7 @@ export function AnalyzeContentButton({
           : status === "failed" || status === "processing"
             ? "Reintentar"
             : "Analizar"}
-      </button>
+      </Button>
       {message ? (
         <p className={compact ? "text-label leading-4 text-muted-foreground" : "text-caption text-muted-foreground"}>
           {message}

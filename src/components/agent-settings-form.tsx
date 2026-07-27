@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export function AgentSettingsForm({
   connectionId,
@@ -96,15 +97,15 @@ export function AgentSettingsForm({
         <p className={cn("text-caption", message?.includes("guardada") ? "text-success" : "text-danger")}>
           {message}
         </p>
-        <button
+        <Button
           type="button"
+          variant="secondary"
           disabled={!hasChanges || isPending}
           onClick={saveSettings}
-          className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-body-sm font-medium disabled:cursor-not-allowed disabled:opacity-35"
         >
-          {isPending ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : null}
+          {isPending ? <LoaderCircle className="animate-spin" /> : null}
           Guardar cambios
-        </button>
+        </Button>
       </div>
     </div>
   );

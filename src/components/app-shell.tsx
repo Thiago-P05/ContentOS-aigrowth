@@ -217,7 +217,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8">
-          <div className="ds-page">{children}</div>
+          {children}
         </main>
       </div>
 

@@ -3,6 +3,7 @@ import { getInsightEvidenceModeNote } from "@/lib/ai/insight-display";
 import { formatDateTime } from "@/lib/format";
 import type { AIInsight, AnalysisStatus } from "@/lib/types";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 
 type Props = {
   insight: AIInsight | null;
@@ -67,10 +68,10 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
       <div className="glass-panel rounded-md px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-foreground">
-              <BrainCircuit className="size-3" />
+            <Badge variant="outline" className="uppercase tracking-caps">
+              <BrainCircuit />
               {statusLabel}
-            </span>
+            </Badge>
             {insight?.model ? <span>Modelo: {insight.model}</span> : null}
             {updatedAt ? <span>Actualizado: {formatDateTime(updatedAt)}</span> : null}
             {insight ? <span>Confianza: {Math.round(insight.confidence * 100)}%</span> : null}

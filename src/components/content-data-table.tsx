@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, FileText, MoreHorizontal, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -68,27 +70,14 @@ const PLATFORM_LABELS: Record<Platform, string> = {
 
 function KindBadge({ kind }: { kind: string }) {
   const k = kind.toLowerCase();
-  const base =
-    "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium";
-  if (k === "reel" || k === "video")
-    return (
-      <span className={`${base} border-success/20 bg-success/10 text-success`}>
-        <span className="size-1.5 rounded-full bg-success" />
-        {kind}
-      </span>
-    );
-  if (k === "carrusel")
-    return (
-      <span className={`${base} border-warning/20 bg-warning/10 text-warning`}>
-        <span className="size-1.5 rounded-full bg-warning" />
-        {kind}
-      </span>
-    );
+  const variant =
+    k === "reel" || k === "video" ? "success" : k === "carrusel" ? "warning" : "secondary";
+
   return (
-    <span className={`${base} border-border bg-surface-elevated text-muted-foreground`}>
-      <span className="size-1.5 rounded-full bg-muted-foreground" />
+    <Badge variant={variant}>
+      <span className="size-1.5 rounded-full bg-current" />
       {kind}
-    </span>
+    </Badge>
   );
 }
 
@@ -156,12 +145,12 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
           {/* Search */}
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
+            <Input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar..."
-              className="h-8 w-[180px] rounded-md bg-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground outline-none border border-border focus:border-border focus:ring-0"
+              className="w-[180px] rounded-md pl-8 text-xs"
             />
           </div>
 

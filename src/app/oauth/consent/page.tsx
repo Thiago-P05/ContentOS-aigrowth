@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAllowedSupabaseUser } from "@/lib/server-auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { Button } from "@/components/ui/button";
 
 type AuthorizationDetails = {
   authorization_id?: string;
@@ -58,8 +59,8 @@ export default async function OAuthConsentPage({
         <p className="mt-5 text-xs leading-5 text-muted-foreground">El agente puede leer briefs, metricas, analisis y transcripciones. No puede editar, publicar ni acceder a credenciales de cuentas.</p>
         <form action="/api/oauth/decision" method="POST" className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <input type="hidden" name="authorization_id" value={details.authorization_id ?? authorizationId} />
-          <button name="decision" value="deny" className="ds-button-secondary px-5 py-3 text-sm">Cancelar</button>
-          <button name="decision" value="approve" className="ds-button-primary px-5 py-3 text-sm">Autorizar acceso</button>
+          <Button name="decision" value="deny" variant="secondary" size="lg">Cancelar</Button>
+          <Button name="decision" value="approve" size="lg">Autorizar acceso</Button>
         </form>
       </section>
     </main>
