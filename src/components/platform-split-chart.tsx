@@ -3,6 +3,7 @@
 import { PieChart, Pie, Cell, Tooltip } from "recharts";
 import { formatCompactNumber } from "@/lib/format";
 import type { DashboardTrendMetricKey, Platform } from "@/lib/types";
+import { getPlatformColor, PLATFORM_LABELS } from "@/lib/platforms";
 
 type Props = {
   performanceTotals: Record<DashboardTrendMetricKey, number | null>;
@@ -11,18 +12,6 @@ type Props = {
 };
 
 type SliceItem = { name: string; value: number; color: string };
-
-const PLATFORM_COLORS: Record<Platform, string> = {
-  instagram: "#0EA5E9",
-  tiktok: "#06B6D4",
-  youtube: "#EF4444",
-};
-
-const PLATFORM_LABELS: Record<Platform, string> = {
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  youtube: "YouTube",
-};
 
 export function PlatformSplitChart({ performanceTotals, platform, platformBreakdown }: Props) {
   const totalViews = performanceTotals.views ?? 0;
@@ -36,7 +25,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
     const rawData = platformBreakdown.map((b) => ({
       name: PLATFORM_LABELS[b.platform] ?? b.platform,
       value: Math.round((b.count / totalCount) * totalViews),
-      color: PLATFORM_COLORS[b.platform] ?? "#6b7280",
+      color: getPlatformColor(b.platform),
     }));
     const hasAnyValue = rawData.some((d) => d.value > 0);
     displayData = hasAnyValue
@@ -44,13 +33,13 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
       : platformBreakdown.map((b) => ({
           name: PLATFORM_LABELS[b.platform] ?? b.platform,
           value: b.count || 1,
-          color: PLATFORM_COLORS[b.platform] ?? "#6b7280",
+          color: getPlatformColor(b.platform),
         }));
   } else {
     displayData = [{
       name: PLATFORM_LABELS[platform],
       value: totalViews || 1,
-      color: PLATFORM_COLORS[platform],
+      color: getPlatformColor(platform),
     }];
   }
 
@@ -96,7 +85,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
             <span className="text-xl font-semibold text-foreground">
               {formatCompactNumber(total)}
             </span>
-            <span className="text-[10px] text-muted-foreground">total views</span>
+            <span className="text-label text-muted-foreground">total views</span>
           </div>
         </div>
 

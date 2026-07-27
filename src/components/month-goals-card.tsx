@@ -35,13 +35,13 @@ function GoalProgress({
   return (
     <div className="flex w-full flex-col">
       <div className="mb-1.5 flex items-center justify-between">
-        <p className="text-[12px] font-medium text-foreground">{label}</p>
-        <p className="text-[12px] text-[#71717A]">{displayProgress}</p>
+        <p className="text-body-sm font-medium text-foreground">{label}</p>
+        <p className="text-body-sm text-muted-foreground">{displayProgress}</p>
       </div>
-      <p className="mb-3 font-mono text-[11px] tracking-normal text-muted-foreground tabular-nums">
+      <p className="mb-3 font-mono text-caption tracking-normal text-muted-foreground tabular-nums">
         {formatDashboardMetricValue(metricKey, current)} de {formatDashboardMetricValue(metricKey, target)}
       </p>
-      <div className="h-[3px] w-full overflow-hidden rounded-[9999px] bg-line">
+      <div className="h-[3px] w-full overflow-hidden rounded-full bg-line">
         <div
           className="h-full rounded-full transition-all duration-500 ease-out"
           style={{ width: `${rawProgress}%`, backgroundColor: "var(--foreground)" }}
@@ -217,7 +217,7 @@ export function MonthGoalsCard({
 
         {isEditing ? (
           <div className="flex flex-col gap-2.5">
-            <label className="block text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+            <label className="block text-label uppercase tracking-label text-muted-foreground">
               Meta de views
               <input
                 type="number"
@@ -230,10 +230,10 @@ export function MonthGoalsCard({
                     viewsTarget: event.target.value,
                   }))
                 }
-                className="ds-input mt-1 px-2.5 py-2 text-[12px]"
+                className="ds-input mt-1 px-2.5 py-2 text-body-sm"
               />
             </label>
-            <label className="block text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+            <label className="block text-label uppercase tracking-label text-muted-foreground">
               Meta de seguidores
               <input
                 type="number"
@@ -246,7 +246,7 @@ export function MonthGoalsCard({
                     followersTarget: event.target.value,
                   }))
                 }
-                className="ds-input mt-1 px-2.5 py-2 text-[12px]"
+                className="ds-input mt-1 px-2.5 py-2 text-body-sm"
               />
             </label>
             <div className="flex items-center gap-2">

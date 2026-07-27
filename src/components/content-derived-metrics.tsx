@@ -79,14 +79,14 @@ export function ContentDerivedMetrics({
           <div
             key={item.key}
             className={[
-              "rounded-[var(--r-md)] border border-line bg-surface",
+              "rounded-md border border-line bg-surface",
               isCompact ? "px-3 py-3" : "px-4 py-4",
             ].join(" ")}
           >
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{item.label}</p>
+            <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">{item.label}</p>
             <p
               className={[
-                "mt-3 font-medium tracking-[-0.03em] text-foreground",
+                "mt-3 font-medium tracking-display text-foreground",
                 isCompact ? "text-[0.95rem]" : "text-[1.05rem]",
               ].join(" ")}
             >

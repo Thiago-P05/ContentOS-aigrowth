@@ -74,7 +74,7 @@ export function SyncButton({
         type="button"
         onClick={handleSync}
         disabled={!enabled || isPending}
-        className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+        className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-body font-medium text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
       >
         {isPending ? (
           <LoaderCircle className="size-3.5 animate-spin" />
@@ -87,10 +87,10 @@ export function SyncButton({
         <p
           className={
             status === "done"
-              ? "text-[12px] text-foreground"
+              ? "text-body-sm text-foreground"
               : status === "warning"
-                ? "text-[12px] text-amber-300"
-                : "text-[12px] text-red-400"
+                ? "text-body-sm text-warning"
+                : "text-body-sm text-danger"
           }
         >
           {message}

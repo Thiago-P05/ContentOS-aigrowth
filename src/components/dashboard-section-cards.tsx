@@ -84,7 +84,7 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
             className={cn(
               "border border-border bg-card p-4 text-left transition-colors hover:bg-surface-elevated",
               index > 0 && "border-l-0",
-              isActive && "bg-surface-elevated ring-1 ring-inset ring-green-500/50",
+              isActive && "bg-surface-elevated ring-1 ring-inset ring-success/50",
             )}
           >
             {/* Label row: icon + label left, delta right */}
@@ -97,7 +97,7 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
                 <div
                   className={cn(
                     "flex items-center gap-0.5 text-xs",
-                    compUp ? "text-green-500" : compDown ? "text-red-500" : "text-muted-foreground",
+                    compUp ? "text-success" : compDown ? "text-danger" : "text-muted-foreground",
                   )}
                 >
                   {compUp ? (
@@ -108,7 +108,7 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
                   <span>{compLabel}</span>
                 </div>
               ) : card.hint ? (
-                <span className="text-[10px] text-muted-foreground">{card.hint}</span>
+                <span className="text-label text-muted-foreground">{card.hint}</span>
               ) : null}
             </div>
 

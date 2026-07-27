@@ -39,7 +39,7 @@ function CustomTooltip({ active, payload, label, metricLabel, metricKey }: Custo
     <div className="border border-border bg-card px-3 py-2 shadow-lg">
       <p className="text-xs text-muted-foreground">{label}</p>
       <div className="mt-1 flex items-center gap-2">
-        <div className="size-2 bg-green-500" />
+        <div className="size-2 rounded-sm bg-series-views" />
         <span className="text-sm text-muted-foreground">{metricLabel}</span>
         <span className="text-sm font-medium text-foreground">
           {formatDashboardMetricValue(metricKey, payload[0].value)}
@@ -89,28 +89,28 @@ export function MetricAreaChart({ metric, points, platform: _platform }: Props) 
         >
           <defs>
             <linearGradient id="metricGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#22c55e" stopOpacity={0.4} />
-              <stop offset="50%" stopColor="#22c55e" stopOpacity={0.15} />
-              <stop offset="100%" stopColor="#22c55e" stopOpacity={0} />
+              <stop offset="0%" stopColor="var(--series-views)" stopOpacity={0.4} />
+              <stop offset="50%" stopColor="var(--series-views)" stopOpacity={0.15} />
+              <stop offset="100%" stopColor="var(--series-views)" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid
             strokeDasharray="3 3"
-            stroke="rgba(255,255,255,0.05)"
+            stroke="var(--chart-grid)"
             vertical={false}
           />
           <XAxis
             dataKey="date"
             axisLine={false}
             tickLine={false}
-            tick={{ fill: "rgba(255,255,255,0.35)", fontSize: 11 }}
+            tick={{ fill: "var(--chart-label)", fontSize: 11 }}
             tickMargin={10}
             interval={xAxisInterval}
           />
           <YAxis
             axisLine={false}
             tickLine={false}
-            tick={{ fill: "rgba(255,255,255,0.35)", fontSize: 11 }}
+            tick={{ fill: "var(--chart-label)", fontSize: 11 }}
             tickFormatter={(v) => formatDashboardAxisValue(metric, v)}
             tickMargin={10}
             width={56}
@@ -126,11 +126,11 @@ export function MetricAreaChart({ metric, points, platform: _platform }: Props) 
           <Area
             type="monotone"
             dataKey="value"
-            stroke="#22c55e"
+            stroke="var(--series-views)"
             strokeWidth={2}
             fill="url(#metricGradient)"
             dot={false}
-            activeDot={{ r: 4, fill: "#22c55e", stroke: "#22c55e" }}
+            activeDot={{ r: 4, fill: "var(--series-views)", stroke: "var(--series-views)" }}
             connectNulls={true}
           />
         </AreaChart>

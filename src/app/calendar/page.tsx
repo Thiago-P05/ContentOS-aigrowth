@@ -24,14 +24,14 @@ export default async function CalendarPage() {
       <div className="flex items-center justify-between">
         <div>
           <p className="ds-label">Calendario</p>
-          <h1 className="mt-2 text-[1.75rem] font-semibold tracking-[-1.28px] text-foreground">Content Calendar</h1>
+          <h1 className="mt-2 text-[1.75rem] font-semibold tracking-display text-foreground">Content Calendar</h1>
           <p className="text-sm text-muted-foreground mt-1">
             Organiza, agenda y programa tu contenido en un entorno centralizado.
           </p>
         </div>
       </div>
 
-      <div className="ds-card flex flex-1 flex-col overflow-hidden rounded-[var(--r-xl)]">
+      <div className="ds-card flex flex-1 flex-col overflow-hidden rounded-xl">
         <MonthView connections={connections} items={catalog} />
       </div>
     </main>

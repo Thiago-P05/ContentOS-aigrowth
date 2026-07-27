@@ -8,7 +8,7 @@ export default function CalendarLoading() {
       </section>
 
       <section className="animate-pulse">
-        <div className="ds-card min-h-[480px] rounded-[var(--r-xl)] bg-surface-elevated/30 p-4">
+        <div className="ds-card min-h-[480px] rounded-xl bg-surface-elevated/30 p-4">
           <div className="mb-4 flex items-center justify-between">
             <div className="h-6 w-40 rounded bg-surface-elevated" />
             <div className="flex gap-2">

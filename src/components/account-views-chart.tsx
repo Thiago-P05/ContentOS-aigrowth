@@ -13,8 +13,16 @@ type Props = {
   connectionViewTotals: Array<{ connectionId: string; views: number }>;
 };
 
-const CONNECTION_COLORS = ["#0EA5E9", "#06B6D4", "#14B8A6", "#38BDF8", "#67E8F9"];
-const IG_COLORS = ["#0EA5E9", "#06B6D4", "#14B8A6", "#38BDF8"];
+// Neutral categorical ramp from the Rhea preset — accounts carry no inherent
+// meaning, so they are distinguished by value rather than hue.
+const CONNECTION_COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+];
+const IG_COLORS = CONNECTION_COLORS.slice(0, 4);
 
 export function AccountViewsChart({
   performanceTotals,
@@ -95,7 +103,7 @@ export function AccountViewsChart({
             <span className="text-xl font-semibold text-foreground">
               {formatCompactNumber(totalViews || total)}
             </span>
-            <span className="text-[10px] text-muted-foreground">total views</span>
+            <span className="text-label text-muted-foreground">total views</span>
           </div>
         </div>
 

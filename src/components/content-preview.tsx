@@ -53,10 +53,10 @@ function PreviewCard({
 
   return (
     <article
-      className={`overflow-hidden rounded-[var(--r-md)] border border-line bg-surface-elevated ${frameClass}`}
+      className={`overflow-hidden rounded-md border border-line bg-surface-elevated ${frameClass}`}
     >
       <div
-        className={`flex items-center justify-center bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.035),transparent_58%)] px-5 py-5 ${mediaWrapperClass}`}
+        className={`flex items-center justify-center bg-[radial-gradient(circle_at_top,var(--glass-highlight),transparent_58%)] px-5 py-5 ${mediaWrapperClass}`}
       >
         {isVideo && asset.mediaUrl ? (
           <video
@@ -65,7 +65,7 @@ function PreviewCard({
             playsInline
             preload="metadata"
             poster={asset.thumbnailUrl ?? undefined}
-            className={`mx-auto max-w-full rounded-[var(--r-sm)] object-contain ${mediaClass}`}
+            className={`mx-auto max-w-full rounded-sm object-contain ${mediaClass}`}
           >
             <source src={asset.mediaUrl} />
           </video>
@@ -74,20 +74,20 @@ function PreviewCard({
           <img
             src={asset.mediaUrl ?? asset.thumbnailUrl ?? ""}
             alt={alt}
-            className={`mx-auto max-w-full rounded-[var(--r-sm)] object-contain ${mediaClass}`}
+            className={`mx-auto max-w-full rounded-sm object-contain ${mediaClass}`}
           />
         ) : (
-          <div className="px-6 text-center text-[13px] text-muted-foreground">
+          <div className="px-6 text-center text-body text-muted-foreground">
             La plataforma no devolvio una media utilizable para esta lamina.
           </div>
         )}
       </div>
 
       <div className="flex items-center justify-between border-t border-line px-3.5 py-3">
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        <span className="font-mono text-label uppercase tracking-caps text-muted-foreground">
           {index + 1 < 10 ? `0${index + 1}` : index + 1}
         </span>
-        <span className="text-[12px] text-muted-foreground">{isVideo ? "Video" : "Imagen"}</span>
+        <span className="text-body-sm text-muted-foreground">{isVideo ? "Video" : "Imagen"}</span>
       </div>
     </article>
   );
@@ -103,7 +103,7 @@ export function ContentPreview({
 
   if (assets.length === 0) {
     return (
-      <div className="rounded-[var(--r-md)] border border-dashed border-line px-6 py-14 text-center text-[13px] text-muted-foreground">
+      <div className="rounded-md border border-dashed border-line px-6 py-14 text-center text-body text-muted-foreground">
         La API de Instagram no devolvio una preview usable para esta pieza.
       </div>
     );
@@ -158,7 +158,7 @@ export function ContentPreview({
         ))}
       </div>
 
-      <p className="text-[12px] leading-6 text-muted-foreground">
+      <p className="text-body-sm leading-6 text-muted-foreground">
         La preview usa la URL de media o thumbnail disponible en la plataforma. Si una pieza vieja
         no carga, alcanza con volver a sincronizar para refrescarla.
       </p>

@@ -1,7 +1,7 @@
 # Plan: Rebranding completo con preset shadcn `b3XpoFP53I` (Rhea) + cierre del tema light
 
 **Creado:** 2026-07-27
-**Estado:** Borrador
+**Estado:** Implementado
 **Proyecto:** ContentOS
 **Pedido:** Aplicar el preset shadcn `b3XpoFP53I` a todo el proyecto (tipografía, bloques, objetos), manteniendo la paleta blanco/negro, y dejar el tema light completo y funcional.
 
@@ -422,3 +422,58 @@ Comparar `before/` vs `after/` en las 8 rutas × 2 temas. Revisar específicamen
 | Regresión visual difícil de detectar a ojo | Screenshots before/after en 8 rutas × 2 temas, capturadas **antes** de empezar. |
 
 **Sugerencia de commits** (uno por paso, para poder revertir granularmente): `0` baseline · `1` apply crudo · `2` globals reconciliado · `3` fuentes · `4` tipografía · `5` primitivos + cn · `6` colores · `7` text-secondary · `8` limpieza + docs.
+
+---
+
+## Notas de Implementación
+
+**Implementado:** 2026-07-27 · branch `rebrand/rhea`
+
+### Resumen
+
+Los 8 pasos se ejecutaron completos. El `apply` resultó menos destructivo de lo
+previsto para `globals.css` (cero tokens perdidos: fue aditivo) y más destructivo
+de lo previsto para `src/lib/utils.ts` (borró 6 helpers, restaurados).
+
+- **Preset**: `components.json` → `style: "radix-rhea"`; nuevas deps `shadcn`,
+  `radix-ui`, `tw-animate-css`; los 4 primitivos `ui/` reescritos en Rhea.
+- **globals.css** reestructurado a convención shadcn: `:root` = light,
+  `[data-theme="dark"]` = dark, `@custom-variant dark` apuntando al atributo.
+  Paridad verificada: 106 tokens en light, 94 en dark; los 12 de diferencia son
+  geometría y derivados.
+- **Tipografía**: 210 `text-[Npx]` → 7 tokens; 73 `tracking-[...]` → 5 tokens.
+- **Radius**: 0px → `0.625rem`; 60 `rounded-[var(--r-*)]` → utilities `rounded-*`.
+- **Colores**: 27 hexes de `dashboard-metrics.ts` → `var(--series-*)`; charts,
+  badges y plataformas tokenizados; `platforms.ts` centraliza el color por plataforma.
+- **Limpieza**: borrados `theme-toggle.tsx`, `testfile.tsx`, `metric-card.tsx`,
+  `trend-chart.tsx`; dep `geist` desinstalada; `src/hooks/` creado.
+
+### Desviaciones
+
+1. **Semántica de `--muted` / `--secondary`** (no estaba en el plan). Rhea las
+   define como superficies; el código las usaba como colores de texto en 235
+   sitios. Se adoptó la convención shadcn y se barrieron los 235 a
+   `text-muted-foreground`. Sin esto el texto quedaba invisible en ambos temas.
+   El plan solo contemplaba los 44 de `text-secondary`.
+2. **`--text-secondary` descartado**. Un token `--text-*` en `@theme` genera una
+   utility de *font-size*, así que habría colisionado con la escala tipográfica.
+3. **`.animate-in` y `.delay-1..6` renombrados a `ds-*`**. Al moverse a
+   `@layer components` dejaron de ganarle a `tw-animate-css` y al `delay-*` del
+   core de Tailwind. No estaba previsto.
+4. **14 slots de serie en vez de 12**. Las 27 métricas usaban 14 hues distintos;
+   se agregaron `--series-watch` y `--series-subs`.
+5. **Paleta categórica neutral**. Cuentas, países y edades pasaron a
+   `--chart-1..5` (grises del preset) en vez de hues propios, siguiendo
+   `chartColor: neutral` del preset.
+6. **`youtube-preview.tsx` sin tocar**, por decisión del usuario.
+7. **Baseline visual parcial**: sin password de Supabase el harness solo captura
+   `/login`. El estado previo es reproducible desde el commit `697c2e5`.
+
+### Validación
+
+`pnpm typecheck` OK · `pnpm lint` 0 errores (4 warnings preexistentes de vars sin
+usar) · `pnpm test` 147/147 en 42 archivos · `pnpm build` OK.
+
+Greps en cero: `text-[Npx]`, `tracking-[...]`, `text-muted`/`text-secondary`,
+`rgba(255,255,255,…)`, hexes y `oklch()` inline en `src/**/*.tsx`. Única excepción
+documentada: el rojo de marca del botón de YouTube.

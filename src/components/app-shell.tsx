@@ -136,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="flex-1 overflow-y-auto px-2 py-4">
           {NAV_SECTIONS.map((section) => (
             <div key={section.title} className="mb-4">
-              <div className="mb-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <div className="mb-2 px-3 text-label font-medium uppercase tracking-wider text-muted-foreground">
                 {section.title}
               </div>
               <ul className="space-y-0">
@@ -236,7 +236,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             >
               <Icon className="size-[18px]" />
-              <span className="max-w-full truncate font-mono text-[8.5px] uppercase tracking-[0.08em]">
+              <span className="max-w-full truncate font-mono text-micro uppercase tracking-label">
                 {item.label}
               </span>
             </Link>

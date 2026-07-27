@@ -75,23 +75,23 @@ export default async function ContentDetailPage({ params }: PageProps) {
               <div className="flex flex-wrap items-center gap-2.5">
                 <Link
                   href="/content"
-                  className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground transition hover:text-foreground"
+                  className="inline-flex items-center gap-1.5 text-body-sm text-muted-foreground transition hover:text-foreground"
                 >
                   <ArrowLeft className="size-3.5" />
                   Biblioteca
                 </Link>
-                <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">
+                <span className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
                   {getPlatformLabel(detail.item.platform)}
                 </span>
-                <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-muted-foreground">
                   {contentKind}
                 </span>
               </div>
 
-              <h1 className="text-[1.5rem] font-semibold tracking-[-0.04em] text-foreground sm:text-[1.9rem]">
+              <h1 className="text-[1.5rem] font-semibold tracking-display text-foreground sm:text-[1.9rem]">
                 {displayTitle}
               </h1>
-              <p className="text-[12px] text-muted-foreground">
+              <p className="text-body-sm text-muted-foreground">
                 Publicado el {formatDateTime(detail.item.publishedAt)}
               </p>
             </div>
@@ -102,7 +102,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
               href={detail.item.permalink}
               target="_blank"
               rel="noreferrer"
-              className="shrink-0 rounded-[var(--r-sm)] border border-line px-4 py-2 text-[13px] text-muted-foreground transition hover:border-line-strong hover:text-foreground"
+              className="shrink-0 rounded-sm border border-line px-4 py-2 text-body text-muted-foreground transition hover:border-line-strong hover:text-foreground"
             >
               <span className="inline-flex items-center gap-2">
                 Ver original
@@ -117,8 +117,8 @@ export default async function ContentDetailPage({ params }: PageProps) {
         {/* Metricas principales */}
         <div>
           <div className="mb-3 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 bg-green-500" />
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-success" />
+            <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">
               Metricas principales
             </p>
           </div>
@@ -142,13 +142,13 @@ export default async function ContentDetailPage({ params }: PageProps) {
         <div>
           <div className="mb-3 flex items-center gap-2">
             <span className="h-1.5 w-1.5 bg-muted" />
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+            <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">
               Analisis secundario
             </p>
           </div>
 
           {secondaryMetricGroups.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground">Sin metricas almacenadas.</p>
+            <p className="text-body text-muted-foreground">Sin metricas almacenadas.</p>
           ) : (
             (() => {
               const secondaryCards = secondaryMetricGroups.flatMap((group) => group.cards);
@@ -177,14 +177,14 @@ export default async function ContentDetailPage({ params }: PageProps) {
         <article className="border border-border bg-card p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+              <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">
                 Contenido
               </p>
-              <p className="mt-2 text-[1.1rem] font-semibold tracking-[-0.03em] text-foreground">
+              <p className="mt-2 text-[1.1rem] font-semibold tracking-display text-foreground">
                 {isYouTube ? "Vista del video" : "Vista del reel"}
               </p>
             </div>
-            <span className="text-[12px] text-muted-foreground">
+            <span className="text-body-sm text-muted-foreground">
               {previewAssets.length} {previewAssets.length === 1 ? "asset" : "assets"}
             </span>
           </div>

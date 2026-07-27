@@ -10,16 +10,16 @@ type Props = {
 };
 
 const INSTAGRAM_SLICES = [
-  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "#a78bfa" },
-  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "#22c55e" },
-  { key: "saves" as DashboardTrendMetricKey, label: "Guardados", color: "#38bdf8" },
-  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "#fb7185" },
+  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "var(--series-likes)" },
+  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "var(--series-comments)" },
+  { key: "saves" as DashboardTrendMetricKey, label: "Guardados", color: "var(--series-saves)" },
+  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "var(--series-shares)" },
 ];
 
 const TIKTOK_SLICES = [
-  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "#a78bfa" },
-  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "#22c55e" },
-  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "#fb7185" },
+  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "var(--series-likes)" },
+  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "var(--series-comments)" },
+  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "var(--series-shares)" },
 ];
 
 export function EngagementSplitChart({ performanceTotals, platform }: Props) {
@@ -87,7 +87,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
             <span className="text-lg font-semibold text-foreground">
               {formatCompactNumber(total)}
             </span>
-            <span className="text-[10px] text-muted-foreground">total</span>
+            <span className="text-label text-muted-foreground">total</span>
           </div>
         </div>
 

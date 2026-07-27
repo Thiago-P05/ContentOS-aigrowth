@@ -172,7 +172,7 @@ export function DashboardDateFilter({
       <button
         type="button"
         onClick={() => pushAnchor(currentAnchor)}
-        className="rounded-full border border-line bg-surface px-3.5 py-2 text-[12px] text-muted-foreground transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
+        className="rounded-full border border-line bg-surface px-3.5 py-2 text-body-sm text-muted-foreground transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
       >
         Actual
       </button>
@@ -182,7 +182,7 @@ export function DashboardDateFilter({
         <button
           type="button"
           onClick={openPicker}
-          className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 text-[12px] text-muted-foreground transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
+          className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 text-body-sm text-muted-foreground transition hover:border-line-strong hover:bg-surface-elevated hover:text-foreground"
         >
           <CalendarDays className="size-3.5" />
           Fecha: {formatDisplayDate(resolvedAnchor)}
@@ -193,7 +193,7 @@ export function DashboardDateFilter({
             <Card className="overflow-hidden" style={{ width: "296px" }}>
               <CardContent className="p-3">
                 {/* Range label */}
-                <p className="mb-3 text-[11px] text-muted-foreground">
+                <p className="mb-3 text-caption text-muted-foreground">
                   Rango activo:{" "}
                   <span className="font-medium text-foreground">
                     {getDashboardRangeLabel(range)}
@@ -212,7 +212,7 @@ export function DashboardDateFilter({
                   >
                     <ChevronLeft className="size-4" />
                   </button>
-                  <p className="text-[13px] font-medium text-foreground">
+                  <p className="text-body font-medium text-foreground">
                     {formatMonthLabel(visibleMonth)}
                   </p>
                   <button
@@ -232,7 +232,7 @@ export function DashboardDateFilter({
                   {WEEKDAY_LABELS.map((label) => (
                     <span
                       key={label}
-                      className="w-10 py-1 text-center text-[11px] font-medium text-muted-foreground"
+                      className="w-10 py-1 text-center text-caption font-medium text-muted-foreground"
                     >
                       {label}
                     </span>
@@ -264,7 +264,7 @@ export function DashboardDateFilter({
                         type="button"
                         onClick={() => applyDate(day)}
                         className={[
-                          "h-9 w-10 text-[12px] transition-colors focus:outline-none",
+                          "h-9 w-10 text-body-sm transition-colors focus:outline-none",
                           isRangeStart || isRangeEnd
                             ? "bg-foreground font-semibold text-background"
                             : isMiddle

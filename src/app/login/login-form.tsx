@@ -39,23 +39,23 @@ export function LoginForm({ next, initialError, setupMissing }: LoginFormProps) 
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="ds-card ds-animate-in w-full max-w-[460px] rounded-[var(--r-xl)] px-7 py-8 sm:px-9">
+      <div className="ds-card ds-animate-in w-full max-w-[460px] rounded-xl px-7 py-8 sm:px-9">
         <div className="space-y-3">
           <p className="ds-label">Acceso</p>
-          <h1 className="text-4xl font-semibold leading-none tracking-[-2.4px] text-foreground sm:text-[3.2rem]">Seguridad real</h1>
+          <h1 className="text-4xl font-semibold leading-none tracking-display text-foreground sm:text-[3.2rem]">Seguridad real</h1>
           <p className="max-w-[38ch] text-sm leading-6 text-muted-foreground">Inicia sesion con tu cuenta autorizada usando email y contrasena.</p>
         </div>
         <form onSubmit={handleSubmit} className="mt-8 space-y-4">
           <label className="block space-y-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Email</span>
+            <span className="font-mono text-label uppercase tracking-caps-wide text-muted-foreground">Email</span>
             <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" className="ds-input px-4 py-3 text-sm" placeholder="tu@email.com" disabled={isSubmitting} required />
           </label>
           <label className="block space-y-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Contrasena</span>
+            <span className="font-mono text-label uppercase tracking-caps-wide text-muted-foreground">Contrasena</span>
             <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" className="ds-input px-4 py-3 text-sm" placeholder="Tu contrasena" disabled={isSubmitting} required />
           </label>
-          {errorMessage ? <p className="rounded-[8px] bg-[var(--danger-bg)] px-4 py-3 text-sm text-danger shadow-[var(--shadow-ring-light)]">{errorMessage}</p> : null}
-          {setupMessage ? <p className="rounded-[8px] bg-surface-elevated px-4 py-3 text-sm text-muted-foreground shadow-[var(--shadow-ring-light)]">{setupMessage}</p> : null}
+          {errorMessage ? <p className="rounded-md bg-[var(--danger-bg)] px-4 py-3 text-sm text-danger shadow-[var(--shadow-ring-light)]">{errorMessage}</p> : null}
+          {setupMessage ? <p className="rounded-md bg-surface-elevated px-4 py-3 text-sm text-muted-foreground shadow-[var(--shadow-ring-light)]">{setupMessage}</p> : null}
           <button type="submit" disabled={isSubmitting || Boolean(setupMessage)} className="ds-button-primary w-full px-4 py-3 text-sm disabled:cursor-not-allowed disabled:bg-surface-elevated disabled:text-muted-foreground">
             {isSubmitting ? "Procesando..." : "Entrar"}
           </button>

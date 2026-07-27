@@ -65,8 +65,8 @@ export function AnalyzeContentButton({
         onClick={analyze}
         className={
           compact
-            ? "secondary-button inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-[11px] font-medium disabled:cursor-not-allowed disabled:opacity-40"
-            : "secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-40"
+            ? "secondary-button inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-caption font-medium disabled:cursor-not-allowed disabled:opacity-40"
+            : "secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-body-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
         }
       >
         {isPending ? (
@@ -81,7 +81,7 @@ export function AnalyzeContentButton({
             : "Analizar"}
       </button>
       {message ? (
-        <p className={compact ? "text-[10px] leading-4 text-muted-foreground" : "text-[11px] text-muted-foreground"}>
+        <p className={compact ? "text-label leading-4 text-muted-foreground" : "text-caption text-muted-foreground"}>
           {message}
         </p>
       ) : null}

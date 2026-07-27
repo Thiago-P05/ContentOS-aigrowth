@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { formatCompactNumber, formatDateOnly, formatPercent } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
+import { PLATFORM_TEXT_CLASSES } from "@/lib/platforms";
 import { metricValue } from "@/lib/utils";
 import type { ContentListItem, Platform } from "@/lib/types";
 
@@ -57,11 +58,7 @@ function sortItems(items: ContentListItem[], sort: SortKey): ContentListItem[] {
   });
 }
 
-const PLATFORM_COLORS: Record<Platform, string> = {
-  instagram: "text-pink-400",
-  tiktok: "text-cyan-400",
-  youtube: "text-red-400",
-};
+const PLATFORM_COLORS: Record<Platform, string> = PLATFORM_TEXT_CLASSES;
 
 const PLATFORM_LABELS: Record<Platform, string> = {
   instagram: "Instagram",
@@ -75,15 +72,15 @@ function KindBadge({ kind }: { kind: string }) {
     "inline-flex items-center gap-1.5 border px-2 py-0.5 text-xs font-medium";
   if (k === "reel" || k === "video")
     return (
-      <span className={`${base} border-green-500/20 bg-green-500/10 text-green-500`}>
-        <span className="size-1.5 bg-green-500" />
+      <span className={`${base} border-success/20 bg-success/10 text-success`}>
+        <span className="size-1.5 rounded-full bg-success" />
         {kind}
       </span>
     );
   if (k === "carrusel")
     return (
-      <span className={`${base} border-orange-500/20 bg-orange-500/10 text-orange-400`}>
-        <span className="size-1.5 bg-orange-400" />
+      <span className={`${base} border-warning/20 bg-warning/10 text-warning`}>
+        <span className="size-1.5 rounded-full bg-warning" />
         {kind}
       </span>
     );
@@ -103,7 +100,7 @@ function EngagementCell({ rate }: { rate: number | null }) {
     <span
       className={[
         "inline-flex items-center gap-1 font-mono tabular-nums",
-        isHigh ? "text-green-500" : isLow ? "text-red-400" : "text-foreground",
+        isHigh ? "text-success" : isLow ? "text-danger" : "text-foreground",
       ].join(" ")}
     >
       {isHigh ? <TrendingUp className="size-3.5" /> : isLow ? <TrendingDown className="size-3.5" /> : null}
@@ -143,13 +140,13 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                   type="button"
                   onClick={() => setSort(option.value)}
                   className={[
-                    "relative pb-1 text-[12px] font-medium transition-colors",
+                    "relative pb-1 text-body-sm font-medium transition-colors",
                     isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                   ].join(" ")}
                 >
                   {option.label}
                   {isActive && (
-                    <span className="absolute inset-x-0 bottom-0 h-px bg-green-500" />
+                    <span className="absolute inset-x-0 bottom-0 h-px bg-success" />
                   )}
                 </button>
               );
@@ -229,7 +226,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                           />
                         ) : null}
                       </div>
-                      <span className="max-w-[160px] truncate text-[13px] font-medium text-foreground">
+                      <span className="max-w-[160px] truncate text-body font-medium text-foreground">
                         {displayCaption}
                       </span>
                     </div>
@@ -245,23 +242,23 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                     </span>
                   </TableCell>
 
-                  <TableCell className="text-right font-mono text-[13px] tabular-nums text-foreground">
+                  <TableCell className="text-right font-mono text-body tabular-nums text-foreground">
                     {formatCompactNumber(views)}
                   </TableCell>
 
-                  <TableCell className="text-right font-mono text-[13px] tabular-nums text-muted-foreground">
+                  <TableCell className="text-right font-mono text-body tabular-nums text-muted-foreground">
                     {formatCompactNumber(interactions)}
                   </TableCell>
 
-                  <TableCell className="text-right font-mono text-[13px] tabular-nums text-muted-foreground">
+                  <TableCell className="text-right font-mono text-body tabular-nums text-muted-foreground">
                     {formatCompactNumber(comments)}
                   </TableCell>
 
-                  <TableCell className="text-right text-[13px]">
+                  <TableCell className="text-right text-body">
                     <EngagementCell rate={engRate} />
                   </TableCell>
 
-                  <TableCell className="hidden text-[12px] text-muted-foreground md:table-cell">
+                  <TableCell className="hidden text-body-sm text-muted-foreground md:table-cell">
                     {formatDateOnly(item.publishedAt)}
                   </TableCell>
 

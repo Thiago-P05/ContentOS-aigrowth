@@ -15,7 +15,7 @@ export default function ContentLoading() {
           {Array.from({ length: 8 }).map((_, index) => (
             <article
               key={index}
-              className="ds-card overflow-hidden rounded-[var(--r-lg)]"
+              className="ds-card overflow-hidden rounded-lg"
             >
               <div className="aspect-[4/5] bg-surface-elevated" />
               <div className="space-y-2 p-3">

@@ -98,8 +98,8 @@ export function AgentSettingsForm({
       <div className="grid gap-px border border-line bg-line lg:grid-cols-2">
         <div className="flex items-start justify-between gap-4 bg-card p-4">
           <div>
-            <p className="text-[13px] font-medium text-foreground">Analisis de contenido</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+            <p className="text-body font-medium text-foreground">Analisis de contenido</p>
+            <p className="mt-1 text-caption leading-5 text-muted-foreground">
               Genera insights en cada full sync para esta cuenta.
             </p>
           </div>
@@ -113,8 +113,8 @@ export function AgentSettingsForm({
 
         <div className="flex items-start justify-between gap-4 bg-card p-4">
           <div>
-            <p className="text-[13px] font-medium text-foreground">Transcripcion</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+            <p className="text-body font-medium text-foreground">Transcripcion</p>
+            <p className="mt-1 text-caption leading-5 text-muted-foreground">
               Se ejecuta solo cuando la plataforma entrega un video descargable.
             </p>
           </div>
@@ -128,14 +128,14 @@ export function AgentSettingsForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className={cn("text-[11px]", message?.includes("guardada") ? "text-success" : "text-danger")}>
+        <p className={cn("text-caption", message?.includes("guardada") ? "text-success" : "text-danger")}>
           {message}
         </p>
         <button
           type="button"
           disabled={!hasChanges || isPending}
           onClick={saveSettings}
-          className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-35"
+          className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-body-sm font-medium disabled:cursor-not-allowed disabled:opacity-35"
         >
           {isPending ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : null}
           Guardar cambios
