@@ -76,7 +76,7 @@ describe("fetchYouTubeVideos", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const { items, excludedVideoIds } = await fetchYouTubeVideos(connection);
+    const { items, excludedVideoIds, analytics } = await fetchYouTubeVideos(connection);
 
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
@@ -98,7 +98,14 @@ describe("fetchYouTubeVideos", () => {
       textAssets: [{ sourceType: "official_caption", content: "Descripcion", language: "es" }],
     });
     expect(excludedVideoIds).toEqual([]);
+    expect(analytics).toEqual({
+      requestedVideoCount: 2,
+      reportedVideoCount: 1,
+      warning: null,
+    });
     expect(fetchMock).toHaveBeenCalledTimes(5);
+    const analyticsUrl = new URL(fetchMock.mock.calls[4]![0] as string);
+    expect(analyticsUrl.searchParams.get("ids")).toBe("channel==UC123");
   });
 
   it("excluye videos no listados y devuelve sus IDs para removerlos del catalogo", async () => {
@@ -127,6 +134,11 @@ describe("fetchYouTubeVideos", () => {
     await expect(fetchYouTubeVideos(connection)).resolves.toEqual({
       items: [],
       excludedVideoIds: ["unlisted-1"],
+      analytics: {
+        requestedVideoCount: 0,
+        reportedVideoCount: 0,
+        warning: null,
+      },
     });
   });
 
@@ -178,6 +190,11 @@ describe("fetchYouTubeVideos", () => {
     await expect(fetchYouTubeVideos(connection)).resolves.toMatchObject({
       items: [{ externalId: "visible-video" }],
       excludedVideoIds: ["course-video", "another-hidden-video"],
+      analytics: {
+        requestedVideoCount: 1,
+        reportedVideoCount: 0,
+        warning: "YouTube Analytics no devolvio metricas por video para esta cuenta.",
+      },
     });
   });
 });

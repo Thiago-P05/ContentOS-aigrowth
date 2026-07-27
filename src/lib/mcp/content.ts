@@ -6,6 +6,7 @@ import type { AIInsight, ContentListItem, DashboardRange, Platform, PlatformFilt
 
 const SCRIPT_REFERENCE_LIMIT = 8;
 const TRANSCRIPT_EXCERPT_LIMIT = 1200;
+const MAX_THUMBNAIL_BYTES = 2_000_000;
 
 function compactText(value: string | null | undefined, maxLength: number) {
   const normalized = value?.replace(/\s+/g, " ").trim();
@@ -204,6 +205,69 @@ export async function getMcpTranscript(input: { contentId: string; offset: numbe
     status: detail.item.transcriptionStatus,
     transcript: excerpt,
     nextOffset,
+  };
+}
+
+export async function getMcpThumbnail(contentId: string) {
+  const detail = await getContentDetail(contentId);
+
+  if (!detail) {
+    throw new Error("No se encontro el contenido solicitado.");
+  }
+
+  if (detail.item.connectionId) {
+    await assertConnectionExists(detail.item.connectionId);
+  }
+
+  const thumbnailUrl = detail.item.thumbnailUrl;
+
+  if (!thumbnailUrl) {
+    throw new Error("El contenido no tiene una miniatura disponible.");
+  }
+
+  let sourceUrl: URL;
+  try {
+    sourceUrl = new URL(thumbnailUrl);
+  } catch {
+    throw new Error("La URL de la miniatura no es valida.");
+  }
+
+  if (sourceUrl.protocol !== "https:") {
+    throw new Error("La miniatura no usa una URL HTTPS segura.");
+  }
+
+  const response = await fetch(sourceUrl, {
+    headers: { Accept: "image/*" },
+    cache: "no-store",
+    redirect: "error",
+  });
+
+  if (!response.ok) {
+    throw new Error("No se pudo descargar la miniatura.");
+  }
+
+  const mimeType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  const declaredSize = Number(response.headers.get("content-length"));
+
+  if (!mimeType?.startsWith("image/")) {
+    throw new Error("La respuesta de la miniatura no es una imagen.");
+  }
+
+  if (Number.isFinite(declaredSize) && declaredSize > MAX_THUMBNAIL_BYTES) {
+    throw new Error("La miniatura supera el limite de 2 MB.");
+  }
+
+  const bytes = new Uint8Array(await response.arrayBuffer());
+
+  if (bytes.byteLength > MAX_THUMBNAIL_BYTES) {
+    throw new Error("La miniatura supera el limite de 2 MB.");
+  }
+
+  return {
+    contentId,
+    sourceUrl: sourceUrl.toString(),
+    mimeType,
+    data: Buffer.from(bytes).toString("base64"),
   };
 }
 

@@ -53,6 +53,7 @@ describe("ContentOS MCP server", () => {
       "search_content",
       "get_content_detail",
       "get_content_transcript",
+      "get_content_thumbnail",
       "get_performance_overview",
       "get_script_context",
     ]);

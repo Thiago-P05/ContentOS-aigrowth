@@ -63,6 +63,11 @@ type YouTubeAnalyticsResponse = {
 export type YouTubeVideosResult = {
   items: NormalizedContentInput[];
   excludedVideoIds: string[];
+  analytics: {
+    requestedVideoCount: number;
+    reportedVideoCount: number;
+    warning: string | null;
+  };
 };
 
 async function fetchYouTubeJson<T>(url: URL, accessToken: string): Promise<T> {
@@ -216,7 +221,7 @@ async function fetchYouTubeVideoAnalytics(
 
   for (let index = 0; index < videoIds.length; index += 500) {
     const url = new URL("https://youtubeanalytics.googleapis.com/v2/reports");
-    url.searchParams.set("ids", "channel==MINE");
+    url.searchParams.set("ids", `channel==${connection.accountExternalId}`);
     url.searchParams.set("startDate", startDate);
     url.searchParams.set("endDate", endDate);
     url.searchParams.set("dimensions", "video");
@@ -340,6 +345,7 @@ export async function fetchYouTubeVideos(
     return true;
   });
   let analyticsByVideoId = new Map<string, YouTubeVideoAnalyticsMetrics>();
+  let analyticsWarning: string | null = null;
 
   try {
     analyticsByVideoId = await fetchYouTubeVideoAnalytics(
@@ -347,9 +353,14 @@ export async function fetchYouTubeVideos(
       includedVideos.map((video) => video.id!).filter(Boolean),
     );
   } catch (error) {
-    console.warn(
-      `No se pudieron obtener metricas por video de YouTube: ${error instanceof Error ? error.message : "Unknown error"}`,
-    );
+    analyticsWarning = `YouTube Analytics no pudo cargar metricas por video: ${
+      error instanceof Error ? error.message : "Unknown error"
+    }`;
+    console.warn(analyticsWarning);
+  }
+
+  if (!analyticsWarning && includedVideos.length > 0 && analyticsByVideoId.size === 0) {
+    analyticsWarning = "YouTube Analytics no devolvio metricas por video para esta cuenta.";
   }
 
   const results = includedVideos
@@ -362,5 +373,13 @@ export async function fetchYouTubeVideos(
     )
     .filter((item): item is NormalizedContentInput => Boolean(item));
 
-  return { items: results, excludedVideoIds: [...excludedVideoIds] };
+  return {
+    items: results,
+    excludedVideoIds: [...excludedVideoIds],
+    analytics: {
+      requestedVideoCount: includedVideos.length,
+      reportedVideoCount: analyticsByVideoId.size,
+      warning: analyticsWarning,
+    },
+  };
 }

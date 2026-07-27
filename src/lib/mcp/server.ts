@@ -9,6 +9,7 @@ import {
   getMcpContentDetail,
   getMcpPerformanceOverview,
   getMcpScriptContext,
+  getMcpThumbnail,
   getMcpTranscript,
   listMcpConnections,
   searchMcpContent,
@@ -59,6 +60,40 @@ async function runTool<T>(
       clientId: auth.clientId,
       toolName,
       connectionId,
+      durationMs: Date.now() - startedAt,
+      status: "error",
+    });
+    return toolError(error);
+  }
+}
+
+async function runThumbnailTool(auth: McpAuthContext, contentId: string) {
+  const startedAt = Date.now();
+
+  try {
+    const thumbnail = await getMcpThumbnail(contentId);
+    await writeMcpAuditEvent({
+      userId: auth.userId,
+      clientId: auth.clientId,
+      toolName: "get_content_thumbnail",
+      durationMs: Date.now() - startedAt,
+      status: "success",
+    });
+
+    return {
+      content: [
+        { type: "image" as const, data: thumbnail.data, mimeType: thumbnail.mimeType },
+        {
+          type: "text" as const,
+          text: JSON.stringify({ contentId: thumbnail.contentId, sourceUrl: thumbnail.sourceUrl }),
+        },
+      ],
+    };
+  } catch (error) {
+    await writeMcpAuditEvent({
+      userId: auth.userId,
+      clientId: auth.clientId,
+      toolName: "get_content_thumbnail",
       durationMs: Date.now() - startedAt,
       status: "error",
     });
@@ -133,6 +168,17 @@ export function createContentMcpServer(auth: McpAuthContext) {
       annotations: { readOnlyHint: true },
     },
     (input) => runTool(auth, "get_content_transcript", undefined, () => getMcpTranscript(input)),
+  );
+
+  server.registerTool(
+    "get_content_thumbnail",
+    {
+      title: "Get content thumbnail",
+      description: "Obtiene la miniatura publica de una pieza de contenido como imagen para analizarla visualmente.",
+      inputSchema: { contentId: z.string().uuid() },
+      annotations: { readOnlyHint: true },
+    },
+    ({ contentId }) => runThumbnailTool(auth, contentId),
   );
 
   server.registerTool(

@@ -58,6 +58,11 @@ type SyncExecutionOptions = {
 type FetchedConnectionContent = {
   items: NormalizedContentInput[];
   excludedYouTubeVideoIds?: string[];
+  youtubeAnalytics?: {
+    requestedVideoCount: number;
+    reportedVideoCount: number;
+    warning: string | null;
+  };
 };
 
 export function formatSyncWarning(
@@ -245,6 +250,7 @@ async function fetchConnectionContent(connection: PlatformConnectionCredentials)
       return {
         items: result.items,
         excludedYouTubeVideoIds: result.excludedVideoIds,
+        youtubeAnalytics: result.analytics,
       } satisfies FetchedConnectionContent;
     }
     default:
@@ -300,7 +306,7 @@ async function syncConnection(
   fetchedContent: FetchedConnectionContent,
   options: SyncExecutionOptions,
 ) {
-  const { items, excludedYouTubeVideoIds = [] } = fetchedContent;
+  const { items, excludedYouTubeVideoIds = [], youtubeAnalytics = null } = fetchedContent;
   const backfillStart = BACKFILL_START_ISO;
   const isLegacy = connection.id === "legacy-instagram-env";
   const isLegacyConnection = isLegacy;
@@ -373,6 +379,7 @@ async function syncConnection(
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
         excludedItemsRemoved,
+        youtubeAnalytics,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },
@@ -384,6 +391,7 @@ async function syncConnection(
       displayName: connection.displayName,
       itemsProcessed: items.length,
       itemsSucceeded,
+      warnings: youtubeAnalytics?.warning ? [youtubeAnalytics.warning] : [],
     };
   } catch (error) {
     await finishSyncRun(syncRun.id, {
@@ -398,6 +406,7 @@ async function syncConnection(
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
         excludedItemsRemoved,
+        youtubeAnalytics,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },
@@ -565,7 +574,9 @@ async function runSyncInternal(
 
     try {
       const fetchedContent = await fetchConnectionContent(hydratedConnection);
-      results.push(await syncConnection(hydratedConnection, fetchedContent, options));
+      const result = await syncConnection(hydratedConnection, fetchedContent, options);
+      results.push(result);
+      warnings.push(...result.warnings);
     } catch (error) {
       connectionErrors.push(error instanceof Error ? error : new Error(getErrorMessage(error)));
       console.warn(
