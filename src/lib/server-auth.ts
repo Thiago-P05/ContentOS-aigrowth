@@ -29,13 +29,21 @@ export function isAllowedSupabaseUser(user: Pick<User, "id" | "email"> | null | 
 const getAllowedUser = cache(async () => {
   try {
     const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase.auth.getUser();
+    const { data, error } = await supabase.auth.getClaims();
+    const claims = data?.claims as { sub?: unknown; email?: unknown } | null;
+    const user =
+      typeof claims?.sub === "string"
+        ? {
+            id: claims.sub,
+            ...(typeof claims.email === "string" ? { email: claims.email } : {}),
+          }
+        : null;
 
-    if (error || !isAllowedSupabaseUser(data.user)) {
+    if (error || !isAllowedSupabaseUser(user)) {
       return null;
     }
 
-    return data.user;
+    return user;
   } catch (err) {
     console.error("[server-auth] Error al obtener el usuario:", err);
     throw new SecurityError(503, "Error de autenticacion. Intenta nuevamente.");

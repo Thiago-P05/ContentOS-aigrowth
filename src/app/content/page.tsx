@@ -21,7 +21,7 @@ import { createServerTimer } from "@/lib/perf/server-timing";
 import { normalizePlatformFilter, PLATFORM_OPTIONS } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import { requireAllowedPageUser } from "@/lib/server-auth";
-import { listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
+import { listContentLibrary, listPlatformConnections } from "@/lib/supabase/repository";
 import type { AnalysisStatus, PlatformFilter } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -198,7 +198,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const items = await timer.timeAsync(
     "catalog",
     () =>
-      listContentCatalog({
+      listContentLibrary({
         platform: selectedPlatform,
         connectionId: activeConnectionId,
         query,
@@ -266,6 +266,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
             return (
               <Link
                 key={tab.label}
+                prefetch={false}
                 href={getContentHref({
                   section: tab.section,
                   platform: selectedPlatform,
@@ -289,6 +290,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
             return (
               <Link
                 key={option.value}
+                prefetch={false}
                 href={getContentHref({
                   section: selectedSection,
                   platform: option.value,
@@ -309,6 +311,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
           <div className="mt-3 flex flex-wrap items-center gap-4">
             <span className="text-[10.5px] font-medium text-secondary">Cuenta:</span>
             <Link
+              prefetch={false}
               href={getContentHref({
                 section: selectedSection,
                 platform: selectedPlatform,
@@ -326,6 +329,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               return (
                 <Link
                   key={connection.id}
+                  prefetch={false}
                   href={getContentHref({
                     section: selectedSection,
                     platform: selectedPlatform,
@@ -365,15 +369,15 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const engagement = getItemEngagement(item);
               const title = item.title ?? item.caption ?? "Contenido sin titulo";
               const ageLabel = getPublishedAgeLabel(item.publishedAt);
-              const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, Boolean(item.latestInsight));
-              const analysisClass = getAnalysisStatusClass(item.analysisStatus, Boolean(item.latestInsight));
+              const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, item.hasInsight);
+              const analysisClass = getAnalysisStatusClass(item.analysisStatus, item.hasInsight);
 
               return (
                 <article
                   key={item.id}
                   className="group flex flex-col overflow-hidden border border-border bg-card transition-colors hover:bg-surface-elevated"
                 >
-                  <Link href={`/content/${item.id}`} className="flex flex-1 flex-col">
+                  <Link href={`/content/${item.id}`} prefetch={false} className="flex flex-1 flex-col">
                   {/* Thumbnail */}
                   <div
                     className={`relative overflow-hidden bg-surface-elevated ${

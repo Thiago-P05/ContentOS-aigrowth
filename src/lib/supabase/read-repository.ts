@@ -1,6 +1,10 @@
 import { cache } from "react";
+import { after } from "next/server";
 import {
+  buildContentCatalogCacheKey,
+  buildContentLibraryCacheKey,
   buildDashboardOverviewCacheKey,
+  CONTENT_CATALOG_TTL_SECONDS,
   DASHBOARD_OVERVIEW_TTL_SECONDS,
   getCachedJson,
   getDashboardCacheGeneration,
@@ -49,10 +53,13 @@ import {
   fetchConnectionById,
   fetchConnectionRows,
   fetchContentRowById,
+  fetchContentLibraryInsightIds,
+  fetchContentLibraryRows,
   fetchContentRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
   fetchLatestSnapshotRows,
+  fetchLatestContentLibrarySnapshotRows,
   fetchSnapshotRows,
   fetchPlatformCommentRows,
   fetchPlatformDailyInsightRows,
@@ -81,6 +88,7 @@ import type {
   AutomationRunDetail,
   AutomationType,
   ContentDetail,
+  ContentLibraryItem,
   ContentListItem,
   DashboardOverview,
   DashboardRange,
@@ -934,14 +942,16 @@ export async function getRecentSyncRuns(
   }
 }
 
-export async function listContentCatalog(filters?: {
+type ContentCatalogFilters = {
   platform?: PlatformFilter;
   query?: string;
   connectionId?: string | null;
   limit?: number;
   offset?: number;
   publishedAfter?: string;
-}) {
+};
+
+async function listContentCatalogUncached(filters?: ContentCatalogFilters) {
   if (!hasSupabaseConfig()) {
     return [];
   }
@@ -1108,24 +1118,15 @@ async function getDashboardOverviewUncached(
     setupIssues.push("Conecta al menos una cuenta desde Account para habilitar la sincronizacion.");
   }
 
-  let syncRuns: SyncRun[] = [];
   let catalog: ContentListItem[] = [];
   let tiktokSnapshotRows: SnapshotRow[] = [];
 
   try {
     timer.start("catalog");
-    const [itemRows, syncRunRows] = await Promise.all([
-      fetchContentRows({
-        platform,
-        connectionId: selectedConnectionId,
-      }),
-      fetchSyncRunRows(10, {
-        platform,
-        connectionId: selectedConnectionId,
-      }),
-    ]);
-
-    syncRuns = syncRunRows.map(toSyncRun);
+    const itemRows = await fetchContentRows({
+      platform,
+      connectionId: selectedConnectionId,
+    });
 
     if (itemRows.length > 0) {
       const contentItemIds = itemRows.map((row) => row.id);
@@ -1165,12 +1166,13 @@ async function getDashboardOverviewUncached(
       timer.start("daily");
       const [filtered, allConns] = await Promise.all([
         fetchPlatformDailyInsightRows({ platform, connectionId: selectedConnectionId }),
-        selectedConnectionId !== null
+        selectedConnectionId !== null && selectedConnectionId !== "all"
           ? fetchPlatformDailyInsightRows({ platform, connectionId: null })
           : Promise.resolve([] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>),
       ]);
       allDailyInsightRows = filtered;
-      allConnectionsDailyRows = selectedConnectionId !== null ? allConns : filtered;
+      allConnectionsDailyRows =
+        selectedConnectionId !== null && selectedConnectionId !== "all" ? allConns : filtered;
       timer.end("daily", {
         filteredRows: allDailyInsightRows.length,
         allConnectionsRows: allConnectionsDailyRows.length,
@@ -1258,6 +1260,8 @@ async function getDashboardOverviewUncached(
       commentRows = await fetchPlatformCommentRows({
         platform,
         connectionId: selectedConnectionId,
+        since: rangeStartIso,
+        until: rangeEndIso,
       });
     } else {
       [dailyInsightRows, commentRows] = await Promise.all([
@@ -1286,6 +1290,11 @@ async function getDashboardOverviewUncached(
       throw error;
     }
   }
+
+  // Ranged dashboards load full daily history above. For range=all, the comments
+  // phase loads it. Reuse those rows for every comparison below.
+  const comparableDailyInsightRows =
+    allDailyInsightRows.length > 0 ? allDailyInsightRows : dailyInsightRows;
 
   timer.start("series");
   const dailyPerformanceInputs = toDailyPerformanceInput(dailyInsightRows);
@@ -1608,22 +1617,12 @@ async function getDashboardOverviewUncached(
     const monthEndIso = monthBounds.end ? monthBounds.end.toISOString().slice(0, 10) : null;
     const monthCatalog = filterCatalogByRange(allCatalog, "month", selectedAnchor);
 
-    try {
-      const monthDailyInsightRows = await fetchPlatformDailyInsightRows({
-        platform,
-        connectionId: selectedConnectionId,
-        since: monthStartIso,
-        until: monthEndIso,
-      });
-      monthPerformanceTotals = buildMonthPerformanceTotals(monthDailyInsightRows, monthCatalog);
-    } catch (error) {
-      if (isRecoverableSetupError(error)) {
-        appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
-        monthPerformanceTotals = buildMonthPerformanceTotals([], monthCatalog);
-      } else {
-        throw error;
-      }
-    }
+    const monthDailyInsightRows = filterDailyInsightRowsByRange(
+      comparableDailyInsightRows,
+      monthStartIso,
+      monthEndIso,
+    );
+    monthPerformanceTotals = buildMonthPerformanceTotals(monthDailyInsightRows, monthCatalog);
   }
 
   // Previous month totals for MoM comparison
@@ -1635,12 +1634,11 @@ async function getDashboardOverviewUncached(
   const prevMonthCatalog = filterCatalogByRange(allCatalog, "month", prevMonthAnchor);
 
   try {
-    const prevMonthDailyInsightRows = await fetchPlatformDailyInsightRows({
-      platform,
-      connectionId: selectedConnectionId,
-      since: prevMonthStartIso,
-      until: prevMonthEndIso,
-    });
+    const prevMonthDailyInsightRows = filterDailyInsightRowsByRange(
+      comparableDailyInsightRows,
+      prevMonthStartIso,
+      prevMonthEndIso,
+    );
 
     // Sum base metrics directly from daily insight rows
     previousMonthTotals = createNullableDashboardMetricRecord(null);
@@ -1730,12 +1728,11 @@ async function getDashboardOverviewUncached(
     const prevCatalog = filterCatalogByRange(allCatalog, range, previousAnchor);
 
     try {
-      const prevDailyInsightRows = await fetchPlatformDailyInsightRows({
-        platform,
-        connectionId: selectedConnectionId,
-        since: prevStartIso,
-        until: prevEndIso,
-      });
+      const prevDailyInsightRows = filterDailyInsightRowsByRange(
+        comparableDailyInsightRows,
+        prevStartIso,
+        prevEndIso,
+      );
 
       const prevInputs: DailyPerformanceInput[] = prevDailyInsightRows.map((row) => ({
         insightDate: row.insight_date,
@@ -1873,7 +1870,7 @@ async function getDashboardOverviewUncached(
     performanceSeries,
     topContent: topContentCatalog,
     recentComments,
-    lastSyncRuns: syncRuns,
+    lastSyncRuns: [],
     followersLost: followersLostCount,
     connectionViewTotals: filterDailyInsightRowsByRange(allConnectionsDailyRows, rangeStartIso, rangeEndIso)
       .reduce<Array<{ connectionId: string; views: number }>>(
@@ -1921,7 +1918,7 @@ async function getDashboardOverviewCached(
     anchor,
   );
 
-  await setCachedJson(cacheKey, overview, DASHBOARD_OVERVIEW_TTL_SECONDS);
+  after(() => setCachedJson(cacheKey, overview, DASHBOARD_OVERVIEW_TTL_SECONDS));
   return overview;
 }
 
@@ -2114,3 +2111,76 @@ export async function getCompetitorAnalysisDetail(runId: string): Promise<Compet
     throw error;
   }
 }
+
+async function listContentLibraryUncached(filters?: ContentCatalogFilters): Promise<ContentLibraryItem[]> {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const itemRows = await fetchContentLibraryRows(filters);
+    if (itemRows.length === 0) {
+      return [];
+    }
+
+    const contentItemIds = itemRows.map((row) => row.id);
+    const [snapshotRows, insightRows] = await Promise.all([
+      fetchLatestContentLibrarySnapshotRows(contentItemIds),
+      fetchContentLibraryInsightIds(contentItemIds),
+    ]);
+    const metricsByContentId = new Map(
+      snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
+    );
+    const insightIds = new Set(insightRows.map((row) => row.content_item_id));
+
+    return itemRows.map((row) => ({
+      id: row.id,
+      platform: row.platform,
+      connectionId: row.connection_id,
+      publishedAt: row.published_at,
+      title: row.title,
+      caption: row.caption,
+      thumbnailUrl: row.thumbnail_url,
+      analysisStatus: row.analysis_status,
+      analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
+      rawPayload: row.raw_payload ?? {},
+      latestMetrics: metricsByContentId.get(row.id) ?? {},
+      hasInsight: insightIds.has(row.id),
+    }));
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+async function listContentCatalogCached(filters?: ContentCatalogFilters) {
+  const gen = await getDashboardCacheGeneration();
+  const cacheKey = buildContentCatalogCacheKey({ gen, ...filters });
+  const hit = await getCachedJson<ContentListItem[]>(cacheKey);
+  if (hit) {
+    return hit;
+  }
+
+  const catalog = await listContentCatalogUncached(filters);
+  after(() => setCachedJson(cacheKey, catalog, CONTENT_CATALOG_TTL_SECONDS));
+  return catalog;
+}
+
+export const listContentCatalog = cache(listContentCatalogCached);
+
+async function listContentLibraryCached(filters?: ContentCatalogFilters) {
+  const gen = await getDashboardCacheGeneration();
+  const cacheKey = buildContentLibraryCacheKey({ gen, ...filters });
+  const hit = await getCachedJson<ContentLibraryItem[]>(cacheKey);
+  if (hit) {
+    return hit;
+  }
+
+  const items = await listContentLibraryUncached(filters);
+  after(() => setCachedJson(cacheKey, items, CONTENT_CATALOG_TTL_SECONDS));
+  return items;
+}
+
+export const listContentLibrary = cache(listContentLibraryCached);

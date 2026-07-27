@@ -195,6 +195,21 @@ export interface ContentListItem extends ContentItem {
   latestInsight: AIInsight | null;
 }
 
+export interface ContentLibraryItem {
+  id: string;
+  platform: Platform;
+  connectionId: string | null;
+  publishedAt: string;
+  title: string | null;
+  caption: string | null;
+  thumbnailUrl: string | null;
+  analysisStatus: AnalysisStatus;
+  analysisProcessingStartedAt: string | null;
+  rawPayload: Record<string, unknown>;
+  latestMetrics: MetricMap;
+  hasInsight: boolean;
+}
+
 export interface ContentDetail {
   item: ContentItem;
   snapshots: MetricSnapshot[];

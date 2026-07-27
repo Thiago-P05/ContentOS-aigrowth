@@ -14,6 +14,7 @@ export {
   listAutomationRuns,
   listCompetitorAnalysisRuns,
   listContentCatalog,
+  listContentLibrary,
   listPlatformConnections,
 } from "@/lib/supabase/read-repository";
 export {

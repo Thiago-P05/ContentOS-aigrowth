@@ -66,10 +66,18 @@ export async function proxy(request: NextRequest) {
 
   const responseRef = { current: NextResponse.next({ request }) };
   const supabase = createProxySupabaseClient(request, responseRef);
-  const { data, error } = await supabase.auth.getUser();
-  const isAuthenticated = Boolean(data.user) && !error && isAllowedSupabaseUser(data.user);
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims as { sub?: unknown; email?: unknown } | null;
+  const user =
+    typeof claims?.sub === "string"
+      ? {
+          id: claims.sub,
+          ...(typeof claims.email === "string" ? { email: claims.email } : {}),
+        }
+      : null;
+  const isAuthenticated = !error && isAllowedSupabaseUser(user);
 
-  if (data.user && !error && !isAllowedSupabaseUser(data.user)) {
+  if (user && !error && !isAllowedSupabaseUser(user)) {
     await supabase.auth.signOut();
   }
 
@@ -94,7 +102,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const loginUrl = new URL("/login", request.url);
-  if (data.user && !error && !isAllowedSupabaseUser(data.user)) {
+  if (user && !error && !isAllowedSupabaseUser(user)) {
     loginUrl.searchParams.set("error", "unauthorized");
   }
   loginUrl.searchParams.set("next", normalizeRedirectPath(`${pathname}${search}`));
