@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* Scan only src/. Without this Tailwind also reads the markdown in
+   Proyectos/ and the snapshots in .artifacts/, where class names quoted as
+   documentation (e.g. a `--r-*` glob) get compiled into invalid CSS. */
+@import "tailwindcss" source("../");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
