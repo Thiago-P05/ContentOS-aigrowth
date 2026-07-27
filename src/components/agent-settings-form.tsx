@@ -1,45 +1,10 @@
 "use client";
 
-import { Check, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-
-function AgentSwitch({
-  checked,
-  disabled,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-6 w-11 shrink-0 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-        checked ? "border-success/40 bg-success/25" : "border-line-strong bg-surface",
-      )}
-    >
-      <span
-        className={cn(
-          "absolute top-0.5 flex size-4.5 items-center justify-center bg-foreground text-background transition-transform",
-          checked ? "translate-x-5" : "translate-x-0.5",
-        )}
-      >
-        {checked ? <Check aria-hidden="true" /> : null}
-      </span>
-    </button>
-  );
-}
 
 export function AgentSettingsForm({
   connectionId,
@@ -103,11 +68,11 @@ export function AgentSettingsForm({
               Genera insights en cada full sync para esta cuenta.
             </p>
           </div>
-          <AgentSwitch
+          <Switch
             checked={analysisEnabled}
             disabled={isPending}
-            label="Analisis automatico"
-            onChange={setAnalysisEnabled}
+            aria-label="Analisis automatico"
+            onCheckedChange={setAnalysisEnabled}
           />
         </div>
 
@@ -118,11 +83,11 @@ export function AgentSettingsForm({
               Se ejecuta solo cuando la plataforma entrega un video descargable.
             </p>
           </div>
-          <AgentSwitch
+          <Switch
             checked={transcriptionEnabled}
             disabled={isPending}
-            label="Transcripcion automatica"
-            onChange={setTranscriptionEnabled}
+            aria-label="Transcripcion automatica"
+            onCheckedChange={setTranscriptionEnabled}
           />
         </div>
       </div>

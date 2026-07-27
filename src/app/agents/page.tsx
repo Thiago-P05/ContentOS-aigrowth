@@ -192,7 +192,7 @@ export default async function AgentsPage() {
                               : connection.accountExternalId}
                           </p>
                         </div>
-                        <span className="border border-success/30 bg-success/10 px-2 py-1 font-mono text-micro uppercase tracking-caps text-success">
+                        <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-1 font-mono text-micro uppercase tracking-caps text-success">
                           Conectada
                         </span>
                       </div>
