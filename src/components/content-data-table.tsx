@@ -69,7 +69,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
 function KindBadge({ kind }: { kind: string }) {
   const k = kind.toLowerCase();
   const base =
-    "inline-flex items-center gap-1.5 border px-2 py-0.5 text-xs font-medium";
+    "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium";
   if (k === "reel" || k === "video")
     return (
       <span className={`${base} border-success/20 bg-success/10 text-success`}>
@@ -86,7 +86,7 @@ function KindBadge({ kind }: { kind: string }) {
     );
   return (
     <span className={`${base} border-border bg-surface-elevated text-muted-foreground`}>
-      <span className="size-1.5 bg-muted" />
+      <span className="size-1.5 rounded-full bg-muted-foreground" />
       {kind}
     </span>
   );
@@ -161,7 +161,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar..."
-              className="h-8 w-[180px] bg-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground outline-none border border-border focus:border-border focus:ring-0"
+              className="h-8 w-[180px] rounded-md bg-secondary pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground outline-none border border-border focus:border-border focus:ring-0"
             />
           </div>
 
@@ -215,7 +215,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
                 <TableRow key={item.id} className="border-border">
                   <TableCell className="pl-4">
                     <div className="flex items-center gap-3">
-                      <div className="relative size-8 shrink-0 overflow-hidden bg-surface-elevated">
+                      <div className="relative size-8 shrink-0 overflow-hidden rounded-md bg-surface-elevated">
                         {item.thumbnailUrl ? (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img

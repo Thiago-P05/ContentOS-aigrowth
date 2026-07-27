@@ -95,7 +95,7 @@ export function AgentSettingsForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-px border border-line bg-line lg:grid-cols-2">
+      <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-2">
         <div className="flex items-start justify-between gap-4 bg-card p-4">
           <div>
             <p className="text-body font-medium text-foreground">Analisis de contenido</p>

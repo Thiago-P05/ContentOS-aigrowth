@@ -40,14 +40,14 @@ function SegmentedSelector({
   buildHref: (v: string) => string;
 }) {
   return (
-    <div className="flex items-center border border-border bg-secondary p-1">
+    <div className="flex items-center rounded-lg border border-border bg-secondary p-1">
       {options.map((opt) => {
         const isActive = opt.value === active;
         return (
           <Link
             key={opt.value}
             href={hrefFn(opt.value)}
-            className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
+            className={`inline-flex h-7 items-center rounded-md px-3 text-xs transition-colors ${
               isActive ? "bg-surface-hover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -249,7 +249,9 @@ export function AudienceClient({
           </div>
         </div>
       ) : (
-        <>
+        // Stitched slab: the panels share edges, so only the outer
+        // silhouette is rounded.
+        <div className="overflow-hidden rounded-lg">
           {/* ── Stat cards ── */}
           <div className="grid grid-cols-3 border border-border border-b-0">
             <StatCard
@@ -304,7 +306,7 @@ export function AudienceClient({
               <BarList title="Provincias / Estados" items={audience.provinces} color="var(--chart-3)" />
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

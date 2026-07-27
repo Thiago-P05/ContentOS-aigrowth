@@ -375,7 +375,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               return (
                 <article
                   key={item.id}
-                  className="group flex flex-col overflow-hidden border border-border bg-card transition-colors hover:bg-surface-elevated"
+                  className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:bg-surface-elevated"
                 >
                   <Link href={`/content/${item.id}`} prefetch={false} className="flex flex-1 flex-col">
                   {/* Thumbnail */}
@@ -398,13 +398,13 @@ export default async function ContentPage({ searchParams }: PageProps) {
                       </div>
                     )}
                     {/* Overlays */}
-                    <span className="absolute left-2 top-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-success">
+                    <span className="absolute left-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-success">
                       +{(engagement / 2).toFixed(1)}
                     </span>
-                    <span className="absolute bottom-2 left-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
+                    <span className="absolute bottom-2 left-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
                       {ageLabel}
                     </span>
-                    <span className="absolute right-2 top-2 border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
+                    <span className="absolute right-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
                       #{index + 1}
                     </span>
                   </div>
@@ -422,7 +422,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                     </div>
 
                     {/* Metrics — 3 stat cards in a row */}
-                    <div className="grid grid-cols-3 border border-border">
+                    <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-border">
                       <div className="border-r border-border px-2 py-2">
                         <div className="flex items-center gap-1 text-micro text-muted-foreground">
                           <Play className="size-2.5" />

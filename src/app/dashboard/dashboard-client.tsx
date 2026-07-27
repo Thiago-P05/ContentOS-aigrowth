@@ -123,14 +123,14 @@ function SegmentedSelector({
   buildHref: (value: string) => string;
 }) {
   return (
-    <div className="flex items-center border border-border bg-secondary p-1">
+    <div className="flex items-center rounded-lg border border-border bg-secondary p-1">
       {options.map((opt) => {
         const isActive = opt.value === active;
         return (
           <Link
             key={opt.value}
             href={buildHref(opt.value)}
-            className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
+            className={`inline-flex h-7 items-center rounded-md px-3 text-xs transition-colors ${
               isActive
                 ? "bg-surface-hover text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -234,7 +234,7 @@ export function DashboardClient({
         </div>
 
         {/* Right: Sync + More */}
-        <div className="flex shrink-0 items-center gap-0">
+        <div className="flex shrink-0 items-center gap-0 [&>*:first-child_button]:rounded-l-lg [&>*:first-child_button]:rounded-r-none">
           <SyncButton
             enabled={overview.configured}
             platform={activePlatform}
@@ -243,50 +243,54 @@ export function DashboardClient({
           />
           <button
             type="button"
-            className="flex size-9 items-center justify-center border border-border border-l-0 bg-secondary text-muted-foreground transition hover:text-foreground"
+            className="flex size-9 items-center justify-center rounded-r-lg border border-border border-l-0 bg-secondary text-muted-foreground transition hover:text-foreground"
           >
             <MoreHorizontal className="size-4" />
           </button>
         </div>
       </div>
 
-      {/* ── 8 stat cards, interactive ── */}
-      <DashboardSectionCards
-        cards={cards}
-        selectedMetric={selectedMetric}
-        onMetricChange={setSelectedMetric}
-      />
+      {/* ── Stitched slab: stat cards, chart, secondary charts and table share
+             their edges, so the radius belongs to the outer silhouette. ── */}
+      <div className="overflow-hidden rounded-lg">
+        {/* 8 stat cards, interactive */}
+        <DashboardSectionCards
+          cards={cards}
+          selectedMetric={selectedMetric}
+          onMetricChange={setSelectedMetric}
+        />
 
-      {/* ── Area chart ── */}
-      <MetricAreaChart
-        metric={selectedMetric}
-        points={overview.performanceSeries}
-        platform={activePlatform}
-      />
+        {/* Area chart */}
+        <MetricAreaChart
+          metric={selectedMetric}
+          points={overview.performanceSeries}
+          platform={activePlatform}
+        />
 
-      {/* ── Secondary charts row ── */}
-      <div className="grid grid-cols-1 border border-border border-t-0 md:grid-cols-3">
-        <PlatformSplitChart
-          performanceTotals={overview.performanceTotals}
-          platform={activePlatform}
-          platformBreakdown={overview.platformBreakdown}
-        />
-        <FollowersSparklineCard
-          follows={overview.performanceTotals.follows}
-          previousFollows={overview.previousPeriodTotals.follows}
-          series={overview.performanceSeries}
-        />
-        <AccountViewsChart
-          performanceTotals={overview.performanceTotals}
-          platform={activePlatform}
-          availableConnections={overview.availableConnections}
-          selectedConnectionId={overview.selectedConnectionId}
-          connectionViewTotals={overview.connectionViewTotals}
-        />
+        {/* Secondary charts row */}
+        <div className="grid grid-cols-1 border border-border border-t-0 md:grid-cols-3">
+          <PlatformSplitChart
+            performanceTotals={overview.performanceTotals}
+            platform={activePlatform}
+            platformBreakdown={overview.platformBreakdown}
+          />
+          <FollowersSparklineCard
+            follows={overview.performanceTotals.follows}
+            previousFollows={overview.previousPeriodTotals.follows}
+            series={overview.performanceSeries}
+          />
+          <AccountViewsChart
+            performanceTotals={overview.performanceTotals}
+            platform={activePlatform}
+            availableConnections={overview.availableConnections}
+            selectedConnectionId={overview.selectedConnectionId}
+            connectionViewTotals={overview.connectionViewTotals}
+          />
+        </div>
+
+        {/* Posts table */}
+        <ContentDataTable items={overview.topContent} />
       </div>
-
-      {/* ── Posts table ── */}
-      <ContentDataTable items={overview.topContent} />
     </div>
   );
 }

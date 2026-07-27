@@ -71,7 +71,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
                 content={({ active, payload }) => {
                   if (active && payload?.length) {
                     return (
-                      <div className="border border-border bg-card px-3 py-2 shadow-lg">
+                      <div className="rounded-md border border-border bg-card px-3 py-2 shadow-lg">
                         <p className="text-sm font-medium text-foreground">
                           {payload[0].name}: {formatCompactNumber(payload[0].value as number)}
                         </p>
@@ -94,7 +94,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
         <div className="flex flex-col gap-2">
           {data.map((item) => (
             <div key={item.key} className="flex items-center gap-2">
-              <div className="size-2.5 shrink-0" style={{ backgroundColor: item.color }} />
+              <div className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
               <span className="text-xs text-muted-foreground">{item.label}</span>
               <span className="text-xs font-medium text-foreground">
                 {formatCompactNumber(item.value)}

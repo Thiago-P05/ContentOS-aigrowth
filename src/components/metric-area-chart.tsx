@@ -36,7 +36,7 @@ type CustomTooltipProps = {
 function CustomTooltip({ active, payload, label, metricLabel, metricKey }: CustomTooltipProps) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="border border-border bg-card px-3 py-2 shadow-lg">
+    <div className="rounded-md border border-border bg-card px-3 py-2 shadow-lg">
       <p className="text-xs text-muted-foreground">{label}</p>
       <div className="mt-1 flex items-center gap-2">
         <div className="size-2 rounded-sm bg-series-views" />

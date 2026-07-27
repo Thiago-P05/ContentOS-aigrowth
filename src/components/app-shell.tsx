@@ -148,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Link
                         href={item.href}
                         className={cn(
-                          "flex items-center gap-3 px-3 py-2 text-sm transition-colors",
+                          "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                           active
                             ? "bg-surface-elevated text-foreground"
                             : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
@@ -173,7 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <form action="/api/auth/logout" method="post">
             <button
               type="submit"
-              className="flex w-full items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
             >
               <LogOut className="size-4 shrink-0" />
               <span>Salir</span>

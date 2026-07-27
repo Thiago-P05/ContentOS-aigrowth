@@ -70,7 +70,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
               content={({ active, payload }) => {
                 if (active && payload?.length) {
                   return (
-                    <div className="border border-border bg-card px-3 py-2 shadow-lg">
+                    <div className="rounded-md border border-border bg-card px-3 py-2 shadow-lg">
                       <p className="text-sm font-medium text-foreground">
                         {payload[0].name}: {formatCompactNumber(payload[0].value as number)}
                       </p>
@@ -92,7 +92,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
         <div className="flex flex-col gap-3">
           {displayData.map((item: SliceItem) => (
             <div key={item.name} className="flex items-center gap-2">
-              <div className="size-3 shrink-0" style={{ backgroundColor: item.color }} />
+              <div className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
               <span className="text-sm text-muted-foreground">{item.name}</span>
               <span className="text-sm font-medium text-foreground">
                 {formatCompactNumber(item.value)}

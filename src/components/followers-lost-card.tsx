@@ -22,7 +22,7 @@ function SparkTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   if (!active || !payload?.length) return null;
   const item = payload[0];
   return (
-    <div className="border border-border bg-card px-2.5 py-1.5 shadow-lg">
+    <div className="rounded-md border border-border bg-card px-2.5 py-1.5 shadow-lg">
       <p className="text-label text-muted-foreground">{item.payload.date}</p>
       <p className="text-xs font-medium text-danger">
         -{formatCompactNumber(item.value)} seguidores
