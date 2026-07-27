@@ -448,3 +448,86 @@ textarea {
 .comparison-up { color: var(--success); }
 .comparison-down { color: var(--danger); }
 .comparison-flat { color: var(--muted); }
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Base */
+  --background: oklch(0.98 0 0);
+  --foreground: oklch(0.10 0 0);
+  --surface: oklch(0.94 0 0);
+  --surface-elevated: oklch(0.91 0 0);
+  --surface-hover: oklch(0.88 0 0);
+  --card: oklch(0.97 0 0);
+  --card-foreground: oklch(0.10 0 0);
+  --muted-foreground: oklch(0.46 0 0);
+  --border: oklch(0.84 0 0);
+  --primary: oklch(0.10 0 0);
+  --primary-foreground: oklch(0.98 0 0);
+
+  /* Lines */
+  --line: oklch(0.84 0 0);
+  --line-strong: oklch(0.76 0 0);
+  --line-accent: oklch(0.70 0 0);
+
+  /* Accent */
+  --accent: oklch(0.10 0 0);
+  --accent-foreground: oklch(0.98 0 0);
+  --accent-soft: rgba(0, 0, 0, 0.06);
+  --accent-green: oklch(0.52 0.15 150);
+
+  /* Secondary / Muted */
+  --secondary: oklch(0.91 0 0);
+  --secondary-foreground: oklch(0.10 0 0);
+  --muted: oklch(0.46 0 0);
+  --input: oklch(0.84 0 0);
+
+  /* Sidebar */
+  --sidebar: oklch(0.95 0 0);
+  --sidebar-foreground: oklch(0.10 0 0);
+  --sidebar-border: oklch(0.84 0 0);
+
+  /* Shadows (dark-on-light) */
+  --shadow-border: rgba(0, 0, 0, 0.10) 0px 0px 0px 1px;
+  --shadow-ring-light: rgba(0, 0, 0, 0.10) 0px 0px 0px 1px;
+  --shadow-card: rgba(0, 0, 0, 0.10) 0px 0px 0px 1px, rgba(0, 0, 0, 0.06) 0px 10px 30px -18px;
+  --shadow-card-full: rgba(0, 0, 0, 0.10) 0px 0px 0px 1px, rgba(0, 0, 0, 0.10) 0px 18px 44px -24px;
+
+  /* Misc */
+  --selection: rgba(0, 0, 0, 0.10);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.20);
+  --glass-highlight: rgba(0, 0, 0, 0.02);
+  --scrim: rgba(0, 0, 0, 0.50);
+
+  /* Chart tokens */
+  --chart-background: oklch(0.97 0 0);
+  --chart-foreground: oklch(0.40 0 0);
+  --chart-foreground-muted: oklch(0.52 0.01 260);
+  --chart-crosshair: oklch(0.65 0 0);
+  --chart-grid: oklch(0.84 0 0);
+  --chart-tooltip-background: oklch(0.97 0 0);
+  --chart-tooltip-foreground: oklch(0.10 0 0);
+  --chart-tooltip-muted: oklch(0.46 0 0);
+  --chart-marker-background: oklch(0.92 0 0);
+  --chart-marker-border: oklch(0.78 0 0);
+  --chart-marker-foreground: oklch(0.15 0 0);
+  --chart-ring-background: oklch(0.65 0.01 260 / 0.20);
+  --chart-label: oklch(0.46 0 0);
+
+  /* Calendar */
+  --cal-bg: rgba(0, 0, 0, 0.03);
+  --cal-text: oklch(0.10 0 0);
+  --cal-anchor-bg: oklch(0.10 0 0);
+  --cal-anchor-text: oklch(0.98 0 0);
+  --cal-light-shade: rgba(0, 0, 0, 0.04);
+  --cal-dark-shade: rgba(0, 0, 0, 0.03);
+
+  /* Semantic */
+  --success-bg: rgba(22, 163, 74, 0.10);
+  --warning-bg: rgba(202, 138, 4, 0.10);
+  --danger-bg: rgba(220, 38, 38, 0.10);
+
+  /* Platform */
+  --platform-instagram: rgba(222, 29, 141, 0.08);
+  --platform-tiktok: rgba(10, 114, 239, 0.08);
+}

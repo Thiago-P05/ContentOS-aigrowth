@@ -7,16 +7,19 @@ import {
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  Moon,
   PanelRightClose,
   PanelRightOpen,
   Puzzle,
   Settings,
+  Sun,
   Users2,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { useTheme } from "@/lib/theme";
 
 const NAV_SECTIONS = [
   {
@@ -79,6 +82,7 @@ const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { theme, toggle } = useTheme();
   const [sidebarHidden, setSidebarHidden] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -201,6 +205,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <PanelRightClose className="size-4" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={toggle}
+            className="ml-auto flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+            aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+          >
+            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </button>
         </header>
 
         {/* Page content */}
