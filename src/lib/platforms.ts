@@ -13,6 +13,25 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   youtube: "YouTube",
 };
 
+/** CSS colors for each platform. Both themes resolve them via globals.css. */
+export const PLATFORM_COLORS: Record<Platform, string> = {
+  instagram: "var(--platform-instagram)",
+  tiktok: "var(--platform-tiktok)",
+  youtube: "var(--platform-youtube)",
+};
+
+/** Tailwind text-color classes matching PLATFORM_COLORS. */
+export const PLATFORM_TEXT_CLASSES: Record<Platform, string> = {
+  instagram: "text-platform-instagram",
+  tiktok: "text-platform-tiktok",
+  youtube: "text-platform-youtube",
+};
+
+export function getPlatformColor(platform: Platform | string | null | undefined) {
+  const normalized = normalizePlatform(platform);
+  return normalized ? PLATFORM_COLORS[normalized] : "var(--muted-foreground)";
+}
+
 export function normalizePlatformFilter(value: string | null | undefined): PlatformFilter {
   return PLATFORM_OPTIONS.some((option) => option.value === value)
     ? (value as PlatformFilter)

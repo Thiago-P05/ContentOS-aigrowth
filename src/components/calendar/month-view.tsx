@@ -8,6 +8,7 @@ import { clsx } from "clsx";
 import { PublishModal } from "./publish-modal";
 import { PlatformIcon } from "@/components/platform-icon";
 import type { PlatformConnection, ContentListItem } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 export function MonthView({ connections, items = [] }: { connections: PlatformConnection[], items?: ContentListItem[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -32,44 +33,41 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
   };
 
   return (
-    <div className="flex flex-col h-full w-full relative overflow-hidden">
-      <div className="flex items-center justify-between bg-surface p-4 shadow-[var(--shadow-border)]">
+    <div className="relative flex w-full flex-col">
+      <div className="flex items-center justify-between border-b border-border bg-surface p-4">
         <div className="flex items-center space-x-4">
-          <h2 className="text-lg font-semibold capitalize tracking-[-0.32px] text-foreground">
+          <h2 className="text-lg font-semibold capitalize tracking-display text-foreground">
             {format(currentDate, "MMMM yyyy", { locale: es })}
           </h2>
         </div>
         <div className="flex items-center space-x-2">
-          <button onClick={today} className="ds-button-secondary px-3 py-1 text-sm">
+          <Button onClick={today} variant="secondary" size="sm">
             Hoy
-          </button>
-          <div className="flex items-center overflow-hidden rounded-[6px] bg-surface shadow-[var(--shadow-ring-light)]">
-            <button onClick={prevMonth} className="p-2 transition-colors hover:bg-surface-elevated">
-              <ChevronLeft className="h-4 w-4 text-muted hover:text-foreground" />
-            </button>
-            <button onClick={nextMonth} className="p-2 hover:bg-surface-elevated transition-colors">
-              <ChevronRight className="h-4 w-4 text-muted hover:text-foreground" />
-            </button>
+          </Button>
+          <div className="flex items-center overflow-hidden rounded-md bg-surface shadow-[var(--shadow-ring-light)]">
+            <Button onClick={prevMonth} variant="ghost" size="icon" className="rounded-none" aria-label="Mes anterior">
+              <ChevronLeft />
+            </Button>
+            <Button onClick={nextMonth} variant="ghost" size="icon" className="rounded-none" aria-label="Mes siguiente">
+              <ChevronRight />
+            </Button>
           </div>
-          <button 
-            onClick={() => handleOpenModal(null)}
-            className="ds-button-primary ml-4 px-4 py-1.5 text-sm"
-          >
-            <Plus className="h-4 w-4" />
+          <Button onClick={() => handleOpenModal(null)} className="ml-4">
+            <Plus />
             Programar
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 bg-surface shadow-[var(--shadow-border)]">
+      <div className="grid grid-cols-7 border-b border-border bg-surface">
         {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((day) => (
-          <div key={day} className="py-3 text-center text-xs font-semibold tracking-wide text-secondary uppercase">
+          <div key={day} className="py-3 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             {day}
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-7 flex-1 bg-background auto-rows-fr">
+      <div className="grid auto-rows-fr grid-cols-7 bg-background">
         {days.map((day, idx) => {
           const isCurrentMonth = isSameMonth(day, monthStart);
           const isCurrentDay = isToday(day);
@@ -91,7 +89,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
                       ? "bg-foreground text-background"
                       : isCurrentMonth
                       ? "text-foreground"
-                      : "text-muted opacity-50"
+                      : "text-muted-foreground opacity-50"
                   )}
                 >
                   {format(day, "d")}
@@ -100,7 +98,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
                 {/* Botón flotante para subir contenido ese día */}
                 <button 
                   onClick={(e) => { e.stopPropagation(); handleOpenModal(day); }}
-                  className="rounded-[9999px] bg-surface px-2 py-0.5 text-xs font-medium text-secondary opacity-0 shadow-[var(--shadow-ring-light)] transition-opacity hover:text-foreground group-hover:opacity-100"
+                  className="rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-muted-foreground opacity-0 shadow-[var(--shadow-ring-light)] transition-opacity hover:text-foreground group-hover:opacity-100"
                 >
                   + Añadir
                 </button>
@@ -116,7 +114,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
                       href={item.permalink ?? "#"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block w-full truncate rounded-[6px] bg-surface px-2 py-1 text-left text-[10px] font-medium text-foreground/80 shadow-[var(--shadow-ring-light)] transition-colors hover:bg-surface-elevated hover:text-foreground sm:text-xs"
+                      className="block w-full truncate rounded-sm bg-surface px-2 py-1 text-left text-label font-medium text-foreground/80 shadow-[var(--shadow-ring-light)] transition-colors hover:bg-surface-elevated hover:text-foreground sm:text-xs"
                       title={item.caption || "Contenido"}
                     >
                       <div className="flex items-center gap-1.5 truncate">

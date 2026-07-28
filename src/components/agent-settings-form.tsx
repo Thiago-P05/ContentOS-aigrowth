@@ -1,45 +1,11 @@
 "use client";
 
-import { Check, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-
-function AgentSwitch({
-  checked,
-  disabled,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-6 w-11 shrink-0 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-        checked ? "border-success/40 bg-success/25" : "border-line-strong bg-surface",
-      )}
-    >
-      <span
-        className={cn(
-          "absolute top-0.5 flex size-4.5 items-center justify-center bg-foreground text-background transition-transform",
-          checked ? "translate-x-5" : "translate-x-0.5",
-        )}
-      >
-        {checked ? <Check aria-hidden="true" /> : null}
-      </span>
-    </button>
-  );
-}
+import { Button } from "@/components/ui/button";
 
 export function AgentSettingsForm({
   connectionId,
@@ -95,51 +61,51 @@ export function AgentSettingsForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-px border border-line bg-line lg:grid-cols-2">
+      <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-2">
         <div className="flex items-start justify-between gap-4 bg-card p-4">
           <div>
-            <p className="text-[13px] font-medium text-foreground">Analisis de contenido</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted">
+            <p className="text-body font-medium text-foreground">Analisis de contenido</p>
+            <p className="mt-1 text-caption leading-5 text-muted-foreground">
               Genera insights en cada full sync para esta cuenta.
             </p>
           </div>
-          <AgentSwitch
+          <Switch
             checked={analysisEnabled}
             disabled={isPending}
-            label="Analisis automatico"
-            onChange={setAnalysisEnabled}
+            aria-label="Analisis automatico"
+            onCheckedChange={setAnalysisEnabled}
           />
         </div>
 
         <div className="flex items-start justify-between gap-4 bg-card p-4">
           <div>
-            <p className="text-[13px] font-medium text-foreground">Transcripcion</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted">
+            <p className="text-body font-medium text-foreground">Transcripcion</p>
+            <p className="mt-1 text-caption leading-5 text-muted-foreground">
               Se ejecuta solo cuando la plataforma entrega un video descargable.
             </p>
           </div>
-          <AgentSwitch
+          <Switch
             checked={transcriptionEnabled}
             disabled={isPending}
-            label="Transcripcion automatica"
-            onChange={setTranscriptionEnabled}
+            aria-label="Transcripcion automatica"
+            onCheckedChange={setTranscriptionEnabled}
           />
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className={cn("text-[11px]", message?.includes("guardada") ? "text-success" : "text-danger")}>
+        <p className={cn("text-caption", message?.includes("guardada") ? "text-success" : "text-danger")}>
           {message}
         </p>
-        <button
+        <Button
           type="button"
+          variant="secondary"
           disabled={!hasChanges || isPending}
           onClick={saveSettings}
-          className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-35"
         >
-          {isPending ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : null}
+          {isPending ? <LoaderCircle className="animate-spin" /> : null}
           Guardar cambios
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ export function YouTubePreview({ embedUrl, thumbnailUrl, title }: YouTubePreview
   const [isPlaying, setIsPlaying] = useState(false);
 
   return (
-    <div className="overflow-hidden rounded-[var(--r-md)] border border-line bg-surface-elevated">
+    <div className="overflow-hidden rounded-md border border-line bg-surface-elevated">
       <div className="relative aspect-video overflow-hidden bg-black">
         {isPlaying ? (
           <iframe
@@ -46,7 +46,7 @@ export function YouTubePreview({ embedUrl, thumbnailUrl, title }: YouTubePreview
           </button>
         )}
       </div>
-      <p className="border-t border-line px-3.5 py-3 text-[12px] text-muted">
+      <p className="border-t border-line px-3.5 py-3 text-body-sm text-muted-foreground">
         El reproductor de YouTube se carga solo al reproducir el video.
       </p>
     </div>

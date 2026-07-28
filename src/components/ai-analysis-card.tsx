@@ -3,6 +3,7 @@ import { getInsightEvidenceModeNote } from "@/lib/ai/insight-display";
 import { formatDateTime } from "@/lib/format";
 import type { AIInsight, AnalysisStatus } from "@/lib/types";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 
 type Props = {
   insight: AIInsight | null;
@@ -37,10 +38,10 @@ function AnalysisList({ label, items }: { label: string; items: string[] }) {
 
   return (
     <div className="break-inside-avoid space-y-2">
-      <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-foreground">
+      <p className="font-mono text-micro uppercase tracking-caps text-foreground">
         {label}
       </p>
-      <ul className="space-y-1.5 text-[12px] leading-5 text-foreground">
+      <ul className="space-y-1.5 text-body-sm leading-5 text-foreground">
         {items.slice(0, 5).map((item) => (
           <li key={item} className="border-l border-line pl-3">
             {item}
@@ -58,19 +59,19 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
   return (
     <div>
       <div className="mb-4 flex items-center gap-2">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#b3f36d]" />
-        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+        <span className="h-1.5 w-1.5 rounded-full bg-success" />
+        <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">
           Analisis de IA
         </p>
       </div>
 
-      <div className="glass-panel rounded-[var(--r-md)] px-5 py-4">
+      <div className="glass-panel rounded-md px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-foreground">
-              <BrainCircuit className="size-3" />
+          <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+            <Badge variant="outline" className="uppercase tracking-caps">
+              <BrainCircuit />
               {statusLabel}
-            </span>
+            </Badge>
             {insight?.model ? <span>Modelo: {insight.model}</span> : null}
             {updatedAt ? <span>Actualizado: {formatDateTime(updatedAt)}</span> : null}
             {insight ? <span>Confianza: {Math.round(insight.confidence * 100)}%</span> : null}
@@ -80,12 +81,12 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
 
         {insight ? (
           <div className="mt-4 space-y-5">
-            <p className="whitespace-pre-wrap text-[13px] leading-6 text-foreground">
+            <p className="whitespace-pre-wrap text-body leading-6 text-foreground">
               {insight.summary}
             </p>
 
             {evidenceNote ? (
-              <p className="rounded-[var(--r-sm)] border border-line bg-surface-elevated/60 px-3 py-2 text-[11px] leading-5 text-muted">
+              <p className="rounded-sm border border-line bg-surface-elevated/60 px-3 py-2 text-caption leading-5 text-muted-foreground">
                 {evidenceNote}
               </p>
             ) : null}
@@ -98,17 +99,17 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
             </div>
 
             {insight.hooks.length > 0 || insight.hookAssessment ? (
-              <div className="rounded-[var(--r-sm)] border border-line bg-surface-elevated/60 px-3 py-3">
-                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-secondary">
+              <div className="rounded-sm border border-line bg-surface-elevated/60 px-3 py-3">
+                <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
                   Hook
                 </p>
                 {insight.hooks.length > 0 ? (
-                  <p className="mt-2 text-[13px] leading-5 text-foreground">
+                  <p className="mt-2 text-body leading-5 text-foreground">
                     {insight.hooks[0]}
                   </p>
                 ) : null}
                 {insight.hookAssessment ? (
-                  <p className="mt-2 text-[11px] leading-5 text-muted">
+                  <p className="mt-2 text-caption leading-5 text-muted-foreground">
                     {insight.hookAssessment}
                   </p>
                 ) : null}
@@ -119,13 +120,13 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
         ) : null}
 
         {!insight && status === "pending" ? (
-          <p className="mt-4 text-[13px] text-muted">
+          <p className="mt-4 text-body text-muted-foreground">
             El analisis se generara en la proxima sincronizacion.
           </p>
         ) : null}
 
         {!insight && status === "failed" ? (
-          <p className="mt-4 text-[13px] text-[#f4b8b8]">
+          <p className="mt-4 text-body text-danger">
             {error ?? "No se pudo generar el analisis de IA."}
           </p>
         ) : null}

@@ -33,7 +33,7 @@ function TranscriptBody({ text }: { text: string }) {
   return (
     <div className="mt-4 space-y-3">
       {paragraphs.map((para, i) => (
-        <p key={i} className="text-[13px] leading-6 text-foreground">
+        <p key={i} className="text-body leading-6 text-foreground">
           {para}
         </p>
       ))}
@@ -59,15 +59,15 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
   return (
     <div>
       <div className="mb-4 flex items-center gap-2">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#6df0d0]" />
-        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-secondary">
+        <span className="h-1.5 w-1.5 rounded-full bg-success" />
+        <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">
           Transcripcion
         </p>
       </div>
 
-      <div className="glass-panel rounded-[var(--r-md)] px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-          <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-foreground">
+      <div className="glass-panel rounded-md px-5 py-4">
+        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+          <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-foreground">
             {getStatusLabel(status)}
           </span>
           {model ? <span>Modelo: {model}</span> : null}
@@ -79,19 +79,19 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
         ) : null}
 
         {status === "pending" ? (
-          <p className="mt-4 text-[13px] text-muted">
+          <p className="mt-4 text-body text-muted-foreground">
             El reel quedo marcado para transcripcion y se procesara en la sync automatica.
           </p>
         ) : null}
 
         {status === "processing" ? (
-          <p className="mt-4 text-[13px] text-muted">
+          <p className="mt-4 text-body text-muted-foreground">
             La transcripcion se esta generando ahora mismo.
           </p>
         ) : null}
 
         {status === "failed" ? (
-          <p className="mt-4 text-[13px] text-[#f4b8b8]">
+          <p className="mt-4 text-body text-danger">
             {error ?? "No se pudo generar la transcripcion de este reel."}
           </p>
         ) : null}

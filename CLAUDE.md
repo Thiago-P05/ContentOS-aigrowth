@@ -56,10 +56,71 @@ src/
 h-screen flex overflow-hidden
 ├── Sidebar (w-[200px], lg:flex, colapsable)
 └── flex flex-col flex-1 overflow-hidden
-    ├── Header h-14 (3.5rem) — solo toggle sidebar
+    ├── Header h-14 (3.5rem) — toggle sidebar + toggle de tema
     └── Main flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8
         └── .ds-page {children}
 ```
+
+## Design System
+
+Basado en el preset shadcn `b3XpoFP53I` (style `radix-rhea`, baseColor `neutral`,
+Inter body + Geist headings + Geist Mono, radius `0.625rem`). Todo vive en
+`src/app/globals.css`.
+
+### Temas
+
+`:root` es **light**, `[data-theme="dark"]` es **dark**. El script inline de
+`layout.tsx` fija el atributo antes del primer paint (default: dark) y
+`src/lib/theme.ts` lo persiste en `localStorage`. `@custom-variant dark` está
+redefinido a `[data-theme="dark"] &` para que las utilities `dark:` de Tailwind
+sigan el mismo switch.
+
+**Regla:** todo token declarado en `:root` debe tener su gemelo en
+`[data-theme="dark"]`. Las únicas excepciones válidas son la geometría
+(`--radius`, `--r-*`, `--chart-*-width/opacity`), los derivados
+(`--ring-offset-background`, `--shadow-focus`) y `--brand`, que es el
+rojo del logo y por definición no cambia entre temas.
+
+### Semántica de tokens (convención shadcn)
+
+`--muted`, `--secondary` y `--accent` son **superficies**, no colores de texto.
+Los grises de texto salen de `--muted-foreground`. Usar `text-muted` o
+`text-secondary` deja texto invisible — no existen como clases válidas.
+
+### Escala tipográfica
+
+`text-micro` (9px) · `text-label` (10px) · `text-caption` (11px) ·
+`text-body-sm` (12px) · `text-body` (13px) · `text-lead` (14px, base del body) ·
+`text-title` (17px). No usar `text-[Npx]` arbitrarios.
+
+Tracking: `tracking-display` · `tracking-snug` · `tracking-label` ·
+`tracking-caps` · `tracking-caps-wide`. Nombres propios a propósito, para no
+pisar la escala core de Tailwind.
+
+### Colores de datos
+
+- **Series de métricas** (`--series-views`, `--series-likes`, …): 14 slots
+  semánticos con hue propio. Única fuente de verdad; `src/lib/dashboard-metrics.ts`
+  los consume vía `var(--series-*)`.
+- **Rampa categórica** (`--chart-1..5`): neutrales del preset. Para cuentas,
+  países, edades — categorías sin significado inherente.
+- **Plataformas**: `getPlatformColor()` / `PLATFORM_TEXT_CLASSES` en
+  `src/lib/platforms.ts`. No hardcodear el rosa de Instagram ni el rojo de YouTube.
+
+### Clases `.ds-*`
+
+Viven en `@layer components`, así que **las utilities de Tailwind les ganan**.
+Antes estaban sin capa y era al revés. `cn()` usa `twMerge`, así que las clases
+del call site sobreescriben limpio.
+
+`.ds-animate-in` y `.ds-delay-1..6` llevan prefijo porque `animate-in` colisiona
+con `tw-animate-css` y `delay-N` con el `transition-delay` del core de Tailwind.
+
+### Verificación visual
+
+`node scripts/capture-ui-baseline.mjs` captura todas las rutas en ambos temas.
+Necesita `SHOT_EMAIL` / `SHOT_PASSWORD` para pasar el login; sin eso solo llega a
+`/login`. Salida configurable con `UI_BASELINE_OUT`.
 
 ## Variables de entorno críticas
 

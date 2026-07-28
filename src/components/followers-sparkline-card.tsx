@@ -23,9 +23,9 @@ function SparkTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   if (!active || !payload?.length) return null;
   const item = payload[0];
   return (
-    <div className="border border-border bg-card px-2.5 py-1.5 shadow-lg">
-      <p className="text-[10px] text-muted">{item.payload.date}</p>
-      <p className="text-xs font-medium text-green-500">
+    <div className="rounded-md border border-border bg-card px-2.5 py-1.5 shadow-lg">
+      <p className="text-label text-muted-foreground">{item.payload.date}</p>
+      <p className="text-xs font-medium text-success">
         +{formatCompactNumber(item.value)} seguidores
       </p>
     </div>
@@ -57,7 +57,7 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
   return (
     <div className="border-r border-border p-4">
       <div className="flex items-center justify-between">
-        <div className="text-sm text-muted">Seguidores del período</div>
+        <div className="text-sm text-muted-foreground">Seguidores del período</div>
       </div>
 
       <div className="mt-2">
@@ -68,7 +68,7 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
           {delta !== null ? (
             <div
               className={`flex items-center gap-0.5 text-xs ${
-                isUp ? "text-green-500" : isDown ? "text-red-400" : "text-muted"
+                isUp ? "text-success" : isDown ? "text-danger" : "text-muted-foreground"
               }`}
             >
               {isUp ? <ArrowUp className="size-3" /> : isDown ? <ArrowDown className="size-3" /> : null}
@@ -76,7 +76,7 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
             </div>
           ) : null}
         </div>
-        <p className="text-xs text-muted">seguidores ganados en el período</p>
+        <p className="text-xs text-muted-foreground">seguidores ganados en el período</p>
       </div>
 
       <div ref={containerRef} className="mt-4 h-[44px] w-full overflow-hidden">
@@ -84,15 +84,15 @@ export function FollowersSparklineCard({ follows, previousFollows, series }: Pro
           <LineChart width={chartWidth} height={44} data={sparkData}>
             <Tooltip
               content={<SparkTooltip />}
-              cursor={{ stroke: "rgba(255,255,255,0.15)", strokeWidth: 1 }}
+              cursor={{ stroke: "var(--chart-crosshair)", strokeWidth: 1 }}
             />
             <Line
               type="monotone"
               dataKey="value"
-              stroke="#22c55e"
+              stroke="var(--series-views)"
               strokeWidth={1.5}
               dot={false}
-              activeDot={{ r: 3, fill: "#22c55e", stroke: "#22c55e" }}
+              activeDot={{ r: 3, fill: "var(--series-views)", stroke: "var(--series-views)" }}
             />
           </LineChart>
         ) : null}

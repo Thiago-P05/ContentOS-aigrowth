@@ -76,14 +76,14 @@ export function ConnectionBriefForm({ connectionId, brief }: ConnectionBriefForm
     <form
       action={`/api/account/connections/${connectionId}/brief`}
       method="post"
-      className="mt-5 rounded-[var(--r-md)] border border-line bg-surface-elevated p-4"
+      className="mt-5 rounded-md border border-line bg-surface-elevated p-4"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-muted">
+          <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
             Brief estrategico
           </p>
-          <p className="mt-2 max-w-2xl text-[13px] leading-7 text-muted">
+          <p className="mt-2 max-w-2xl text-body leading-7 text-muted-foreground">
             Este contexto se guarda por cuenta y se usa en los analisis nuevos de reels,
             TikToks y carruseles.
           </p>
@@ -91,7 +91,7 @@ export function ConnectionBriefForm({ connectionId, brief }: ConnectionBriefForm
 
         <button
           type="submit"
-          className="rounded-[var(--r-sm)] border border-line px-3.5 py-2 text-[12px] text-muted transition hover:border-line-strong hover:text-foreground"
+          className="rounded-sm border border-line px-3.5 py-2 text-body-sm text-muted-foreground transition hover:border-line-strong hover:text-foreground"
         >
           Guardar brief
         </button>
@@ -100,7 +100,7 @@ export function ConnectionBriefForm({ connectionId, brief }: ConnectionBriefForm
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         {FIELD_DEFINITIONS.map((field) => (
           <label key={field.key} className={field.key === "notes" ? "lg:col-span-2" : "block"}>
-            <span className="mb-2 block font-mono text-[9px] uppercase tracking-[0.18em] text-muted">
+            <span className="mb-2 block font-mono text-micro uppercase tracking-caps text-muted-foreground">
               {field.label}
             </span>
             <textarea
@@ -108,7 +108,7 @@ export function ConnectionBriefForm({ connectionId, brief }: ConnectionBriefForm
               defaultValue={values[field.key]}
               rows={field.rows}
               placeholder={field.placeholder}
-              className="w-full rounded-[var(--r-md)] border border-line bg-surface px-3.5 py-3 text-[13px] leading-6 text-foreground outline-none transition placeholder:text-muted focus:border-line-strong"
+              className="w-full rounded-md border border-line bg-surface px-3.5 py-3 text-body leading-6 text-foreground outline-none transition placeholder:text-muted-foreground focus:border-line-strong"
             />
           </label>
         ))}
