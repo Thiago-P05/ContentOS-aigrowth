@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import { SegmentedSelector } from "@/components/segmented-selector";
 import { DashboardSectionCards } from "@/components/dashboard-section-cards";
 import { SyncButton } from "@/components/sync-button";
 import { SetupChecklist } from "@/components/setup-checklist";
@@ -110,37 +110,6 @@ function buildDashboardHref({
   }
   const query = params.toString();
   return query ? `/dashboard?${query}` : "/dashboard";
-}
-
-function SegmentedSelector({
-  options,
-  active,
-  buildHref,
-}: {
-  options: { label: string; value: string }[];
-  active: string;
-  buildHref: (value: string) => string;
-}) {
-  return (
-    <div className="flex items-center rounded-lg border border-border bg-secondary p-1 shadow-float">
-      {options.map((opt) => {
-        const isActive = opt.value === active;
-        return (
-          <Link
-            key={opt.value}
-            href={buildHref(opt.value)}
-            className={`inline-flex h-7 items-center rounded-md px-3 text-xs transition-colors ${
-              isActive
-                ? "bg-surface-hover text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {opt.label}
-          </Link>
-        );
-      })}
-    </div>
-  );
 }
 
 export function DashboardClient({

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { SegmentedSelector } from "@/components/segmented-selector";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { formatCompactNumber, formatPercent } from "@/lib/format";
 import type { AudienceOverview, PlatformFilter } from "@/lib/types";
@@ -28,35 +28,6 @@ function buildHref(platform: string, connectionId?: string | null) {
   if (connectionId) params.set("connection", connectionId);
   const q = params.toString();
   return q ? `/audience?${q}` : "/audience";
-}
-
-function SegmentedSelector({
-  options,
-  active,
-  buildHref: hrefFn,
-}: {
-  options: { label: string; value: string }[];
-  active: string;
-  buildHref: (v: string) => string;
-}) {
-  return (
-    <div className="flex items-center rounded-lg border border-border bg-secondary p-1 shadow-float">
-      {options.map((opt) => {
-        const isActive = opt.value === active;
-        return (
-          <Link
-            key={opt.value}
-            href={hrefFn(opt.value)}
-            className={`inline-flex h-7 items-center rounded-md px-3 text-xs transition-colors ${
-              isActive ? "bg-surface-hover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {opt.label}
-          </Link>
-        );
-      })}
-    </div>
-  );
 }
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
