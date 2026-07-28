@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, FileText, MoreHorizontal, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowUpRight, FileText, Search, TrendingDown, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -154,12 +154,6 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
             />
           </div>
 
-          <button
-            type="button"
-            className="flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
-          >
-            <MoreHorizontal className="size-4" />
-          </button>
         </div>
       </div>
 
