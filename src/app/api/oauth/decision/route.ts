@@ -33,7 +33,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error?.message ?? "Unable to process authorization." }, { status: 400 });
     }
 
-    const redirectResponse = NextResponse.redirect(data.redirect_url);
+    // 303 y no el 307 por defecto: el navegador llega aca por un form POST y el
+    // callback OAuth del cliente solo acepta GET. Con 307 se reenvia el POST y
+    // claude.ai responde "Method Not Allowed".
+    const redirectResponse = NextResponse.redirect(data.redirect_url, 303);
     response.cookies.getAll().forEach((cookie) => redirectResponse.cookies.set(cookie));
     return redirectResponse;
   } catch (error) {
