@@ -1,6 +1,10 @@
 import { cache } from "react";
+import { after } from "next/server";
 import {
+  buildContentCatalogCacheKey,
+  buildContentLibraryCacheKey,
   buildDashboardOverviewCacheKey,
+  CONTENT_CATALOG_TTL_SECONDS,
   DASHBOARD_OVERVIEW_TTL_SECONDS,
   getCachedJson,
   getDashboardCacheGeneration,
@@ -32,8 +36,6 @@ import {
   toPlatformConnection,
   toPlatformConnectionBrief,
   toPlatformConnectionCredentials,
-  toAgentMessage,
-  toAgentThread,
   toAutomationOutput,
   toAutomationRun,
   toAutomationRunItem,
@@ -51,15 +53,17 @@ import {
   fetchConnectionById,
   fetchConnectionRows,
   fetchContentRowById,
+  fetchContentLibraryInsightIds,
+  fetchContentLibraryRows,
   fetchContentRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
   fetchLatestSnapshotRows,
+  fetchLatestContentLibrarySnapshotRows,
+  fetchSnapshotRows,
   fetchPlatformCommentRows,
   fetchPlatformDailyInsightRows,
   fetchSnapshotRowsByContentItem,
-  fetchAgentMessageRows,
-  fetchAgentThreadRows,
   fetchAutomationOutputRows,
   fetchAutomationRunItemRows,
   fetchAutomationRunRow,
@@ -84,6 +88,7 @@ import type {
   AutomationRunDetail,
   AutomationType,
   ContentDetail,
+  ContentLibraryItem,
   ContentListItem,
   DashboardOverview,
   DashboardRange,
@@ -94,6 +99,7 @@ import type {
   SyncRun,
   TextAsset,
 } from "@/lib/types";
+import type { SnapshotRow } from "@/lib/supabase/types";
 import type {
   CompetitionAnalysisDetail,
   CompetitorAnalysisHistoryItem,
@@ -122,7 +128,6 @@ function attachConnectionBriefs(
       },
   }));
 }
-
 function normalizeConnectionSelection(
   availableConnections: PlatformConnection[],
   connectionId?: string | null,
@@ -215,6 +220,10 @@ function hasDailyInsightMetricValue(
     row.link_clicks,
     row.follows,
     row.follower_count,
+    row.watch_time_minutes,
+    row.average_view_duration_seconds,
+    row.subscribers_gained,
+    row.subscribers_lost,
   ].some((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
 }
 
@@ -356,7 +365,6 @@ async function fetchInsightRowsOrEmpty(contentItemIds: string[]) {
     throw error;
   }
 }
-
 async function fetchInsightRowOrNull(contentItemId: string) {
   try {
     return await fetchInsightRowByContentItem(contentItemId);
@@ -627,7 +635,12 @@ function toDailyPerformanceInput(
         linkClicks:
           row.link_clicks ??
           rawPayloadMetricValue(rawPayload, ["website_clicks", "profile_links_taps"]),
-        follows: followerCount ?? followsFromApi,
+        follows:
+          row.platform === "instagram"
+            ? followerCount ?? followsFromApi
+            : row.platform === "youtube"
+              ? row.subscribers_gained ?? followsFromApi
+              : row.follows ?? followsFromApi,
         followerCount: followerCount,
         watchTimeMinutes:
           (row as { watch_time_minutes?: number | null }).watch_time_minutes ??
@@ -646,6 +659,57 @@ function toDailyPerformanceInput(
       },
     };
   });
+}
+
+export function buildTikTokSnapshotPerformanceInputs(
+  snapshots: SnapshotRow[],
+  catalog: ContentListItem[],
+): DailyPerformanceInput[] {
+  const connectionByContentId = new Map(catalog.map((item) => [item.id, item.connectionId]));
+  const snapshotsByContentId = new Map<string, SnapshotRow[]>();
+
+  for (const snapshot of snapshots) {
+    if (snapshot.source_platform !== "tiktok" || !connectionByContentId.has(snapshot.content_item_id)) {
+      continue;
+    }
+    const entries = snapshotsByContentId.get(snapshot.content_item_id) ?? [];
+    entries.push(snapshot);
+    snapshotsByContentId.set(snapshot.content_item_id, entries);
+  }
+
+  const inputs: DailyPerformanceInput[] = [];
+  const metricKeys = ["views", "likes", "comments", "shares"] as const;
+
+  for (const [contentItemId, entries] of snapshotsByContentId) {
+    entries.sort((left, right) => left.captured_at.localeCompare(right.captured_at));
+    const connectionId = connectionByContentId.get(contentItemId);
+    if (!connectionId) continue;
+
+    for (let index = 1; index < entries.length; index += 1) {
+      const previous = entries[index - 1]!;
+      const current = entries[index]!;
+      const metrics: DailyPerformanceInput["metrics"] = {};
+
+      for (const key of metricKeys) {
+        const currentValue = metricValue(current.metrics ?? {}, key);
+        const previousValue = metricValue(previous.metrics ?? {}, key);
+        if (typeof currentValue === "number" && typeof previousValue === "number") {
+          metrics[key] = Math.max(0, currentValue - previousValue);
+        }
+      }
+
+      if (Object.keys(metrics).length > 0) {
+        inputs.push({
+          insightDate: current.captured_at.slice(0, 10),
+          platform: "tiktok",
+          connectionId,
+          metrics,
+        });
+      }
+    }
+  }
+
+  return inputs;
 }
 
 function buildSuspiciousFollowerCountKeySet(
@@ -878,14 +942,16 @@ export async function getRecentSyncRuns(
   }
 }
 
-export async function listContentCatalog(filters?: {
+type ContentCatalogFilters = {
   platform?: PlatformFilter;
   query?: string;
   connectionId?: string | null;
   limit?: number;
   offset?: number;
   publishedAfter?: string;
-}) {
+};
+
+async function listContentCatalogUncached(filters?: ContentCatalogFilters) {
   if (!hasSupabaseConfig()) {
     return [];
   }
@@ -1052,32 +1118,28 @@ async function getDashboardOverviewUncached(
     setupIssues.push("Conecta al menos una cuenta desde Account para habilitar la sincronizacion.");
   }
 
-  let syncRuns: SyncRun[] = [];
   let catalog: ContentListItem[] = [];
+  let tiktokSnapshotRows: SnapshotRow[] = [];
 
   try {
     timer.start("catalog");
-    const [itemRows, syncRunRows] = await Promise.all([
-      fetchContentRows({
-        platform,
-        connectionId: selectedConnectionId,
-      }),
-      fetchSyncRunRows(10, {
-        platform,
-        connectionId: selectedConnectionId,
-      }),
-    ]);
-
-    syncRuns = syncRunRows.map(toSyncRun);
+    const itemRows = await fetchContentRows({
+      platform,
+      connectionId: selectedConnectionId,
+    });
 
     if (itemRows.length > 0) {
       const contentItemIds = itemRows.map((row) => row.id);
-      const [latestSnapshotRows, insightRows] = await Promise.all([
+      const [latestSnapshotRows, insightRows, snapshots] = await Promise.all([
         fetchLatestSnapshotRows(contentItemIds),
         fetchInsightRowsOrEmpty(contentItemIds),
+        platform === "tiktok" || platform === "all"
+          ? fetchSnapshotRows({ contentItemIds })
+          : Promise.resolve([] as SnapshotRow[]),
       ]);
 
       catalog = buildCatalog(itemRows, latestSnapshotRows, insightRows);
+      tiktokSnapshotRows = snapshots;
     }
     timer.end("catalog", { itemRows: itemRows.length, catalogRows: catalog.length });
   } catch (error) {
@@ -1104,12 +1166,13 @@ async function getDashboardOverviewUncached(
       timer.start("daily");
       const [filtered, allConns] = await Promise.all([
         fetchPlatformDailyInsightRows({ platform, connectionId: selectedConnectionId }),
-        selectedConnectionId !== null
+        selectedConnectionId !== null && selectedConnectionId !== "all"
           ? fetchPlatformDailyInsightRows({ platform, connectionId: null })
           : Promise.resolve([] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>),
       ]);
       allDailyInsightRows = filtered;
-      allConnectionsDailyRows = selectedConnectionId !== null ? allConns : filtered;
+      allConnectionsDailyRows =
+        selectedConnectionId !== null && selectedConnectionId !== "all" ? allConns : filtered;
       timer.end("daily", {
         filteredRows: allDailyInsightRows.length,
         allConnectionsRows: allConnectionsDailyRows.length,
@@ -1197,6 +1260,8 @@ async function getDashboardOverviewUncached(
       commentRows = await fetchPlatformCommentRows({
         platform,
         connectionId: selectedConnectionId,
+        since: rangeStartIso,
+        until: rangeEndIso,
       });
     } else {
       [dailyInsightRows, commentRows] = await Promise.all([
@@ -1226,27 +1291,25 @@ async function getDashboardOverviewUncached(
     }
   }
 
+  // Ranged dashboards load full daily history above. For range=all, the comments
+  // phase loads it. Reuse those rows for every comparison below.
+  const comparableDailyInsightRows =
+    allDailyInsightRows.length > 0 ? allDailyInsightRows : dailyInsightRows;
+
   timer.start("series");
+  const dailyPerformanceInputs = toDailyPerformanceInput(dailyInsightRows);
+  const tiktokSnapshotInputs = buildTikTokSnapshotPerformanceInputs(
+    tiktokSnapshotRows,
+    filteredCatalog,
+  );
   const performanceInputs: DailyPerformanceInput[] =
     platform === "tiktok"
-      ? filteredCatalog
-          .filter((item) => item.platform === "tiktok")
-          .map((item) => ({
-            insightDate: item.publishedAt.slice(0, 10),
-            platform: "tiktok" as const,
-            connectionId: item.connectionId ?? "unknown",
-            metrics: {
-              views: metricValue(item.latestMetrics, "views", "viewCount") ?? null,
-              likes: metricValue(item.latestMetrics, "likes") ?? null,
-              comments: metricValue(item.latestMetrics, "comments") ?? null,
-              shares: metricValue(item.latestMetrics, "shares") ?? null,
-            },
-          }))
-      : toDailyPerformanceInput(dailyInsightRows);
+      ? [...dailyPerformanceInputs, ...tiktokSnapshotInputs]
+      : platform === "all"
+        ? [...dailyPerformanceInputs, ...tiktokSnapshotInputs]
+        : dailyPerformanceInputs;
   const suspiciousFollowerCountKeys = buildSuspiciousFollowerCountKeySet(dailyInsightRows);
-  if (platform !== "tiktok") {
-    performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
-  }
+  performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
 
   const rangedCommentRows = filterCommentRowsByRange(commentRows, range, selectedAnchor);
 
@@ -1307,7 +1370,7 @@ async function getDashboardOverviewUncached(
 
   const platformBreakdown =
     platform === "all"
-      ? (["instagram", "tiktok"] as Platform[]).map((currentPlatform) => ({
+      ? (["instagram", "tiktok", "youtube"] as Platform[]).map((currentPlatform) => ({
           platform: currentPlatform,
           count: breakdownCatalog.filter((item) => item.platform === currentPlatform).length,
         }))
@@ -1554,22 +1617,12 @@ async function getDashboardOverviewUncached(
     const monthEndIso = monthBounds.end ? monthBounds.end.toISOString().slice(0, 10) : null;
     const monthCatalog = filterCatalogByRange(allCatalog, "month", selectedAnchor);
 
-    try {
-      const monthDailyInsightRows = await fetchPlatformDailyInsightRows({
-        platform,
-        connectionId: selectedConnectionId,
-        since: monthStartIso,
-        until: monthEndIso,
-      });
-      monthPerformanceTotals = buildMonthPerformanceTotals(monthDailyInsightRows, monthCatalog);
-    } catch (error) {
-      if (isRecoverableSetupError(error)) {
-        appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
-        monthPerformanceTotals = buildMonthPerformanceTotals([], monthCatalog);
-      } else {
-        throw error;
-      }
-    }
+    const monthDailyInsightRows = filterDailyInsightRowsByRange(
+      comparableDailyInsightRows,
+      monthStartIso,
+      monthEndIso,
+    );
+    monthPerformanceTotals = buildMonthPerformanceTotals(monthDailyInsightRows, monthCatalog);
   }
 
   // Previous month totals for MoM comparison
@@ -1581,12 +1634,11 @@ async function getDashboardOverviewUncached(
   const prevMonthCatalog = filterCatalogByRange(allCatalog, "month", prevMonthAnchor);
 
   try {
-    const prevMonthDailyInsightRows = await fetchPlatformDailyInsightRows({
-      platform,
-      connectionId: selectedConnectionId,
-      since: prevMonthStartIso,
-      until: prevMonthEndIso,
-    });
+    const prevMonthDailyInsightRows = filterDailyInsightRowsByRange(
+      comparableDailyInsightRows,
+      prevMonthStartIso,
+      prevMonthEndIso,
+    );
 
     // Sum base metrics directly from daily insight rows
     previousMonthTotals = createNullableDashboardMetricRecord(null);
@@ -1676,12 +1728,11 @@ async function getDashboardOverviewUncached(
     const prevCatalog = filterCatalogByRange(allCatalog, range, previousAnchor);
 
     try {
-      const prevDailyInsightRows = await fetchPlatformDailyInsightRows({
-        platform,
-        connectionId: selectedConnectionId,
-        since: prevStartIso,
-        until: prevEndIso,
-      });
+      const prevDailyInsightRows = filterDailyInsightRowsByRange(
+        comparableDailyInsightRows,
+        prevStartIso,
+        prevEndIso,
+      );
 
       const prevInputs: DailyPerformanceInput[] = prevDailyInsightRows.map((row) => ({
         insightDate: row.insight_date,
@@ -1819,7 +1870,7 @@ async function getDashboardOverviewUncached(
     performanceSeries,
     topContent: topContentCatalog,
     recentComments,
-    lastSyncRuns: syncRuns,
+    lastSyncRuns: [],
     followersLost: followersLostCount,
     connectionViewTotals: filterDailyInsightRowsByRange(allConnectionsDailyRows, rangeStartIso, rangeEndIso)
       .reduce<Array<{ connectionId: string; views: number }>>(
@@ -1867,27 +1918,11 @@ async function getDashboardOverviewCached(
     anchor,
   );
 
-  await setCachedJson(cacheKey, overview, DASHBOARD_OVERVIEW_TTL_SECONDS);
+  after(() => setCachedJson(cacheKey, overview, DASHBOARD_OVERVIEW_TTL_SECONDS));
   return overview;
 }
 
 export const getDashboardOverview = cache(getDashboardOverviewCached);
-
-export async function listAgentThreads(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
-  if (!hasSupabaseConfig()) {
-    return [];
-  }
-
-  try {
-    const rows = await fetchAgentThreadRows(limit, filters);
-    return rows.map(toAgentThread);
-  } catch (error) {
-    if (isRecoverableSetupError(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
 
 function buildCompetitionAnalysisDetail(
   runId: string,
@@ -2077,14 +2112,41 @@ export async function getCompetitorAnalysisDetail(runId: string): Promise<Compet
   }
 }
 
-export async function listAgentMessages(threadId: string) {
+async function listContentLibraryUncached(filters?: ContentCatalogFilters): Promise<ContentLibraryItem[]> {
   if (!hasSupabaseConfig()) {
     return [];
   }
 
   try {
-    const rows = await fetchAgentMessageRows(threadId);
-    return rows.map(toAgentMessage);
+    const itemRows = await fetchContentLibraryRows(filters);
+    if (itemRows.length === 0) {
+      return [];
+    }
+
+    const contentItemIds = itemRows.map((row) => row.id);
+    const [snapshotRows, insightRows] = await Promise.all([
+      fetchLatestContentLibrarySnapshotRows(contentItemIds),
+      fetchContentLibraryInsightIds(contentItemIds),
+    ]);
+    const metricsByContentId = new Map(
+      snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
+    );
+    const insightIds = new Set(insightRows.map((row) => row.content_item_id));
+
+    return itemRows.map((row) => ({
+      id: row.id,
+      platform: row.platform,
+      connectionId: row.connection_id,
+      publishedAt: row.published_at,
+      title: row.title,
+      caption: row.caption,
+      thumbnailUrl: row.thumbnail_url,
+      analysisStatus: row.analysis_status,
+      analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
+      rawPayload: row.raw_payload ?? {},
+      latestMetrics: metricsByContentId.get(row.id) ?? {},
+      hasInsight: insightIds.has(row.id),
+    }));
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];
@@ -2093,18 +2155,32 @@ export async function listAgentMessages(threadId: string) {
   }
 }
 
-export async function listAgentMessagesForPrompt(threadId: string, limit = 15) {
-  if (!hasSupabaseConfig()) {
-    return [];
+async function listContentCatalogCached(filters?: ContentCatalogFilters) {
+  const gen = await getDashboardCacheGeneration();
+  const cacheKey = buildContentCatalogCacheKey({ gen, ...filters });
+  const hit = await getCachedJson<ContentListItem[]>(cacheKey);
+  if (hit) {
+    return hit;
   }
 
-  try {
-    const rows = await fetchAgentMessageRows(threadId, { limit });
-    return rows.map(toAgentMessage);
-  } catch (error) {
-    if (isRecoverableSetupError(error)) {
-      return [];
-    }
-    throw error;
-  }
+  const catalog = await listContentCatalogUncached(filters);
+  after(() => setCachedJson(cacheKey, catalog, CONTENT_CATALOG_TTL_SECONDS));
+  return catalog;
 }
+
+export const listContentCatalog = cache(listContentCatalogCached);
+
+async function listContentLibraryCached(filters?: ContentCatalogFilters) {
+  const gen = await getDashboardCacheGeneration();
+  const cacheKey = buildContentLibraryCacheKey({ gen, ...filters });
+  const hit = await getCachedJson<ContentLibraryItem[]>(cacheKey);
+  if (hit) {
+    return hit;
+  }
+
+  const items = await listContentLibraryUncached(filters);
+  after(() => setCachedJson(cacheKey, items, CONTENT_CATALOG_TTL_SECONDS));
+  return items;
+}
+
+export const listContentLibrary = cache(listContentLibraryCached);

@@ -8,8 +8,6 @@ import type {
   PlatformCommentRow,
   PlatformDailyInsightRow,
   SnapshotRow,
-  AgentMessageRow,
-  AgentThreadRow,
   AutomationOutputRow,
   AutomationRunRow,
   AutomationRunItemRow,
@@ -21,7 +19,7 @@ import type {
 } from "@/lib/supabase/types";
 import type { AutomationType, PlatformFilter } from "@/lib/types";
 
-const SUPPORTED_PLATFORMS = ["instagram", "tiktok"] as const;
+const SUPPORTED_PLATFORMS = ["instagram", "tiktok", "youtube"] as const;
 
 export type ContentRowsFilters = {
   platform?: PlatformFilter;
@@ -32,6 +30,22 @@ export type ContentRowsFilters = {
   offset?: number;
   publishedAfter?: string;
 };
+
+export type ContentLibraryRow = Pick<
+  ContentRow,
+  | "id"
+  | "platform"
+  | "connection_id"
+  | "published_at"
+  | "title"
+  | "caption"
+  | "thumbnail_url"
+  | "analysis_status"
+  | "analysis_processing_started_at"
+  | "raw_payload"
+>;
+
+type ContentLibrarySnapshotRow = Pick<SnapshotRow, "content_item_id" | "captured_at" | "metrics">;
 
 function normalizeSearchQuery(value: string | undefined) {
   if (!value) {
@@ -105,6 +119,109 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
 
   assertNoError(error);
   return (data ?? []) as ContentRow[];
+}
+
+export async function fetchContentLibraryRows(filters?: Omit<ContentRowsFilters, "contentItemIds">) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("content_items")
+    .select(
+      "id,platform,connection_id,published_at,title,caption,thumbnail_url,analysis_status,analysis_processing_started_at,raw_payload",
+    );
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId && filters.connectionId !== "all") {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  const normalizedQuery = normalizeSearchQuery(filters?.query);
+  if (normalizedQuery) {
+    query = query.or(
+      [
+        `title.ilike.%${normalizedQuery}%`,
+        `description.ilike.%${normalizedQuery}%`,
+        `caption.ilike.%${normalizedQuery}%`,
+      ].join(","),
+    );
+  }
+
+  if (filters?.publishedAfter) {
+    query = query.gte("published_at", filters.publishedAfter);
+  }
+
+  query = query.order("published_at", { ascending: false });
+
+  const normalizedLimit =
+    typeof filters?.limit === "number" && Number.isFinite(filters.limit)
+      ? Math.trunc(filters.limit)
+      : null;
+  const normalizedOffset =
+    typeof filters?.offset === "number" && Number.isFinite(filters.offset)
+      ? Math.max(Math.trunc(filters.offset), 0)
+      : 0;
+  if (normalizedLimit && normalizedLimit > 0) {
+    query = query.range(normalizedOffset, normalizedOffset + normalizedLimit - 1);
+  }
+
+  const { data, error } = await query;
+  assertNoError(error);
+  return (data ?? []) as ContentLibraryRow[];
+}
+
+export async function fetchLatestContentLibrarySnapshotRows(contentItemIds: string[]) {
+  const supabase = getSupabaseAdmin();
+  if (contentItemIds.length === 0) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from("latest_content_metric_snapshots")
+    .select("content_item_id,captured_at,metrics")
+    .in("content_item_id", contentItemIds)
+    .order("captured_at", { ascending: false });
+
+  if (!error) {
+    return (data ?? []) as ContentLibrarySnapshotRow[];
+  }
+
+  if (!isSchemaSetupError(error)) {
+    assertNoError(error);
+  }
+
+  const { data: fallback, error: fallbackError } = await supabase
+    .from("content_metric_snapshots")
+    .select("content_item_id,captured_at,metrics")
+    .in("content_item_id", contentItemIds)
+    .order("captured_at", { ascending: false });
+  assertNoError(fallbackError);
+
+  const latest: ContentLibrarySnapshotRow[] = [];
+  const seen = new Set<string>();
+  for (const row of (fallback ?? []) as ContentLibrarySnapshotRow[]) {
+    if (!seen.has(row.content_item_id)) {
+      seen.add(row.content_item_id);
+      latest.push(row);
+    }
+  }
+  return latest;
+}
+
+export async function fetchContentLibraryInsightIds(contentItemIds: string[]) {
+  if (contentItemIds.length === 0) {
+    return [];
+  }
+
+  const { data, error } = await getSupabaseAdmin()
+    .from("ai_insights")
+    .select("content_item_id")
+    .in("content_item_id", contentItemIds);
+  assertNoError(error);
+  return (data ?? []) as Array<{ content_item_id: string }>;
 }
 
 export async function fetchSnapshotRows(filters?: {
@@ -439,69 +556,6 @@ export async function fetchPlatformCommentRows(filters?: {
   return (data ?? []) as PlatformCommentRow[];
 }
 
-
-export async function fetchAgentThreadRows(limit = 50, filters?: { agentType?: import("@/lib/types").AgentType | null }) {
-  const supabase = getSupabaseAdmin();
-  let query = supabase
-    .from("spark_threads")
-    .select("*")
-    .in("platform", [...SUPPORTED_PLATFORMS])
-    .order("updated_at", { ascending: false })
-    .limit(limit);
-
-  if (filters?.agentType) {
-    query = query.eq("agent_type", filters.agentType);
-  }
-
-  const { data, error } = await query;
-
-  assertNoError(error);
-  return (data ?? []) as AgentThreadRow[];
-}
-
-export async function fetchAgentThreadRow(threadId: string) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_threads")
-    .select("*")
-    .eq("id", threadId)
-    .in("platform", [...SUPPORTED_PLATFORMS])
-    .maybeSingle();
-
-  assertNoError(error);
-  return data ? (data as AgentThreadRow) : null;
-}
-
-export async function fetchAgentMessageRows(
-  threadId: string,
-  options?: {
-    limit?: number;
-  },
-) {
-  const supabase = getSupabaseAdmin();
-
-  const limit =
-    typeof options?.limit === "number" && Number.isFinite(options.limit)
-      ? Math.max(1, Math.trunc(options.limit))
-      : null;
-
-  const query = supabase
-    .from("spark_messages")
-    .select("*")
-    .eq("thread_id", threadId);
-
-  if (limit) {
-    const { data, error } = await query.order("created_at", { ascending: false }).limit(limit);
-
-    assertNoError(error);
-    return [...((data ?? []) as AgentMessageRow[])].reverse();
-  }
-
-  const { data, error } = await query.order("created_at", { ascending: true });
-
-  assertNoError(error);
-  return (data ?? []) as AgentMessageRow[];
-}
 
 export async function fetchCompetitorProfileByUsername(platform: "instagram", username: string) {
   const supabase = getSupabaseAdmin();

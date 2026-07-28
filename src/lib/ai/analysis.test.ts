@@ -107,6 +107,15 @@ describe("analysis helpers", () => {
     ).toBe("carousel");
   });
 
+  it("usa long_video para YouTube", () => {
+    expect(
+      getInsightPromptProfile({
+        ...baseItem,
+        platform: "youtube",
+      }),
+    ).toBe("long_video");
+  });
+
   it("usa multimodal_video para reels de instagram sin transcript", () => {
     const plan = buildAnalysisPlan(
       {
@@ -176,6 +185,21 @@ describe("analysis helpers", () => {
       brief,
     );
 
+    expect(plan.evidenceMode).toBe("text_plus_cover");
+  });
+
+  it("usa portada como evidencia para YouTube", () => {
+    const plan = buildAnalysisPlan(
+      {
+        ...baseItem,
+        platform: "youtube",
+        thumbnailUrl: "https://example.com/youtube-cover.jpg",
+      },
+      { sourceType: "official_caption", content: "Texto base" },
+      brief,
+    );
+
+    expect(plan.promptProfile).toBe("long_video");
     expect(plan.evidenceMode).toBe("text_plus_cover");
   });
 });

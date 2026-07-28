@@ -1,10 +1,9 @@
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
+import { env } from "@/lib/env";
 import type { NormalizedCompetitorPostInput, NormalizedCompetitorProfileInput } from "@/lib/competition/types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertNoError } from "@/lib/supabase/errors";
 import {
-  toAgentMessage,
-  toAgentThread,
   toAutomationOutput,
   toAutomationRun,
   toAutomationRunItem,
@@ -60,6 +59,28 @@ function toConnectionBriefPayload(connectionId: string, brief: PlatformConnectio
   } as never;
 }
 
+function sanitizeConnectionRawProfile(value: Record<string, unknown>) {
+  const blockedKeys = new Set(["access_token", "refresh_token", "id_token", "token"]);
+
+  function sanitize(current: unknown): unknown {
+    if (Array.isArray(current)) {
+      return current.map(sanitize);
+    }
+
+    if (!current || typeof current !== "object") {
+      return current;
+    }
+
+    return Object.fromEntries(
+      Object.entries(current as Record<string, unknown>)
+        .filter(([key]) => !blockedKeys.has(key))
+        .map(([key, nestedValue]) => [key, sanitize(nestedValue)]),
+    );
+  }
+
+  return sanitize(value) as Record<string, unknown>;
+}
+
 export async function upsertPlatformConnection(input: {
   platform: Platform;
   accountExternalId: string;
@@ -73,18 +94,29 @@ export async function upsertPlatformConnection(input: {
   rawProfile: Record<string, unknown>;
 }) {
   const supabase = getSupabaseAdmin();
+  const { data: existing } = await supabase
+    .from("platform_connections")
+    .select("refresh_token_encrypted")
+    .eq("platform", input.platform)
+    .eq("account_external_id", input.accountExternalId)
+    .maybeSingle();
+  const existingRefreshToken = (existing as { refresh_token_encrypted?: string | null } | null)
+    ?.refresh_token_encrypted;
   const payload = {
     platform: input.platform,
     account_external_id: input.accountExternalId,
     account_username: input.accountUsername,
     display_name: input.displayName,
     access_token_encrypted: encryptSecret(input.accessToken),
-    refresh_token_encrypted: input.refreshToken ? encryptSecret(input.refreshToken) : null,
+    refresh_token_encrypted: input.refreshToken
+      ? encryptSecret(input.refreshToken)
+      : existingRefreshToken ?? null,
     token_expires_at: input.tokenExpiresAt,
     refresh_token_expires_at: input.refreshTokenExpiresAt,
     scopes: input.scopes,
     status: "active",
-    raw_profile: input.rawProfile,
+    disconnected_at: null,
+    raw_profile: sanitizeConnectionRawProfile(input.rawProfile),
   } as never;
   const { data, error } = await supabase
     .from("platform_connections")
@@ -151,6 +183,7 @@ export async function updatePlatformConnectionTokens(
     token_expires_at: payload.tokenExpiresAt,
     refresh_token_expires_at: payload.refreshTokenExpiresAt,
     status: "active",
+    disconnected_at: null,
   } as never;
   const { error } = await supabase
     .from("platform_connections")
@@ -160,14 +193,95 @@ export async function updatePlatformConnectionTokens(
   assertNoError(error);
 }
 
+export async function updatePlatformConnectionAgentSettings(
+  connectionId: string,
+  settings: {
+    autoAnalysisEnabled: boolean;
+    autoTranscriptionEnabled: boolean;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("platform_connections")
+    .update({
+      auto_analysis_enabled: settings.autoAnalysisEnabled,
+      auto_transcription_enabled: settings.autoTranscriptionEnabled,
+    } as never)
+    .eq("id", connectionId)
+    .select("*")
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? toPlatformConnection(data as unknown as ConnectionRow) : null;
+}
+
 export async function disconnectPlatformConnection(connectionId: string) {
   const supabase = getSupabaseAdmin();
   const { error } = await supabase
     .from("platform_connections")
-    .update({ status: "disconnected" } as never)
+    .update({
+      status: "disconnected",
+      access_token_encrypted: null,
+      refresh_token_encrypted: null,
+      token_expires_at: null,
+      refresh_token_expires_at: null,
+      disconnected_at: new Date().toISOString(),
+    } as never)
     .eq("id", connectionId);
 
   assertNoError(error);
+}
+
+export async function disconnectTikTokConnectionByExternalId(accountExternalId: string) {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase
+    .from("platform_connections")
+    .update({
+      status: "disconnected",
+      access_token_encrypted: null,
+      refresh_token_encrypted: null,
+      token_expires_at: null,
+      refresh_token_expires_at: null,
+      disconnected_at: new Date().toISOString(),
+    } as never)
+    .eq("platform", "tiktok")
+    .eq("account_external_id", accountExternalId);
+
+  assertNoError(error);
+}
+
+export async function deletePlatformConnectionAndData(connectionId: string) {
+  const supabase = getSupabaseAdmin();
+
+  const { error: commentsError } = await supabase
+    .from("platform_comments")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(commentsError);
+
+  const { error: dailyInsightsError } = await supabase
+    .from("platform_daily_insights")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(dailyInsightsError);
+
+  const { error: syncRunsError } = await supabase
+    .from("sync_runs")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(syncRunsError);
+
+  const { error: contentError } = await supabase
+    .from("content_items")
+    .delete()
+    .eq("connection_id", connectionId);
+  assertNoError(contentError);
+
+  const { error: connectionError } = await supabase
+    .from("platform_connections")
+    .delete()
+    .eq("id", connectionId);
+  assertNoError(connectionError);
 }
 
 export async function createSyncRun(
@@ -274,26 +388,86 @@ export async function upsertContentItem(item: NormalizedContentInput) {
   return toContentItem(data as unknown as ContentRow);
 }
 
+export async function deleteContentItemsByExternalIds(
+  platform: Platform,
+  connectionId: string,
+  externalIds: string[],
+) {
+  if (externalIds.length === 0) {
+    return 0;
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_items")
+    .delete()
+    .eq("platform", platform)
+    .eq("connection_id", connectionId)
+    .in("external_id", externalIds)
+    .select("id");
+
+  assertNoError(error);
+  return data?.length ?? 0;
+}
+
 export async function setAnalysisState(
   contentItemId: string,
   payload: {
     analysisStatus: AnalysisStatus;
     analysisInputText?: string | null;
     rawPayload?: Record<string, unknown>;
+    expectedProcessingStartedAt?: string;
   },
 ) {
   const supabase = getSupabaseAdmin();
   const analysisPayload = {
     analysis_status: payload.analysisStatus,
+    analysis_processing_started_at:
+      payload.analysisStatus === "processing" ? new Date().toISOString() : null,
     ...(payload.rawPayload ? { raw_payload: payload.rawPayload } : {}),
     analysis_input_text: payload.analysisInputText ?? null,
   } as never;
-  const { error } = await supabase
+  let query = supabase
     .from("content_items")
     .update(analysisPayload)
     .eq("id", contentItemId);
 
+  if (payload.expectedProcessingStartedAt) {
+    query = query.eq("analysis_processing_started_at", payload.expectedProcessingStartedAt);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
   assertNoError(error);
+  return Boolean(data);
+}
+
+export async function claimContentAnalysisProcessing(
+  contentItemId: string,
+  expected: {
+    status: AnalysisStatus;
+    processingStartedAt: string | null;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const claimedAt = new Date().toISOString();
+  let query = supabase
+    .from("content_items")
+    .update({
+      analysis_status: "processing",
+      analysis_processing_started_at: claimedAt,
+    } as never)
+    .eq("id", contentItemId)
+    .eq("analysis_status", expected.status);
+
+  if (expected.status === "processing") {
+    query = expected.processingStartedAt
+      ? query.eq("analysis_processing_started_at", expected.processingStartedAt)
+      : query.is("analysis_processing_started_at", null);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
+  assertNoError(error);
+  return data ? claimedAt : null;
 }
 
 export async function setTranscriptionState(
@@ -303,6 +477,7 @@ export async function setTranscriptionState(
     transcriptionModel?: string | null;
     transcriptionError?: string | null;
     transcriptionUpdatedAt?: string | null;
+    expectedProcessingUpdatedAt?: string;
   },
 ) {
   const supabase = getSupabaseAdmin();
@@ -312,12 +487,49 @@ export async function setTranscriptionState(
     transcription_error: payload.transcriptionError ?? null,
     transcription_updated_at: payload.transcriptionUpdatedAt ?? new Date().toISOString(),
   } as never;
-  const { error } = await supabase
+  let query = supabase
     .from("content_items")
     .update(transcriptionPayload)
     .eq("id", contentItemId);
 
+  if (payload.expectedProcessingUpdatedAt) {
+    query = query.eq("transcription_updated_at", payload.expectedProcessingUpdatedAt);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
   assertNoError(error);
+  return Boolean(data);
+}
+
+export async function claimContentTranscriptionProcessing(
+  contentItemId: string,
+  expected: {
+    status: TranscriptionStatus;
+    updatedAt: string | null;
+  },
+) {
+  const supabase = getSupabaseAdmin();
+  const claimedAt = new Date().toISOString();
+  let query = supabase
+    .from("content_items")
+    .update({
+      transcription_status: "processing",
+      transcription_model: env.OPENROUTER_TRANSCRIPTION_MODEL,
+      transcription_error: null,
+      transcription_updated_at: claimedAt,
+    } as never)
+    .eq("id", contentItemId)
+    .eq("transcription_status", expected.status);
+
+  if (expected.status === "processing") {
+    query = expected.updatedAt
+      ? query.eq("transcription_updated_at", expected.updatedAt)
+      : query.is("transcription_updated_at", null);
+  }
+
+  const { data, error } = await query.select("id").maybeSingle();
+  assertNoError(error);
+  return data ? claimedAt : null;
 }
 
 export async function upsertMetricSnapshot(
@@ -469,78 +681,6 @@ export async function upsertPlatformComments(
   });
 
   assertNoError(error);
-}
-
-export async function createAgentThread(input: {
-  title: string;
-  agentType?: import("@/lib/types").AgentType;
-  platform: Platform;
-  connectionId?: string | null;
-}) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_threads")
-    .insert({
-      title: input.title,
-      agent_type: input.agentType ?? "content_assistant",
-      platform: input.platform,
-      connection_id: input.connectionId ?? null,
-    } as never)
-    .select("*")
-    .single();
-
-  assertNoError(error);
-  return toAgentThread(data as never);
-}
-
-export async function renameAgentThread(threadId: string, title: string) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_threads")
-    .update({ title } as never)
-    .eq("id", threadId)
-    .select("*")
-    .single();
-
-  assertNoError(error);
-  return toAgentThread(data as never);
-}
-
-export async function deleteAgentThread(threadId: string) {
-  const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from("spark_threads").delete().eq("id", threadId);
-  assertNoError(error);
-}
-
-export async function createAgentMessage(input: {
-  threadId: string;
-  role: "system" | "user" | "assistant";
-  content: string;
-  model?: string | null;
-  metadata?: Record<string, unknown>;
-}) {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("spark_messages")
-    .insert({
-      thread_id: input.threadId,
-      role: input.role,
-      content: input.content,
-      model: input.model ?? null,
-      metadata: input.metadata ?? {},
-    } as never)
-    .select("*")
-    .single();
-
-  assertNoError(error);
-
-  const { error: touchError } = await supabase
-    .from("spark_threads")
-    .update({ updated_at: new Date().toISOString() } as never)
-    .eq("id", input.threadId);
-
-  assertNoError(touchError);
-  return toAgentMessage(data as never);
 }
 
 export async function createAutomationRun(input: {

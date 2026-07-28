@@ -6,6 +6,7 @@ import {
   logRouteError,
 } from "@/lib/request-security";
 import { NextRequest, NextResponse } from "next/server";
+import { normalizePlatform } from "@/lib/platforms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,11 +26,7 @@ export async function GET(request: NextRequest) {
     const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.trunc(rawOffset) : undefined;
 
     const payload = await listContentCatalog({
-      platform:
-        searchParams.get("platform") === "instagram" ||
-        searchParams.get("platform") === "tiktok"
-          ? (searchParams.get("platform") as "instagram" | "tiktok")
-          : "all",
+      platform: normalizePlatform(searchParams.get("platform")) ?? "all",
       query: searchParams.get("q") ?? undefined,
       limit,
       offset,

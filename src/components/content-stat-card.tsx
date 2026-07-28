@@ -23,6 +23,8 @@ const KEY_ICONS: Record<string, LucideIcon> = {
   comments: MessageCircle,
   shares: Share2,
   saves: Bookmark,
+  impressions: Eye,
+  impressionsClickThroughRate: MousePointerClick,
   contentInteractions: MousePointerClick,
   profileVisits: Eye,
   linkClicks: Link,
@@ -35,6 +37,8 @@ const KEY_ICONS: Record<string, LucideIcon> = {
   avgWatchTimeMs: Timer,
   watchTimeMinutes: Clock,
   averageViewDurationSeconds: Timer,
+  averageViewPercentage: Activity,
+  subscribersGained: UserPlus,
   skipRate: TrendingDown,
 };
 
@@ -51,11 +55,11 @@ export function ContentStatCard({ label, value, metricKey, index = 0 }: Props) {
   return (
     <div
       className={cn(
-        "border border-border bg-card p-4",
-        index > 0 && "border-l-0",
+        "bg-card p-4",
+        index > 0 && "border-l border-border",
       )}
     >
-      <div className="flex items-center gap-2 text-xs text-muted">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <Icon className="size-3.5 shrink-0" />
         <span>{label}</span>
       </div>

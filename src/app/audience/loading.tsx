@@ -14,7 +14,7 @@ export default function AudienceLoading() {
         {Array.from({ length: 4 }).map((_, index) => (
           <div
             key={index}
-            className="ds-card h-24 rounded-[var(--r-md)] bg-surface-elevated/40 p-4"
+            className="ds-card h-24 rounded-md bg-surface-elevated/40 p-4"
           >
             <div className="h-3 w-20 rounded bg-surface-elevated" />
             <div className="mt-3 h-6 w-16 rounded bg-surface-elevated" />
@@ -23,8 +23,8 @@ export default function AudienceLoading() {
       </section>
 
       <section className="animate-pulse grid gap-3 lg:grid-cols-2">
-        <div className="ds-card h-[280px] rounded-[var(--r-lg)] bg-surface-elevated/30" />
-        <div className="ds-card h-[280px] rounded-[var(--r-lg)] bg-surface-elevated/30" />
+        <div className="ds-card h-[280px] rounded-lg bg-surface-elevated/30" />
+        <div className="ds-card h-[280px] rounded-lg bg-surface-elevated/30" />
       </section>
     </div>
   );

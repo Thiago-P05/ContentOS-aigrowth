@@ -692,3 +692,6 @@ create index if not exists automation_run_items_run_position_idx
 
 create index if not exists automation_run_items_status_idx
   on public.automation_run_items (status);
+
+drop table if exists public.spark_messages;
+drop table if exists public.spark_threads;

@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { MoreHorizontal } from "lucide-react";
+import { SegmentedSelector } from "@/components/segmented-selector";
 import { DashboardSectionCards } from "@/components/dashboard-section-cards";
 import { SyncButton } from "@/components/sync-button";
 import { SetupChecklist } from "@/components/setup-checklist";
@@ -24,7 +23,7 @@ const MetricAreaChart = dynamic(
     import("@/components/metric-area-chart").then((mod) => mod.MetricAreaChart),
   {
     loading: () => (
-      <ChartSkeleton className="h-[280px] border border-border border-t-0" />
+      <ChartSkeleton className="h-[280px] border-t border-border" />
     ),
   },
 );
@@ -66,7 +65,7 @@ const ContentDataTable = dynamic(
     ),
   {
     loading: () => (
-      <ChartSkeleton className="h-[320px] border border-border border-t-0" />
+      <ChartSkeleton className="h-[320px] border-t border-border" />
     ),
   },
 );
@@ -111,37 +110,6 @@ function buildDashboardHref({
   }
   const query = params.toString();
   return query ? `/dashboard?${query}` : "/dashboard";
-}
-
-function SegmentedSelector({
-  options,
-  active,
-  buildHref,
-}: {
-  options: { label: string; value: string }[];
-  active: string;
-  buildHref: (value: string) => string;
-}) {
-  return (
-    <div className="flex items-center border border-border bg-secondary p-1">
-      {options.map((opt) => {
-        const isActive = opt.value === active;
-        return (
-          <Link
-            key={opt.value}
-            href={buildHref(opt.value)}
-            className={`inline-flex h-7 items-center px-3 text-xs transition-colors ${
-              isActive
-                ? "bg-[oklch(0.28_0_0)] text-foreground shadow-sm"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            {opt.label}
-          </Link>
-        );
-      })}
-    </div>
-  );
 }
 
 export function DashboardClient({
@@ -233,60 +201,58 @@ export function DashboardClient({
           />
         </div>
 
-        {/* Right: Sync + More */}
-        <div className="flex shrink-0 items-center gap-0">
+        {/* Right: Sync */}
+        <div className="flex shrink-0 items-center [&_button]:shadow-float">
           <SyncButton
             enabled={overview.configured}
             platform={activePlatform}
             connectionId={overview.selectedConnectionId}
             label="Sync"
           />
-          <button
-            type="button"
-            className="flex size-9 items-center justify-center border border-border border-l-0 bg-secondary text-muted transition hover:text-foreground"
-          >
-            <MoreHorizontal className="size-4" />
-          </button>
         </div>
       </div>
 
-      {/* ── 8 stat cards, interactive ── */}
-      <DashboardSectionCards
-        cards={cards}
-        selectedMetric={selectedMetric}
-        onMetricChange={setSelectedMetric}
-      />
+      {/* ── Stitched slab: stat cards, chart, secondary charts and table share
+             their edges, so the radius belongs to the outer silhouette. ── */}
+      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-float">
+        {/* 8 stat cards, interactive */}
+        <DashboardSectionCards
+          cards={cards}
+          selectedMetric={selectedMetric}
+          onMetricChange={setSelectedMetric}
+        />
 
-      {/* ── Area chart ── */}
-      <MetricAreaChart
-        metric={selectedMetric}
-        points={overview.performanceSeries}
-        platform={activePlatform}
-      />
+        {/* Area chart */}
+        <MetricAreaChart
+          metric={selectedMetric}
+          points={overview.performanceSeries}
+          platform={activePlatform}
+        />
 
-      {/* ── Secondary charts row ── */}
-      <div className="grid grid-cols-1 border border-border border-t-0 md:grid-cols-3">
-        <PlatformSplitChart
-          performanceTotals={overview.performanceTotals}
-          platform={activePlatform}
-          platformBreakdown={overview.platformBreakdown}
-        />
-        <FollowersSparklineCard
-          follows={overview.performanceTotals.follows}
-          previousFollows={overview.previousPeriodTotals.follows}
-          series={overview.performanceSeries}
-        />
-        <AccountViewsChart
-          performanceTotals={overview.performanceTotals}
-          platform={activePlatform}
-          availableConnections={overview.availableConnections}
-          selectedConnectionId={overview.selectedConnectionId}
-          connectionViewTotals={overview.connectionViewTotals}
-        />
+        {/* Secondary charts row */}
+        <div className="grid grid-cols-1 border-t border-border md:grid-cols-3">
+          <PlatformSplitChart
+            performanceTotals={overview.performanceTotals}
+            platform={activePlatform}
+            platformBreakdown={overview.platformBreakdown}
+          />
+          <FollowersSparklineCard
+            follows={overview.performanceTotals.follows}
+            previousFollows={overview.previousPeriodTotals.follows}
+            series={overview.performanceSeries}
+          />
+          <AccountViewsChart
+            performanceTotals={overview.performanceTotals}
+            platform={activePlatform}
+            availableConnections={overview.availableConnections}
+            selectedConnectionId={overview.selectedConnectionId}
+            connectionViewTotals={overview.connectionViewTotals}
+          />
+        </div>
+
+        {/* Posts table */}
+        <ContentDataTable items={overview.topContent} />
       </div>
-
-      {/* ── Posts table ── */}
-      <ContentDataTable items={overview.topContent} />
     </div>
   );
 }

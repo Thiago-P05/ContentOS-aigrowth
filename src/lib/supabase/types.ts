@@ -1,7 +1,6 @@
 import type {
   AnalysisEvidenceMode,
   AnalysisStatus,
-  AgentType,
   AutomationOutputType,
   AutomationRunItemStatus,
   AutomationRunItemType,
@@ -35,6 +34,7 @@ export type ContentRow = {
   status: string;
   analysis_status: AnalysisStatus;
   analysis_input_text: string | null;
+  analysis_processing_started_at?: string | null;
   transcription_status: TranscriptionStatus;
   transcription_model: string | null;
   transcription_error: string | null;
@@ -103,12 +103,15 @@ export type ConnectionRow = {
   account_external_id: string;
   account_username: string | null;
   display_name: string | null;
-  access_token_encrypted: string;
+  access_token_encrypted: string | null;
   refresh_token_encrypted: string | null;
   token_expires_at: string | null;
   refresh_token_expires_at: string | null;
   scopes: string[];
   status: ConnectionStatus;
+  disconnected_at?: string | null;
+  auto_analysis_enabled?: boolean;
+  auto_transcription_enabled?: boolean;
   raw_profile: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -153,6 +156,9 @@ export type PlatformDailyInsightRow = {
   raw_payload: Record<string, unknown>;
   subscribers_gained: number | null;
   subscribers_lost: number | null;
+  following_count?: number | null;
+  profile_likes_count?: number | null;
+  video_count?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -179,26 +185,6 @@ export type PlatformCommentRow = {
   raw_payload: Record<string, unknown>;
   created_at: string;
   updated_at: string;
-};
-
-export type AgentThreadRow = {
-  id: string;
-  title: string;
-  agent_type?: AgentType | null;
-  platform: Platform;
-  connection_id: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type AgentMessageRow = {
-  id: string;
-  thread_id: string;
-  role: "system" | "user" | "assistant";
-  content: string;
-  model: string | null;
-  metadata: Record<string, unknown>;
-  created_at: string;
 };
 
 export type CompetitorProfileRow = {

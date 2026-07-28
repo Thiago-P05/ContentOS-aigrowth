@@ -64,3 +64,9 @@ certificates
 certificates/
 *.tsbuildinfo
 *.log
+
+# claude code local overrides
+.claude/settings.local.json
+
+# rebrand artifacts
+.artifacts/

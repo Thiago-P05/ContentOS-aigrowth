@@ -15,8 +15,6 @@ import type {
   PlatformConnection,
   PlatformConnectionBrief,
   PlatformConnectionCredentials,
-  AgentMessage,
-  AgentThread,
   AutomationOutput,
   AutomationRun,
   AutomationRunItem,
@@ -30,8 +28,6 @@ import type {
   ContentRow,
   PlatformCommentRow,
   SnapshotRow,
-  AgentMessageRow,
-  AgentThreadRow,
   AutomationOutputRow,
   AutomationRunRow,
   AutomationRunItemRow,
@@ -59,6 +55,7 @@ export function toContentItem(row: ContentRow): ContentItem {
     status: row.status,
     analysisStatus: row.analysis_status,
     analysisInputText: row.analysis_input_text,
+    analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
     transcriptionStatus: row.transcription_status,
     transcriptionModel: row.transcription_model,
     transcriptionError: row.transcription_error,
@@ -162,6 +159,9 @@ export function toPlatformConnection(row: ConnectionRow): PlatformConnection {
     refreshTokenExpiresAt: row.refresh_token_expires_at,
     scopes: row.scopes ?? [],
     status: row.status,
+    disconnectedAt: row.disconnected_at ?? null,
+    autoAnalysisEnabled: row.auto_analysis_enabled ?? true,
+    autoTranscriptionEnabled: row.auto_transcription_enabled ?? true,
     rawProfile: row.raw_profile ?? {},
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -171,6 +171,10 @@ export function toPlatformConnection(row: ConnectionRow): PlatformConnection {
 export function toPlatformConnectionCredentials(
   row: ConnectionRow,
 ): PlatformConnectionCredentials {
+  if (!row.access_token_encrypted) {
+    throw new Error("La conexion no tiene credenciales activas.");
+  }
+
   return {
     ...toPlatformConnection(row),
     accessToken: decryptSecret(row.access_token_encrypted),
@@ -213,30 +217,6 @@ export function toPlatformComment(row: PlatformCommentRow): PlatformComment {
     rawPayload: row.raw_payload ?? {},
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  };
-}
-
-export function toAgentThread(row: AgentThreadRow): AgentThread {
-  return {
-    id: row.id,
-    title: row.title,
-    agentType: row.agent_type ?? "content_assistant",
-    platform: row.platform,
-    connectionId: row.connection_id,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-export function toAgentMessage(row: AgentMessageRow): AgentMessage {
-  return {
-    id: row.id,
-    threadId: row.thread_id,
-    role: row.role,
-    content: row.content,
-    model: row.model,
-    metadata: row.metadata ?? {},
-    createdAt: row.created_at,
   };
 }
 

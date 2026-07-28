@@ -98,14 +98,14 @@ export function ContentMetricDualTrend({
 
   if (points.length === 0) {
     return (
-      <article className="ds-card relative overflow-hidden rounded-[var(--r-lg)] p-5 sm:p-6">
+      <article className="ds-card relative overflow-hidden rounded-lg p-5 sm:p-6">
         <p className="ds-label">
           Contenido
         </p>
-        <p className="mt-2 text-[1.4rem] font-semibold tracking-[-0.96px] text-foreground">
+        <p className="mt-2 text-[1.4rem] font-semibold tracking-display text-foreground">
           Evolucion de views y comentarios
         </p>
-        <div className="mt-5 flex min-h-56 items-center justify-center rounded-[var(--r-md)] bg-surface-elevated text-[13px] text-muted shadow-[var(--shadow-ring-light)]">
+        <div className="mt-5 flex min-h-56 items-center justify-center rounded-md bg-surface-elevated text-body text-muted-foreground shadow-[var(--shadow-ring-light)]">
           Sin historial diario para views/comentarios.
         </div>
       </article>
@@ -169,16 +169,16 @@ export function ContentMetricDualTrend({
   const description = "Cada punto representa el valor diario observado para este video.";
 
   return (
-    <article className="ds-card relative overflow-hidden rounded-[var(--r-lg)] p-5 sm:p-6">
+    <article className="ds-card relative overflow-hidden rounded-lg p-5 sm:p-6">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
           <p className="ds-label mb-1">
             Contenido
           </p>
-          <p className="mt-1 text-[1.4rem] font-semibold tracking-[-0.96px] text-foreground">
+          <p className="mt-1 text-[1.4rem] font-semibold tracking-display text-foreground">
             Evolucion de views y comentarios
           </p>
-          <p className="mt-2 text-[12px] text-muted">{description}</p>
+          <p className="mt-2 text-body-sm text-muted-foreground">{description}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -191,10 +191,10 @@ export function ContentMetricDualTrend({
                 type="button"
                 onClick={() => setSelectedMetric(option.key)}
                 className={[
-                  "px-1 py-1.5 text-[11.5px] transition-colors border-b-2 font-medium tracking-normal whitespace-nowrap",
+                  "px-1 py-1.5 text-caption transition-colors border-b-2 font-medium tracking-normal whitespace-nowrap",
                   isActive
                     ? "border-foreground text-foreground"
-                    : "border-transparent text-muted hover:text-foreground",
+                    : "border-transparent text-muted-foreground hover:text-foreground",
                 ].join(" ")}
               >
                 {option.label}
@@ -204,26 +204,26 @@ export function ContentMetricDualTrend({
         </div>
       </div>
 
-      <div className="mt-5 rounded-[var(--r-md)] bg-surface px-0 pb-2 pt-2 shadow-[var(--shadow-ring-light)] sm:px-0 sm:pb-3 sm:pt-3">
+      <div className="mt-5 rounded-md bg-surface px-0 pb-2 pt-2 shadow-[var(--shadow-ring-light)] sm:px-0 sm:pb-3 sm:pt-3">
         <div className="relative">
           {hoveredPoint && hoveredCoordinate ? (
             <div
-              className="pointer-events-none absolute z-10 rounded-[8px] bg-surface px-3 py-2 shadow-[var(--shadow-card-full)]"
+              className="pointer-events-none absolute z-10 rounded-md bg-surface px-3 py-2 shadow-[var(--shadow-card-full)]"
               style={{
                 left: String(hoveredCoordinate.x) + "%",
                 top: "6%",
                 transform: "translate(-50%, 0)",
               }}
             >
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-secondary/70">
+              <p className="font-mono text-label uppercase tracking-caps text-muted-foreground/70">
                 {hoveredPoint.label}
               </p>
-              <div className="mt-2 flex items-center gap-2 text-[12px]">
+              <div className="mt-2 flex items-center gap-2 text-body-sm">
                 <span
                   className="size-2 rounded-full"
                   style={{ backgroundColor: selectedOption.color }}
                 />
-                <span className="text-muted">{selectedOption.shortLabel}</span>
+                <span className="text-muted-foreground">{selectedOption.shortLabel}</span>
                 <span className="ml-auto text-foreground">
                   {formatCompactNumber(hoveredPoint[selectedOption.key])}
                 </span>

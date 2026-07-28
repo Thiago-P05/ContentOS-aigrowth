@@ -74,6 +74,10 @@ export function getContentKind(
     case "instagram":
       return getInstagramContentKind(rawPayload);
     case "tiktok":
+      return rawPayload.media_type === 2 || rawPayload.media_type === "IMAGE_POST"
+        ? "Carrusel"
+        : "Video";
+    case "youtube":
       return "Video";
     default:
       return "Contenido";

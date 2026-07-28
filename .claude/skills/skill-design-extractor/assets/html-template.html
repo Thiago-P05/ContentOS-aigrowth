@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design System Analysis: {{BRAND_NAME}}</title>
+  <style>
+    /* ─── BRAND TOKENS (from extracted site) ────────────────────────── */
+    :root {
+      --brand-primary:   {{PRIMARY_COLOR}};
+      --brand-canvas:    {{CANVAS_COLOR}};
+      --brand-ink:       {{INK_COLOR}};
+      --brand-font:      {{FONT_FAMILY_CSS}};
+
+      --mono:   'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+      --sans:   -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+    }
+
+    /* ─── DARK THEME (default) ───────────────────────────────────────── */
+    :root, body.dark {
+      --bg:             #0a0a0a;
+      --bg-2:           #111111;
+      --bg-3:           #1a1a1a;
+      --border:         #2a2a2a;
+      --border-bright:  #3a3a3a;
+      --text-primary:   #ededed;
+      --text-secondary: #a0a0a0;
+      --text-muted:     #555555;
+      --accent:         var(--brand-primary);
+      --elevation-bg:   #f0f0f0;
+      --component-body: #1e1e1e;
+      --toggle-icon:    '☀';
+      --toggle-label:   'Light mode';
+    }
+
+    /* ─── LIGHT THEME ────────────────────────────────────────────────── */
+    body.light {
+      --bg:             #ffffff;
+      --bg-2:           #f7f7f7;
+      --bg-3:           #eeeeee;
+      --border:         #e0e0e0;
+      --border-bright:  #cccccc;
+      --text-primary:   #111111;
+      --text-secondary: #444444;
+      --text-muted:     #888888;
+      --accent:         var(--brand-primary);
+      --elevation-bg:   #e8e8e8;
+      --component-body: #f4f4f4;
+      --toggle-icon:    '☾';
+      --toggle-label:   'Dark mode';
+    }
+
+    /* ─── RESET ──────────────────────────────────────────────────────── */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ─── PAGE HEADER ────────────────────────────────────────────────── */
+    .page-header {
+      border-bottom: 1px solid var(--border);
+      padding: 40px 48px 32px;
+      background: var(--bg-2);
+      position: relative;
+    }
+    .page-header .label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .page-header h1 {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.5px;
+      margin-bottom: 10px;
+    }
+    .page-header .desc {
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 640px;
+    }
+    .page-header .meta {
+      margin-top: 20px;
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .page-header .meta-item {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .page-header .meta-item span { color: var(--text-secondary); }
+
+    /* ─── THEME TOGGLE ───────────────────────────────────────────────── */
+    .theme-toggle {
+      position: absolute;
+      top: 32px;
+      right: 48px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      padding: 8px 14px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--bg-3);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-family: var(--mono);
+      letter-spacing: 0.04em;
+      transition: border-color 0.15s, background 0.15s;
+      user-select: none;
+    }
+    .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+    .theme-toggle .icon { font-size: 14px; }
+
+    /* ─── LAYOUT ──────────────────────────────────────────────────────── */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 48px;
+    }
+
+    .section {
+      padding: 48px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .section:last-child { border-bottom: none; }
+
+    .section-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .section-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 28px;
+    }
+
+    /* ─── OVERVIEW CARD ──────────────────────────────────────────────── */
+    .overview-card {
+      padding: 28px 32px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--bg-2);
+      border-left: 3px solid var(--accent);
+    }
+    .overview-card p {
+      font-size: 15px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      margin-bottom: 16px;
+    }
+    .overview-card p:last-child { margin-bottom: 0; }
+
+    /* ─── COLOR PALETTE ──────────────────────────────────────────────── */
+    .color-group { margin-bottom: 32px; }
+    .color-group-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .color-swatch {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg-2);
+    }
+    .color-swatch-preview { height: 80px; width: 100%; }
+    .color-swatch-info { padding: 12px 14px; }
+    .color-swatch-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: block;
+      margin-bottom: 2px;
+    }
+    .color-swatch-hex {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      display: block;
+      margin-bottom: 6px;
+    }
+    .color-swatch-use {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      display: block;
+    }
+
+    /* ─── TYPOGRAPHY ─────────────────────────────────────────────────── */
+    .type-scale { display: flex; flex-direction: column; gap: 4px; }
+    .type-row {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 24px;
+      align-items: center;
+      padding: 16px 20px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-2);
+      transition: border-color 0.15s;
+    }
+    .type-row:hover { border-color: var(--border-bright); }
+    .type-token {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+      display: block;
+      margin-bottom: 3px;
+    }
+    .type-spec { font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 2px; }
+    .type-use  { font-size: 11px; color: var(--text-secondary); display: block; }
+    .type-preview {
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: var(--brand-font, var(--sans));
+    }
+
+    /* ─── SPACING ────────────────────────────────────────────────────── */
+    .spacing-list { display: flex; flex-direction: column; gap: 8px; }
+    .spacing-row {
+      display: grid;
+      grid-template-columns: 120px 70px 1fr;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-2);
+    }
+    .spacing-token { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+    .spacing-value { font-family: var(--mono); font-size: 12px; color: var(--text-secondary); }
+    .spacing-bar-wrap { height: 8px; background: var(--bg-3); border-radius: 4px; overflow: hidden; }
+    .spacing-bar { height: 100%; background: var(--accent); opacity: 0.7; border-radius: 4px; }
+
+    /* ─── COMPONENTS ─────────────────────────────────────────────────── */
+    .components-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+    }
+    .component-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-2);
+      overflow: hidden;
+    }
+    .component-card-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .component-card-name {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+    }
+    .component-card-type {
+      font-size: 10px;
+      color: var(--text-muted);
+      background: var(--bg-3);
+      padding: 2px 8px;
+      border-radius: 99px;
+      letter-spacing: 0.04em;
+    }
+    .component-card-body {
+      padding: 24px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100px;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--component-body);
+    }
+    /* Light mode: component preview area uses a near-white so rendered components look natural */
+    body.light .component-card-body { background: #f0f0f0; }
+
+    .component-card-spec {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* ─── ELEVATION ──────────────────────────────────────────────────── */
+    .elevation-wrap {
+      background: var(--elevation-bg);
+      border-radius: var(--radius-md);
+      padding: 32px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 24px;
+    }
+    .elevation-card {
+      padding: 28px 24px;
+      border-radius: var(--radius-md);
+      background: var(--brand-canvas, #ffffff);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .elevation-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--brand-primary);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .elevation-name { font-size: 14px; font-weight: 600; color: var(--brand-ink, #000); }
+    .elevation-value {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: #888;
+      line-height: 1.5;
+      word-break: break-all;
+    }
+
+    /* ─── RESPONSIVE TABLE ───────────────────────────────────────────── */
+    .responsive-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    .responsive-table th {
+      background: var(--bg-3);
+      padding: 10px 16px;
+      text-align: left;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+    .responsive-table td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-secondary);
+      vertical-align: top;
+    }
+    .responsive-table tr:last-child td { border-bottom: none; }
+    .responsive-table td:first-child { font-weight: 600; color: var(--text-primary); }
+    .responsive-table td:nth-child(2) {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .responsive-table tr:hover td { background: var(--bg-2); }
+
+    /* ─── DESIGN.MD BLOCK ────────────────────────────────────────────── */
+    details.design-md { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+    details.design-md summary {
+      padding: 16px 20px;
+      background: var(--bg-2);
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      list-style: none;
+      user-select: none;
+    }
+    details.design-md summary::-webkit-details-marker { display: none; }
+    details.design-md summary::before {
+      content: '▶';
+      font-size: 9px;
+      color: var(--accent);
+      transition: transform 0.15s;
+    }
+    details.design-md[open] summary::before { transform: rotate(90deg); }
+    .design-md-content {
+      padding: 24px;
+      background: var(--bg);
+      max-height: 600px;
+      overflow-y: auto;
+    }
+    .design-md-content pre {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* ─── PAGE FOOTER ────────────────────────────────────────────────── */
+    .page-footer {
+      padding: 32px 48px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .page-footer .brand { font-family: var(--mono); font-size: 13px; color: var(--text-muted); }
+    .page-footer .brand span { color: var(--accent); }
+    .page-footer .note { font-size: 11px; color: var(--text-muted); }
+  </style>
+</head>
+<body class="dark">
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     PAGE HEADER
+     Replace: {{BRAND_NAME}}, {{BRAND_URL}}, {{BRAND_DESCRIPTION}},
+              {{ANALYSIS_DATE}}, {{PRIMARY_COLOR}}, {{FONT_FAMILY_DISPLAY}}
+═══════════════════════════════════════════════════════════════════ -->
+<header class="page-header">
+  <div class="label">Design System Analysis</div>
+  <h1>{{BRAND_NAME}}</h1>
+  <p class="desc">{{BRAND_DESCRIPTION}}</p>
+  <div class="meta">
+    <div class="meta-item">URL <span>{{BRAND_URL}}</span></div>
+    <div class="meta-item">Analyzed <span>{{ANALYSIS_DATE}}</span></div>
+    <div class="meta-item">Primary <span>{{PRIMARY_COLOR}}</span></div>
+    <div class="meta-item">Typeface <span>{{FONT_FAMILY_DISPLAY}}</span></div>
+  </div>
+
+  <!-- Theme toggle button — no changes needed here -->
+  <button class="theme-toggle" onclick="toggleTheme()" title="Toggle light/dark mode">
+    <span class="icon" id="toggle-icon">☀</span>
+    <span id="toggle-label">Light mode</span>
+  </button>
+</header>
+
+<div class="container">
+
+  <!-- ══════════════════════════════════════════════════════════════
+       OVERVIEW
+       Replace: {{OVERVIEW_HTML}} with <p> paragraphs of overview text
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Overview</div>
+    <div class="overview-card">
+      {{OVERVIEW_HTML}}
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       COLOR PALETTE
+       Replace: {{COLOR_GROUPS_HTML}} with .color-group blocks.
+
+       Each .color-group:
+         <div class="color-group">
+           <div class="color-group-label">Brand & Accent</div>
+           <div class="color-grid">
+             <div class="color-swatch">
+               <div class="color-swatch-preview" style="background:#fc44af;"></div>
+               <div class="color-swatch-info">
+                 <span class="color-swatch-name">Hot Pink</span>
+                 <span class="color-swatch-hex">#fc44af · {colors.primary}</span>
+                 <span class="color-swatch-use">Primary CTA, hero highlights</span>
+               </div>
+             </div>
+             ... more swatches
+           </div>
+         </div>
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Color Palette</div>
+    {{COLOR_GROUPS_HTML}}
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       TYPOGRAPHY SCALE
+       Replace: {{FONT_FAMILY_NOTE}} with one sentence about the typeface.
+       Replace: {{TYPE_ROWS_HTML}} with .type-row blocks.
+
+       Each .type-row:
+         <div class="type-row">
+           <div>
+             <span class="type-token">{typography.display-xl}</span>
+             <span class="type-spec">60px / 500 / lh:1.20 / ls:normal</span>
+             <span class="type-use">Hero h1 headline</span>
+           </div>
+           <div class="type-preview" style="font-size:clamp(20px,3vw,60px);font-weight:500;line-height:1.20;">
+             Maximice las ventas
+           </div>
+         </div>
+
+       Use clamp() on font-size for large sizes so they don't overflow: clamp(min, vw, max)
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Typography</div>
+    <p class="section-sub">{{FONT_FAMILY_NOTE}}</p>
+    <div class="type-scale">
+      {{TYPE_ROWS_HTML}}
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       SPACING SYSTEM
+       Replace: {{SPACING_NOTE}} with base unit sentence.
+       Replace: {{SPACING_ROWS_HTML}} with .spacing-row blocks.
+
+       Each .spacing-row:
+         <div class="spacing-row">
+           <span class="spacing-token">{spacing.section}</span>
+           <span class="spacing-value">70px</span>
+           <div class="spacing-bar-wrap">
+             <div class="spacing-bar" style="width:100%;"></div>
+           </div>
+         </div>
+
+       Width%: (value / largest_value) * 100
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Spacing System</div>
+    <p class="section-sub">{{SPACING_NOTE}}</p>
+    <div class="spacing-list">
+      {{SPACING_ROWS_HTML}}
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       COMPONENTS
+       Replace: {{COMPONENTS_GRID_HTML}} with .component-card blocks.
+
+       Each .component-card:
+         <div class="component-card">
+           <div class="component-card-header">
+             <span class="component-card-name">button-primary</span>
+             <span class="component-card-type">Button</span>
+           </div>
+           <div class="component-card-body">
+             <button style="background:#fc44af;color:#fff;border:none;border-radius:5px;
+               padding:10px 20px;font-size:15px;font-weight:500;cursor:pointer;">Regístrate</button>
+           </div>
+           <div class="component-card-spec">
+             Hot Pink #fc44af · white text · 5px radius · 41px height · 15px/500
+           </div>
+         </div>
+
+       NOTE: component-card-body background adapts automatically via CSS
+       (dark: #1e1e1e, light: #f0f0f0) — render actual brand components inside.
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Components</div>
+    <div class="components-grid">
+      {{COMPONENTS_GRID_HTML}}
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       ELEVATION
+       Replace: {{ELEVATION_NOTE}} with tier count sentence.
+       Replace: {{ELEVATION_CARDS_HTML}} with .elevation-card blocks.
+
+       Each .elevation-card:
+         <div class="elevation-card" style="box-shadow: 0px 0px 22px rgba(0,0,0,0.1);">
+           <span class="elevation-label">Tier 1</span>
+           <span class="elevation-name">Decorative Float</span>
+           <span class="elevation-value">box-shadow: 0px 0px 22px rgba(0,0,0,0.1)</span>
+         </div>
+
+       elevation-card renders on brand canvas color automatically.
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Elevation</div>
+    <p class="section-sub">{{ELEVATION_NOTE}}</p>
+    <div class="elevation-wrap">
+      {{ELEVATION_CARDS_HTML}}
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       RESPONSIVE BEHAVIOR
+       Replace: {{RESPONSIVE_ROWS_HTML}} with <tr> rows.
+
+       Each <tr>:
+         <tr>
+           <td>Mobile</td>
+           <td>&lt; 767px</td>
+           <td>Banner single column; footer reorders; button group stacks.</td>
+         </tr>
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Responsive Behavior</div>
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Breakpoint</th>
+          <th>Width</th>
+          <th>Key Changes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{RESPONSIVE_ROWS_HTML}}
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       FULL DESIGN.MD
+       Replace: {{DESIGN_MD_ESCAPED}} with full DESIGN.md content,
+       HTML-escaped (& → &amp;  < → &lt;  > → &gt;)
+  ══════════════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-title">Full DESIGN.md</div>
+    <details class="design-md">
+      <summary>View complete design system documentation</summary>
+      <div class="design-md-content">
+        <pre>{{DESIGN_MD_ESCAPED}}</pre>
+      </div>
+    </details>
+  </section>
+
+</div><!-- /container -->
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     PAGE FOOTER — Replace: {{BRAND_NAME}}
+═══════════════════════════════════════════════════════════════════ -->
+<footer class="page-footer">
+  <div class="brand">Design System Analysis: <span>{{BRAND_NAME}}</span></div>
+  <div class="note">Independent analysis of publicly observable patterns. Not affiliated with or endorsed by {{BRAND_NAME}}.</div>
+</footer>
+
+<!-- ─── THEME TOGGLE SCRIPT ─────────────────────────────────────────
+     No changes needed here — works as-is in every generated file.
+──────────────────────────────────────────────────────────────────── -->
+<script>
+  const icon  = document.getElementById('toggle-icon');
+  const label = document.getElementById('toggle-label');
+
+  function toggleTheme() {
+    const body = document.body;
+    const isDark = body.classList.contains('dark');
+    body.classList.toggle('dark',  !isDark);
+    body.classList.toggle('light',  isDark);
+    icon.textContent  = isDark ? '☾' : '☀';
+    label.textContent = isDark ? 'Dark mode' : 'Light mode';
+    localStorage.setItem('theme', isDark ? 'light' : 'dark');
+  }
+
+  // Restore saved preference on page load
+  const saved = localStorage.getItem('theme');
+  if (saved === 'light') {
+    document.body.classList.replace('dark', 'light');
+    icon.textContent  = '☾';
+    label.textContent = 'Dark mode';
+  }
+</script>
+
+</body>
+</html>

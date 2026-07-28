@@ -24,9 +24,29 @@ type TikTokVideoResponse = {
     cursor?: number | string;
     has_more?: boolean;
   };
+  error?: {
+    code?: string;
+    message?: string;
+  };
 };
 
-async function fetchTikTokJson<T>(url: URL, accessToken: string, init?: { method?: "GET" | "POST"; body?: Record<string, unknown> }) {
+type TikTokApiError = {
+  code?: string;
+  message?: string;
+};
+
+function isTikTokApiError(value: unknown): value is { error: TikTokApiError } {
+  if (!value || typeof value !== "object") return false;
+  const error = (value as Record<string, unknown>).error;
+  const code = error && typeof error === "object" ? (error as TikTokApiError).code : null;
+  return Boolean(code && code !== "ok" && code !== "0");
+}
+
+export async function fetchTikTokJson<T>(
+  url: URL,
+  accessToken: string,
+  init?: { method?: "GET" | "POST"; body?: Record<string, unknown> },
+) {
   const response = await fetch(url, {
     method: init?.method ?? "GET",
     headers: {
@@ -36,32 +56,45 @@ async function fetchTikTokJson<T>(url: URL, accessToken: string, init?: { method
     body: init?.body ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
   });
-  if (!response.ok) { const rawBody = await response.text(); throw new Error("TikTok API error: " + response.status + " " + response.statusText + " - " + rawBody); }
+  const rawBody = await response.text();
+  if (!response.ok) {
+    throw new Error(`TikTok API error: ${response.status} ${response.statusText}`);
+  }
 
-  return (await response.json()) as T;
+  let payload: T;
+  try {
+    payload = JSON.parse(rawBody) as T;
+  } catch {
+    throw new Error("TikTok API devolvio una respuesta invalida.");
+  }
+
+  if (isTikTokApiError(payload)) {
+    throw new Error(`TikTok API error: ${payload.error.code}`);
+  }
+
+  return payload;
 }
 
 
 function normalizeTikTokTimestamp(value: number | string | undefined) {
-  if (typeof value === "number") {
-    return new Date(value * 1000).toISOString();
-  }
+  let date: Date;
 
-  if (typeof value === "string") {
+  if (typeof value === "number") {
+    date = new Date(value * 1000);
+  } else if (typeof value === "string") {
     const numeric = Number(value);
 
-    if (Number.isFinite(numeric)) {
-      return new Date(numeric * 1000).toISOString();
-    }
-
-    return new Date(value).toISOString();
+    date = Number.isFinite(numeric) ? new Date(numeric * 1000) : new Date(value);
+  } else {
+    return null;
   }
 
-  return null;
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 export async function fetchTikTokVideos(connection: PlatformConnectionCredentials) {
   const results: NormalizedContentInput[] = [];
+  const seenIds = new Set<string>();
   let cursor: string | null = null;
   let hasMore = true;
 
@@ -94,6 +127,7 @@ export async function fetchTikTokVideos(connection: PlatformConnectionCredential
       },
     });
     const videos = payload.data?.videos ?? [];
+    let reachedBackfillBoundary = false;
 
     for (const video of videos) {
       const publishedAt = normalizeTikTokTimestamp(video.create_time);
@@ -103,14 +137,20 @@ export async function fetchTikTokVideos(connection: PlatformConnectionCredential
       }
 
       if (new Date(publishedAt).getTime() < new Date(BACKFILL_START_ISO).getTime()) {
+        reachedBackfillBoundary = true;
         continue;
       }
 
+      if (seenIds.has(video.id)) {
+        continue;
+      }
+      seenIds.add(video.id);
+
       const metrics: MetricMap = {
-        views: typeof video.view_count === "number" ? video.view_count : 0,
-        likes: typeof video.like_count === "number" ? video.like_count : 0,
-        comments: typeof video.comment_count === "number" ? video.comment_count : 0,
-        shares: typeof video.share_count === "number" ? video.share_count : 0,
+        views: typeof video.view_count === "number" ? video.view_count : null,
+        likes: typeof video.like_count === "number" ? video.like_count : null,
+        comments: typeof video.comment_count === "number" ? video.comment_count : null,
+        shares: typeof video.share_count === "number" ? video.share_count : null,
       };
 
       results.push({
@@ -150,7 +190,7 @@ export async function fetchTikTokVideos(connection: PlatformConnectionCredential
         : typeof nextCursor === "string"
           ? nextCursor
           : null;
-    hasMore = payload.data?.has_more === true && Boolean(cursor);
+    hasMore = !reachedBackfillBoundary && payload.data?.has_more === true && Boolean(cursor);
   }
 
   return results;

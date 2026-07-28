@@ -3,6 +3,7 @@
 import { PieChart, Pie, Cell, Tooltip } from "recharts";
 import { formatCompactNumber } from "@/lib/format";
 import type { DashboardTrendMetricKey, Platform } from "@/lib/types";
+import { getPlatformColor, PLATFORM_LABELS } from "@/lib/platforms";
 
 type Props = {
   performanceTotals: Record<DashboardTrendMetricKey, number | null>;
@@ -11,16 +12,6 @@ type Props = {
 };
 
 type SliceItem = { name: string; value: number; color: string };
-
-const PLATFORM_COLORS: Record<Platform, string> = {
-  instagram: "#0EA5E9",
-  tiktok: "#06B6D4",
-};
-
-const PLATFORM_LABELS: Record<Platform, string> = {
-  instagram: "Instagram",
-  tiktok: "TikTok",
-};
 
 export function PlatformSplitChart({ performanceTotals, platform, platformBreakdown }: Props) {
   const totalViews = performanceTotals.views ?? 0;
@@ -34,7 +25,7 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
     const rawData = platformBreakdown.map((b) => ({
       name: PLATFORM_LABELS[b.platform] ?? b.platform,
       value: Math.round((b.count / totalCount) * totalViews),
-      color: PLATFORM_COLORS[b.platform] ?? "#6b7280",
+      color: getPlatformColor(b.platform),
     }));
     const hasAnyValue = rawData.some((d) => d.value > 0);
     displayData = hasAnyValue
@@ -42,13 +33,13 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
       : platformBreakdown.map((b) => ({
           name: PLATFORM_LABELS[b.platform] ?? b.platform,
           value: b.count || 1,
-          color: PLATFORM_COLORS[b.platform] ?? "#6b7280",
+          color: getPlatformColor(b.platform),
         }));
   } else {
     displayData = [{
       name: PLATFORM_LABELS[platform],
       value: totalViews || 1,
-      color: PLATFORM_COLORS[platform],
+      color: getPlatformColor(platform),
     }];
   }
 
@@ -56,15 +47,15 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
 
   return (
     <div className="border-r border-border p-4">
-      <div className="mb-4 text-sm text-muted">Views por Red Social</div>
+      <div className="mb-4 text-sm text-muted-foreground">Views por Red Social</div>
 
       <div className="flex items-center gap-6">
         <div className="relative" style={{ width: 140, height: 140 }}>
           <PieChart width={140} height={140}>
             <Pie
               data={displayData}
-              cx={65}
-              cy={65}
+              cx="50%"
+              cy="50%"
               innerRadius={45}
               outerRadius={65}
               paddingAngle={2}
@@ -76,10 +67,13 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
               ))}
             </Pie>
             <Tooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              offset={16}
+              wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
               content={({ active, payload }) => {
                 if (active && payload?.length) {
                   return (
-                    <div className="border border-border bg-card px-3 py-2 shadow-lg">
+                    <div className="rounded-md border border-border bg-card px-3 py-2 shadow-lg">
                       <p className="text-sm font-medium text-foreground">
                         {payload[0].name}: {formatCompactNumber(payload[0].value as number)}
                       </p>
@@ -94,15 +88,15 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
             <span className="text-xl font-semibold text-foreground">
               {formatCompactNumber(total)}
             </span>
-            <span className="text-[10px] text-muted">total views</span>
+            <span className="text-label text-muted-foreground">total views</span>
           </div>
         </div>
 
         <div className="flex flex-col gap-3">
           {displayData.map((item: SliceItem) => (
             <div key={item.name} className="flex items-center gap-2">
-              <div className="size-3 shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="text-sm text-muted">{item.name}</span>
+              <div className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+              <span className="text-sm text-muted-foreground">{item.name}</span>
               <span className="text-sm font-medium text-foreground">
                 {formatCompactNumber(item.value)}
               </span>

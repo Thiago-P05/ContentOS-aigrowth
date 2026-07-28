@@ -1,23 +1,25 @@
 "use client";
 
 import {
-  BarChart3,
   CalendarDays,
   ChevronDown,
   ChevronRight,
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  Moon,
   PanelRightClose,
   PanelRightOpen,
   Puzzle,
   Settings,
+  Sun,
   Users2,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { useTheme } from "@/lib/theme";
 
 const NAV_SECTIONS = [
   {
@@ -55,13 +57,6 @@ const NAV_SECTIONS = [
     title: "Content",
     items: [
       {
-        href: "/ask-ai",
-        label: "Ask AI",
-        icon: BarChart3,
-        isActive: (p: string) => p.startsWith("/ask-ai"),
-        hasSubmenu: true,
-      },
-      {
         href: "/agents",
         label: "Agentes",
         icon: Puzzle,
@@ -85,19 +80,9 @@ const NAV_SECTIONS = [
 
 const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
 
-function getPageLabel(pathname: string): string {
-  const all = NAV_SECTIONS.flatMap((s) => s.items);
-  return all.find((item) => item.isActive(pathname))?.label ?? "Dashboard";
-}
-
-function getPageIcon(pathname: string) {
-  const all = NAV_SECTIONS.flatMap((s) => s.items);
-  const match = all.find((item) => item.isActive(pathname));
-  return match?.icon ?? LayoutDashboard;
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { theme, toggle } = useTheme();
   const [sidebarHidden, setSidebarHidden] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -121,8 +106,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const PageIcon = getPageIcon(pathname);
-  const pageLabel = getPageLabel(pathname);
   const allNavItems = NAV_SECTIONS.flatMap((s) => s.items);
 
   return (
@@ -139,21 +122,32 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Logo */}
         <div className="flex items-center gap-2 px-4 py-4">
           <div className="flex size-7 items-center justify-center">
-            <svg viewBox="0 0 24 24" className="size-5 text-foreground" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
+            {/* Brand mark: ring traced from the logo (256px ring, 33px stroke). */}
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              role="img"
+              aria-label="AI Growth"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="8.7"
+                stroke="var(--brand)"
+                strokeWidth="2.6"
+              />
             </svg>
           </div>
           <span className="font-semibold text-foreground">AI Growth</span>
-          <ChevronDown className="ml-auto size-4 text-muted" />
+          <ChevronDown className="ml-auto size-4 text-muted-foreground" />
         </div>
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-2 py-4">
           {NAV_SECTIONS.map((section) => (
             <div key={section.title} className="mb-4">
-              <div className="mb-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted">
+              <div className="mb-2 px-3 text-label font-medium uppercase tracking-wider text-muted-foreground">
                 {section.title}
               </div>
               <ul className="space-y-0">
@@ -165,10 +159,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Link
                         href={item.href}
                         className={cn(
-                          "flex items-center gap-3 px-3 py-2 text-sm transition-colors",
+                          "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                           active
                             ? "bg-surface-elevated text-foreground"
-                            : "text-muted hover:bg-surface-elevated hover:text-foreground",
+                            : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
                         )}
                       >
                         <Icon className="size-4 shrink-0" />
@@ -190,7 +184,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <form action="/api/auth/logout" method="post">
             <button
               type="submit"
-              className="flex w-full items-center gap-2 px-2 py-1.5 text-sm text-muted transition-colors hover:bg-surface-elevated hover:text-foreground"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
             >
               <LogOut className="size-4 shrink-0" />
               <span>Salir</span>
@@ -207,7 +201,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setSidebarHidden(false)}
-              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              className="hidden lg:flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
               aria-label="Mostrar navegación"
             >
               <PanelRightOpen className="size-4" />
@@ -216,17 +210,25 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setSidebarHidden(true)}
-              className="hidden lg:flex size-8 items-center justify-center text-muted transition hover:text-foreground"
+              className="hidden lg:flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
               aria-label="Ocultar navegación"
             >
               <PanelRightClose className="size-4" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={toggle}
+            className="ml-auto flex size-8 items-center justify-center text-muted-foreground transition hover:text-foreground"
+            aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+          >
+            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </button>
         </header>
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8">
-          <div className="ds-page">{children}</div>
+          {children}
         </main>
       </div>
 
@@ -241,11 +243,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               href={item.href}
               className={cn(
                 "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
-                active ? "bg-surface-elevated text-foreground" : "text-muted",
+                active ? "bg-surface-elevated text-foreground" : "text-muted-foreground",
               )}
             >
               <Icon className="size-[18px]" />
-              <span className="max-w-full truncate font-mono text-[8.5px] uppercase tracking-[0.08em]">
+              <span className="max-w-full truncate font-mono text-micro uppercase tracking-label">
                 {item.label}
               </span>
             </Link>

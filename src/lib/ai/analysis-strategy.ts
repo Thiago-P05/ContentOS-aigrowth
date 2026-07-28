@@ -44,6 +44,10 @@ export function getInsightPromptProfile(item: ContentItem): InsightPromptProfile
     return "carousel";
   }
 
+  if (item.platform === "youtube") {
+    return "long_video";
+  }
+
   // TikTok: media_type = 2 means photo carousel (IMAGE_POST)
   if (item.platform === "tiktok") {
     const tiktokMediaType = rawPayload?.media_type;
@@ -151,7 +155,7 @@ export function buildAnalysisPlan(
       });
     }
   } else if (item.thumbnailUrl) {
-    // TikTok without remote video, or Instagram short_video with transcript: text + cover.
+    // Use the available cover when the source video cannot be sent as multimodal evidence.
     evidenceMode = "text_plus_cover";
     remoteAssets.push({ label: "Portada", url: item.thumbnailUrl });
   }

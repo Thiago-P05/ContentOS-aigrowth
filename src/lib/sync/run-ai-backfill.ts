@@ -1,4 +1,5 @@
 import { isContentEligibleForAIBackfill } from "@/lib/content-media";
+import { resolveAutomaticAgentSettings } from "@/lib/agent-settings";
 import {
   createContentAnalysisStats,
   maybeAnalyzeContentItem,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/reel-transcription";
 import { toContentItem } from "@/lib/supabase/mappers";
 import { fetchContentRows } from "@/lib/supabase/queries";
+import { listPlatformConnections } from "@/lib/supabase/repository";
 import { withLangfuseTrace } from "@/lib/observability/langfuse";
 import type { ContentItem, PlatformFilter } from "@/lib/types";
 
@@ -40,49 +42,58 @@ async function getBackfillBatch(filters: AIBackfillFilters, offset: number, limi
 
 async function processBackfillItem(
   item: ContentItem,
+  settings: { autoAnalysisEnabled: boolean; autoTranscriptionEnabled: boolean },
   transcriptionStats: ReturnType<typeof createReelTranscriptionStats>,
   analysisStats: ReturnType<typeof createContentAnalysisStats>,
 ) {
-  try {
-    const transcriptionResult = await maybeTranscribeReel(item);
-    updateReelTranscriptionStats(transcriptionStats, item, transcriptionResult);
-  } catch (error) {
-    const message = getErrorMessage(error);
-    transcriptionStats.failed += 1;
-    if (transcriptionStats.errors.length < 5) {
-      transcriptionStats.errors.push({
-        contentItemId: item.id,
-        externalId: item.externalId,
-        error: message,
-      });
-    }
-    console.warn(
-      `No se pudo transcribir contenido ${item.platform}:${item.externalId}: ${message}`,
-    );
-  }
-
-  try {
-    const analysisResult = await maybeAnalyzeContentItem(item);
-    updateContentAnalysisStats(analysisStats, item, analysisResult);
-
-    if (analysisResult.outcome === "failed" && analysisResult.error) {
+  if (settings.autoTranscriptionEnabled) {
+    try {
+      const transcriptionResult = await maybeTranscribeReel(item);
+      updateReelTranscriptionStats(transcriptionStats, item, transcriptionResult);
+    } catch (error) {
+      const message = getErrorMessage(error);
+      transcriptionStats.failed += 1;
+      if (transcriptionStats.errors.length < 5) {
+        transcriptionStats.errors.push({
+          contentItemId: item.id,
+          externalId: item.externalId,
+          error: message,
+        });
+      }
       console.warn(
-        `No se pudo analizar contenido ${item.platform}:${item.externalId}: ${analysisResult.error}`,
+        `No se pudo transcribir contenido ${item.platform}:${item.externalId}: ${message}`,
       );
     }
-  } catch (error) {
-    const message = getErrorMessage(error);
-    analysisStats.failed += 1;
-    if (analysisStats.errors.length < 5) {
-      analysisStats.errors.push({
-        contentItemId: item.id,
-        externalId: item.externalId,
-        error: message,
-      });
+  } else {
+    transcriptionStats.disabled += 1;
+  }
+
+  if (settings.autoAnalysisEnabled) {
+    try {
+      const analysisResult = await maybeAnalyzeContentItem(item);
+      updateContentAnalysisStats(analysisStats, item, analysisResult);
+
+      if (analysisResult.outcome === "failed" && analysisResult.error) {
+        console.warn(
+          `No se pudo analizar contenido ${item.platform}:${item.externalId}: ${analysisResult.error}`,
+        );
+      }
+    } catch (error) {
+      const message = getErrorMessage(error);
+      analysisStats.failed += 1;
+      if (analysisStats.errors.length < 5) {
+        analysisStats.errors.push({
+          contentItemId: item.id,
+          externalId: item.externalId,
+          error: message,
+        });
+      }
+      console.warn(
+        `No se pudo actualizar analisis para ${item.platform}:${item.externalId}: ${message}`,
+      );
     }
-    console.warn(
-      `No se pudo actualizar analisis para ${item.platform}:${item.externalId}: ${message}`,
-    );
+  } else {
+    analysisStats.disabled += 1;
   }
 }
 
@@ -114,6 +125,17 @@ async function runAIBackfillInternal(filters: AIBackfillFilters = {}) {
   const startedAt = new Date().toISOString();
   const transcription = createReelTranscriptionStats();
   const analysis = createContentAnalysisStats();
+  const connections = await listPlatformConnections({
+    includeDisconnected: true,
+    includeBriefs: false,
+  });
+  const settingsByConnection = new Map(
+    connections.map((connection) => [
+      connection.id,
+      resolveAutomaticAgentSettings(connection),
+    ]),
+  );
+  const defaultSettings = resolveAutomaticAgentSettings();
   let offset = 0;
   let scanned = 0;
   let targeted = 0;
@@ -128,7 +150,13 @@ async function runAIBackfillInternal(filters: AIBackfillFilters = {}) {
 
     for (const item of batch.items) {
       targeted += 1;
-      await processBackfillItem(item, transcription, analysis);
+      await processBackfillItem(
+        item,
+        (item.connectionId ? settingsByConnection.get(item.connectionId) : undefined) ??
+          defaultSettings,
+        transcription,
+        analysis,
+      );
     }
 
     if (batch.rows < limit) {

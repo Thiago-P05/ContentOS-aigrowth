@@ -61,6 +61,10 @@ function callbackRequest(
   return new NextRequest(url, cookie ? { headers: { cookie } } : undefined);
 }
 
+function createState(platform: Platform) {
+  return createSignedPayload({ platform, createdAt: new Date().toISOString() });
+}
+
 function callCallback(request: NextRequest, platform: Platform) {
   return GET(request, { params: Promise.resolve({ platform }) });
 }
@@ -99,7 +103,7 @@ describe("OAuth callback", () => {
   });
 
   it("rechaza un state distinto al guardado en la cookie", async () => {
-    const state = createSignedPayload({ platform: "instagram" });
+    const state = createState("instagram");
     const response = await callCallback(
       callbackRequest(
         "instagram",
@@ -131,7 +135,7 @@ describe("OAuth callback", () => {
   });
 
   it("rechaza un state firmado para otra plataforma", async () => {
-    const state = createSignedPayload({ platform: "tiktok" });
+    const state = createState("tiktok");
     const response = await callCallback(
       callbackRequest(
         "instagram",
@@ -144,6 +148,48 @@ describe("OAuth callback", () => {
     expectRedirect(response, "error=oauth");
     expectOAuthCookiesExpired(response, "instagram");
     expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+  });
+
+  it("rechaza un state firmado vencido", async () => {
+    const state = createSignedPayload({
+      platform: "youtube",
+      createdAt: "2020-01-01T00:00:00.000Z",
+    });
+    const response = await callCallback(
+      callbackRequest(
+        "youtube",
+        { code: "auth-code", state },
+        { [getOAuthStateCookieName("youtube")]: state },
+      ),
+      "youtube",
+    );
+
+    expectRedirect(response, "error=oauth");
+    expectOAuthCookiesExpired(response, "youtube");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+  });
+
+  it("intercambia y persiste una conexion de YouTube sin PKCE de TikTok", async () => {
+    const state = createState("youtube");
+    const youtubeConnection = { ...connection, platform: "youtube" as const };
+    oauthMocks.exchangeOAuthCode.mockResolvedValue(youtubeConnection);
+    const response = await callCallback(
+      callbackRequest(
+        "youtube",
+        { code: "auth-code", state },
+        { [getOAuthStateCookieName("youtube")]: state },
+      ),
+      "youtube",
+    );
+
+    expect(oauthMocks.exchangeOAuthCode).toHaveBeenCalledWith(
+      "youtube",
+      "auth-code",
+      undefined,
+      { codeVerifier: null },
+    );
+    expect(oauthMocks.upsertPlatformConnection).toHaveBeenCalledWith(youtubeConnection);
+    expectRedirect(response, "connected=youtube");
   });
 
   it("propaga el error del provider y expira las cookies OAuth", async () => {
@@ -165,7 +211,7 @@ describe("OAuth callback", () => {
   });
 
   it("rechaza TikTok cuando falta la cookie PKCE", async () => {
-    const state = createSignedPayload({ platform: "tiktok" });
+    const state = createState("tiktok");
     const response = await callCallback(
       callbackRequest(
         "tiktok",
@@ -180,8 +226,34 @@ describe("OAuth callback", () => {
     expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
   });
 
+  it("intercambia TikTok con su verifier PKCE y persiste la conexion", async () => {
+    const state = createState("tiktok");
+    const tiktokConnection = { ...connection, platform: "tiktok" as const };
+    oauthMocks.exchangeOAuthCode.mockResolvedValue(tiktokConnection);
+    const response = await callCallback(
+      callbackRequest(
+        "tiktok",
+        { code: "auth-code", state },
+        {
+          [getOAuthStateCookieName("tiktok")]: state,
+          oauth_pkce_tiktok: "pkce-verifier",
+        },
+      ),
+      "tiktok",
+    );
+
+    expect(oauthMocks.exchangeOAuthCode).toHaveBeenCalledWith(
+      "tiktok",
+      "auth-code",
+      undefined,
+      { codeVerifier: "pkce-verifier" },
+    );
+    expect(oauthMocks.upsertPlatformConnection).toHaveBeenCalledWith(tiktokConnection);
+    expectRedirect(response, "connected=tiktok");
+  });
+
   it("intercambia el code, persiste la conexion y expira cookies para Instagram", async () => {
-    const state = createSignedPayload({ platform: "instagram" });
+    const state = createState("instagram");
     const response = await callCallback(
       callbackRequest(
         "instagram",
@@ -203,7 +275,7 @@ describe("OAuth callback", () => {
   });
 
   it("redirige a error y no persiste cuando falla el intercambio", async () => {
-    const state = createSignedPayload({ platform: "instagram" });
+    const state = createState("instagram");
     oauthMocks.exchangeOAuthCode.mockRejectedValue(new Error("exchange failed"));
 
     const response = await callCallback(

@@ -2,6 +2,7 @@
 
 import { PieChart, Pie, Cell, Tooltip } from "recharts";
 import { formatCompactNumber } from "@/lib/format";
+import { getPlatformLabel } from "@/lib/platforms";
 import type { DashboardTrendMetricKey, Platform, PlatformConnection } from "@/lib/types";
 
 type Props = {
@@ -12,8 +13,16 @@ type Props = {
   connectionViewTotals: Array<{ connectionId: string; views: number }>;
 };
 
-const CONNECTION_COLORS = ["#0EA5E9", "#06B6D4", "#14B8A6", "#38BDF8", "#67E8F9"];
-const IG_COLORS = ["#0EA5E9", "#06B6D4", "#14B8A6", "#38BDF8"];
+// Neutral categorical ramp from the Rhea preset — accounts carry no inherent
+// meaning, so they are distinguished by value rather than hue.
+const CONNECTION_COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+];
+const IG_COLORS = CONNECTION_COLORS.slice(0, 4);
 
 export function AccountViewsChart({
   performanceTotals,
@@ -30,7 +39,7 @@ export function AccountViewsChart({
   let data: { name: string; value: number; color: string }[];
 
   if (connections.length === 0) {
-    data = [{ name: platform === "instagram" ? "Instagram" : "TikTok", value: totalViews || 1, color: colors[0] }];
+    data = [{ name: getPlatformLabel(platform), value: totalViews || 1, color: colors[0] }];
   } else if (connections.length === 1) {
     const conn = connections[0];
     data = [
@@ -52,19 +61,19 @@ export function AccountViewsChart({
   }
 
   const total = data.reduce((s, d) => s + d.value, 0);
-  const platformLabel = platform === "instagram" ? "Instagram" : "TikTok";
+  const platformLabel = getPlatformLabel(platform);
 
   return (
     <div className="p-4">
-      <div className="mb-4 text-sm text-muted">Views por Cuenta - {platformLabel}</div>
+      <div className="mb-4 text-sm text-muted-foreground">Views por Cuenta - {platformLabel}</div>
 
       <div className="flex items-center gap-6">
         <div className="relative" style={{ width: 140, height: 140 }}>
           <PieChart width={140} height={140}>
             <Pie
               data={data}
-              cx={65}
-              cy={65}
+              cx="50%"
+              cy="50%"
               innerRadius={45}
               outerRadius={65}
               paddingAngle={2}
@@ -76,10 +85,13 @@ export function AccountViewsChart({
               ))}
             </Pie>
             <Tooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              offset={16}
+              wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
               content={({ active, payload }) => {
                 if (active && payload?.length) {
                   return (
-                    <div className="border border-border bg-card px-3 py-2 shadow-lg">
+                    <div className="rounded-md border border-border bg-card px-3 py-2 shadow-lg">
                       <p className="text-sm font-medium text-foreground">
                         {payload[0].name}: {formatCompactNumber(payload[0].value as number)}
                       </p>
@@ -94,15 +106,15 @@ export function AccountViewsChart({
             <span className="text-xl font-semibold text-foreground">
               {formatCompactNumber(totalViews || total)}
             </span>
-            <span className="text-[10px] text-muted">total views</span>
+            <span className="text-label text-muted-foreground">total views</span>
           </div>
         </div>
 
         <div className="flex flex-col gap-3">
           {data.map((item) => (
             <div key={item.name} className="flex items-center gap-2">
-              <div className="size-3 shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="max-w-[120px] truncate text-sm text-muted">{item.name}</span>
+              <div className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+              <span className="max-w-[120px] truncate text-sm text-muted-foreground">{item.name}</span>
               <span className="text-sm font-medium text-foreground">
                 {formatCompactNumber(item.value)}
               </span>

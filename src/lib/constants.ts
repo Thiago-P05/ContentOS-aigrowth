@@ -34,9 +34,5 @@ export const INSTAGRAM_ACCOUNT_DAILY_METRIC_CANDIDATES = {
   followerCount: ["follower_count"],
 } as const;
 
-export const DEFAULT_GEMINI_TEXT_MODEL = "gemini-2.5-flash";
-export const DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
-export const DEFAULT_GEMINI_TRANSCRIPTION_MODEL = "gemini-2.5-flash-lite";
-
 export const DEFAULT_OPENROUTER_ANALYSIS_MODEL = "google/gemini-2.5-flash";
 export const DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL = "google/gemini-2.5-flash-lite";

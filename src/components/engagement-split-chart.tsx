@@ -10,16 +10,16 @@ type Props = {
 };
 
 const INSTAGRAM_SLICES = [
-  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "#a78bfa" },
-  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "#22c55e" },
-  { key: "saves" as DashboardTrendMetricKey, label: "Guardados", color: "#38bdf8" },
-  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "#fb7185" },
+  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "var(--series-likes)" },
+  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "var(--series-comments)" },
+  { key: "saves" as DashboardTrendMetricKey, label: "Guardados", color: "var(--series-saves)" },
+  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "var(--series-shares)" },
 ];
 
 const TIKTOK_SLICES = [
-  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "#a78bfa" },
-  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "#22c55e" },
-  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "#fb7185" },
+  { key: "likes" as DashboardTrendMetricKey, label: "Likes", color: "var(--series-likes)" },
+  { key: "comments" as DashboardTrendMetricKey, label: "Comentarios", color: "var(--series-comments)" },
+  { key: "shares" as DashboardTrendMetricKey, label: "Compartidos", color: "var(--series-shares)" },
 ];
 
 export function EngagementSplitChart({ performanceTotals, platform }: Props) {
@@ -37,9 +37,9 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
   if (total === 0) {
     return (
       <div className="p-4">
-        <div className="mb-4 text-sm text-muted">Desglose interacciones</div>
+        <div className="mb-4 text-sm text-muted-foreground">Desglose interacciones</div>
         <div className="flex h-[120px] items-center justify-center">
-          <p className="text-xs text-muted">Sin datos de interacciones.</p>
+          <p className="text-xs text-muted-foreground">Sin datos de interacciones.</p>
         </div>
       </div>
     );
@@ -47,7 +47,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
 
   return (
     <div className="p-4">
-      <div className="mb-4 text-sm text-muted">Desglose interacciones</div>
+      <div className="mb-4 text-sm text-muted-foreground">Desglose interacciones</div>
 
       <div className="flex items-center gap-6">
         <div className="relative size-[120px] shrink-0">
@@ -71,7 +71,7 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
                 content={({ active, payload }) => {
                   if (active && payload?.length) {
                     return (
-                      <div className="border border-border bg-card px-3 py-2 shadow-lg">
+                      <div className="rounded-md border border-border bg-card px-3 py-2 shadow-lg">
                         <p className="text-sm font-medium text-foreground">
                           {payload[0].name}: {formatCompactNumber(payload[0].value as number)}
                         </p>
@@ -87,15 +87,15 @@ export function EngagementSplitChart({ performanceTotals, platform }: Props) {
             <span className="text-lg font-semibold text-foreground">
               {formatCompactNumber(total)}
             </span>
-            <span className="text-[10px] text-muted">total</span>
+            <span className="text-label text-muted-foreground">total</span>
           </div>
         </div>
 
         <div className="flex flex-col gap-2">
           {data.map((item) => (
             <div key={item.key} className="flex items-center gap-2">
-              <div className="size-2.5 shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="text-xs text-muted">{item.label}</span>
+              <div className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+              <span className="text-xs text-muted-foreground">{item.label}</span>
               <span className="text-xs font-medium text-foreground">
                 {formatCompactNumber(item.value)}
               </span>

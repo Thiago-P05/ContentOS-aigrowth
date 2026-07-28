@@ -9,6 +9,9 @@ export const DASHBOARD_GEN_KEY = "dashboard:gen";
 /** Short TTL for expensive dashboard overview reads. */
 export const DASHBOARD_OVERVIEW_TTL_SECONDS = 120;
 
+/** Short TTL for content catalog reads; the shared generation invalidates after sync. */
+export const CONTENT_CATALOG_TTL_SECONDS = 120;
+
 /** Demographics change slowly; longer TTL is fine. */
 export const AUDIENCE_OVERVIEW_TTL_SECONDS = 6 * 60 * 60;
 
@@ -43,6 +46,36 @@ export function buildDashboardOverviewCacheKey(params: {
 export function buildAudienceOverviewCacheKey(connectionId?: string | null) {
   const connection = connectionId?.trim() || "all";
   return `audience:overview:v1:${connection}`;
+}
+
+type ContentCacheParams = {
+  gen: number;
+  platform?: PlatformFilter;
+  query?: string;
+  connectionId?: string | null;
+  limit?: number;
+  offset?: number;
+  publishedAfter?: string;
+};
+
+function buildContentCacheKey(scope: "catalog" | "library", params: ContentCacheParams) {
+  const values = [
+    params.platform ?? "all",
+    params.connectionId?.trim() || "all",
+    params.limit ?? "all",
+    params.offset ?? 0,
+    params.publishedAfter ?? "all",
+    params.query?.trim() || "all",
+  ].map((value) => encodeURIComponent(String(value)));
+  return `content:${scope}:v1:${params.gen}:${values.join(":")}`;
+}
+
+export function buildContentCatalogCacheKey(params: ContentCacheParams) {
+  return buildContentCacheKey("catalog", params);
+}
+
+export function buildContentLibraryCacheKey(params: ContentCacheParams) {
+  return buildContentCacheKey("library", params);
 }
 
 export async function getCachedJson<T>(key: string): Promise<T | null> {

@@ -1,6 +1,10 @@
 import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
+import { resolveAutomaticAgentSettings } from "@/lib/agent-settings";
 import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
 import { fetchTikTokVideos } from "@/lib/clients/tiktok";
+import { fetchTikTokDailyInsights } from "@/lib/clients/tiktok-daily";
+import { fetchYouTubeVideos } from "@/lib/clients/youtube";
+import { fetchYouTubeDailyInsights } from "@/lib/clients/youtube-daily";
 import {
   createContentAnalysisStats,
   maybeAnalyzeContentItem,
@@ -14,6 +18,7 @@ import {
 } from "@/lib/constants";
 import {
   createSyncRun,
+  deleteContentItemsByExternalIds,
   finishSyncRun,
   getActivePlatformConnections,
   getPlatformConnectionCredentials,
@@ -26,6 +31,7 @@ import {
 import { env, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import {
   getLatestPlatformDailyInsightDate,
+  getPreviousPlatformDailyInsight,
   upsertPlatformDailyInsights,
 } from "@/lib/supabase/platform-daily-insights";
 import { withLangfuseTrace } from "@/lib/observability/langfuse";
@@ -49,16 +55,30 @@ type SyncExecutionOptions = {
   mode: SyncExecutionMode;
 };
 
+type FetchedConnectionContent = {
+  items: NormalizedContentInput[];
+  excludedYouTubeVideoIds?: string[];
+  youtubeAnalytics?: {
+    requestedVideoCount: number;
+    reportedVideoCount: number;
+    warning: string | null;
+  };
+};
+
 export function formatSyncWarning(
   platform: Platform,
   accountExternalId: string,
-  kind: "invalid-credentials" | "daily-insights",
+  kind: "invalid-credentials" | "daily-insights" | "content",
 ) {
   const connection = `${platform}:${accountExternalId}`;
 
-  return kind === "invalid-credentials"
-    ? `${connection}: credenciales invalidas \u2014 conexion omitida`
-    : `${connection}: datos diarios no actualizados`;
+  if (kind === "invalid-credentials") {
+    return `${connection}: credenciales invalidas \u2014 conexion omitida`;
+  }
+
+  return kind === "daily-insights"
+    ? `${connection}: datos diarios no actualizados`
+    : `${connection}: contenido no actualizado`;
 }
 
 function getErrorMessage(error: unknown) {
@@ -222,9 +242,17 @@ async function getConnectionWithFreshTokens(connection: PlatformConnection) {
 async function fetchConnectionContent(connection: PlatformConnectionCredentials) {
   switch (connection.platform) {
     case "instagram":
-      return fetchInstagramContent(connection);
+      return { items: await fetchInstagramContent(connection) } satisfies FetchedConnectionContent;
     case "tiktok":
-      return fetchTikTokVideos(connection);
+      return { items: await fetchTikTokVideos(connection) } satisfies FetchedConnectionContent;
+    case "youtube": {
+      const result = await fetchYouTubeVideos(connection);
+      return {
+        items: result.items,
+        excludedYouTubeVideoIds: result.excludedVideoIds,
+        youtubeAnalytics: result.analytics,
+      } satisfies FetchedConnectionContent;
+    }
     default:
       throw new Error(`Unsupported platform: ${connection.platform satisfies never}`);
   }
@@ -242,13 +270,43 @@ async function refreshConnectionDailyInsights(connection: PlatformConnectionCred
     await upsertPlatformDailyInsights(dailyInsights);
     return;
   }
+
+  if (connection.platform === "youtube") {
+    const latestInsightDate = await getLatestPlatformDailyInsightDate("youtube", connection.id);
+    const dailyInsights = await fetchYouTubeDailyInsights(connection, {
+      since: latestInsightDate,
+    });
+    await upsertPlatformDailyInsights(dailyInsights);
+    return;
+  }
+
+  if (connection.platform === "tiktok") {
+    const dailyInsights = await fetchTikTokDailyInsights(connection);
+    const current = dailyInsights[0];
+
+    if (current) {
+      const previous = await getPreviousPlatformDailyInsight(
+        "tiktok",
+        connection.id,
+        current.insightDate,
+      );
+      const previousFollowerCount = previous?.follower_count;
+      current.follows =
+        typeof current.followerCount === "number" && typeof previousFollowerCount === "number"
+          ? current.followerCount - previousFollowerCount
+          : null;
+    }
+
+    await upsertPlatformDailyInsights(dailyInsights);
+  }
 }
 
 async function syncConnection(
   connection: PlatformConnectionCredentials,
-  items: NormalizedContentInput[],
+  fetchedContent: FetchedConnectionContent,
   options: SyncExecutionOptions,
 ) {
+  const { items, excludedYouTubeVideoIds = [], youtubeAnalytics = null } = fetchedContent;
   const backfillStart = BACKFILL_START_ISO;
   const isLegacy = connection.id === "legacy-instagram-env";
   const isLegacyConnection = isLegacy;
@@ -260,11 +318,21 @@ async function syncConnection(
     syncMode: options.mode,
   });
   let itemsSucceeded = 0;
+  let excludedItemsRemoved = 0;
   const transcriptionStats = createReelTranscriptionStats();
   const analysisStats = createContentAnalysisStats();
+  const agentSettings = resolveAutomaticAgentSettings(connection);
 
   try {
     const runAi = options.mode === "full";
+
+    if (connection.platform === "youtube") {
+      excludedItemsRemoved = await deleteContentItemsByExternalIds(
+        "youtube",
+        connection.id,
+        excludedYouTubeVideoIds,
+      );
+    }
 
     for (const item of items) {
       const persisted = await persistItem(item);
@@ -272,8 +340,17 @@ async function syncConnection(
       // Dashboard refresh: content + metrics + daily insights only.
       // Transcription/analysis run on full sync and AI backfill paths.
       if (runAi) {
-        await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
-        await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+        if (agentSettings.autoTranscriptionEnabled) {
+          await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
+        } else {
+          transcriptionStats.disabled += 1;
+        }
+
+        if (agentSettings.autoAnalysisEnabled) {
+          await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+        } else {
+          analysisStats.disabled += 1;
+        }
       }
 
       if (connection.platform === "instagram" && connection.id !== "legacy-instagram-env") {
@@ -301,6 +378,8 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
+        excludedItemsRemoved,
+        youtubeAnalytics,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },
@@ -312,6 +391,7 @@ async function syncConnection(
       displayName: connection.displayName,
       itemsProcessed: items.length,
       itemsSucceeded,
+      warnings: youtubeAnalytics?.warning ? [youtubeAnalytics.warning] : [],
     };
   } catch (error) {
     await finishSyncRun(syncRun.id, {
@@ -325,6 +405,8 @@ async function syncConnection(
         connectionId: isLegacyConnection ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
+        excludedItemsRemoved,
+        youtubeAnalytics,
         transcription: transcriptionStats,
         analysis: analysisStats,
       },
@@ -332,6 +414,32 @@ async function syncConnection(
 
     throw error;
   }
+}
+
+async function recordConnectionContentFailure(
+  connection: PlatformConnectionCredentials,
+  options: SyncExecutionOptions,
+  error: unknown,
+) {
+  const syncRun = await createSyncRun(connection.platform, connection.id, {
+    accountExternalId: connection.accountExternalId,
+    connectionId: connection.id,
+    displayName: connection.displayName,
+    syncMode: options.mode,
+  });
+
+  await finishSyncRun(syncRun.id, {
+    status: "failed",
+    itemsProcessed: 0,
+    itemsSucceeded: 0,
+    errorMessage: getErrorMessage(error),
+    metadata: {
+      accountExternalId: connection.accountExternalId,
+      connectionId: connection.id,
+      displayName: connection.displayName,
+      syncMode: options.mode,
+    },
+  });
 }
 
 function getLegacyInstagramConnection() {
@@ -351,6 +459,8 @@ function getLegacyInstagramConnection() {
     refreshTokenExpiresAt: null,
     scopes: [],
     status: "active",
+    autoAnalysisEnabled: true,
+    autoTranscriptionEnabled: true,
     rawProfile: {},
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),
@@ -416,7 +526,7 @@ async function runSyncInternal(
       !normalizedFilters.connectionId
     ) {
       const items = await fetchInstagramContent(legacyConnection);
-      const result = await syncConnection(legacyConnection, items, options);
+      const result = await syncConnection(legacyConnection, { items }, options);
 
       return {
         startedAt,
@@ -462,8 +572,28 @@ async function runSyncInternal(
       );
     }
 
-    const items = await fetchConnectionContent(hydratedConnection);
-    results.push(await syncConnection(hydratedConnection, items, options));
+    try {
+      const fetchedContent = await fetchConnectionContent(hydratedConnection);
+      const result = await syncConnection(hydratedConnection, fetchedContent, options);
+      results.push(result);
+      warnings.push(...result.warnings);
+    } catch (error) {
+      connectionErrors.push(error instanceof Error ? error : new Error(getErrorMessage(error)));
+      console.warn(
+        `No se pudo sincronizar contenido para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(error)}`,
+      );
+      warnings.push(
+        formatSyncWarning(hydratedConnection.platform, hydratedConnection.accountExternalId, "content"),
+      );
+
+      try {
+        await recordConnectionContentFailure(hydratedConnection, options, error);
+      } catch (recordError) {
+        console.warn(
+          `No se pudo registrar el fallo de sync para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(recordError)}`,
+        );
+      }
+    }
   }
 
   if (results.length === 0 && connectionErrors.length > 0) {

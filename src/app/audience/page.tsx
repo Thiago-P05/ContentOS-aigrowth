@@ -34,7 +34,7 @@ export default async function AudiencePage({ searchParams }: PageProps) {
   let audience = null;
   let audienceError: string | null = null;
 
-  if (selectedPlatform !== "tiktok") {
+  if (selectedPlatform === "instagram" || selectedPlatform === "all") {
     try {
       audience = await fetchInstagramAudienceOverview(selectedConnectionId);
     } catch (error) {

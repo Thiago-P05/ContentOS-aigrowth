@@ -1,7 +1,7 @@
-export type Platform = "instagram" | "tiktok";
+export type Platform = "instagram" | "tiktok" | "youtube";
 export type PlatformFilter = Platform | "all";
 export type SyncStatus = "running" | "completed" | "failed";
-export type AnalysisStatus = "pending" | "ready" | "fallback" | "failed";
+export type AnalysisStatus = "pending" | "processing" | "ready" | "fallback" | "failed";
 export type TranscriptionStatus =
   | "not_applicable"
   | "pending"
@@ -47,10 +47,6 @@ export type TextSourceType =
 
 export type AnalysisEvidenceMode = "multimodal_video" | "multimodal_carousel" | "text_plus_cover" | "text_only";
 
-export type AgentMessageRole = "system" | "user" | "assistant";
-
-export type AgentType = "content_assistant";
-
 export type AutomationType = "opusclip_video_clipper" | "super_assistant";
 export type AutomationRunStatus =
   | "created"
@@ -68,17 +64,6 @@ export type AutomationRunItemStatus =
   | "analyzing"
   | "ready"
   | "failed";
-
-export interface AgentDefinition {
-  id: AgentType;
-  name: string;
-  description: string;
-  enabled: boolean;
-  hidden?: boolean;
-  path: string;
-  defaultPlatform: Platform;
-  simpleSystemPrompt: string;
-}
 
 export type MetricMap = Record<string, number | null>;
 
@@ -111,6 +96,9 @@ export interface PlatformConnection {
   refreshTokenExpiresAt: string | null;
   scopes: string[];
   status: ConnectionStatus;
+  disconnectedAt?: string | null;
+  autoAnalysisEnabled?: boolean;
+  autoTranscriptionEnabled?: boolean;
   rawProfile: Record<string, unknown>;
   brief?: PlatformConnectionBrief | null;
   createdAt: string;
@@ -138,6 +126,7 @@ export interface ContentItem {
   status: string;
   analysisStatus: AnalysisStatus;
   analysisInputText: string | null;
+  analysisProcessingStartedAt?: string | null;
   transcriptionStatus: TranscriptionStatus;
   transcriptionModel: string | null;
   transcriptionError: string | null;
@@ -204,6 +193,21 @@ export interface SyncRun {
 export interface ContentListItem extends ContentItem {
   latestMetrics: MetricMap;
   latestInsight: AIInsight | null;
+}
+
+export interface ContentLibraryItem {
+  id: string;
+  platform: Platform;
+  connectionId: string | null;
+  publishedAt: string;
+  title: string | null;
+  caption: string | null;
+  thumbnailUrl: string | null;
+  analysisStatus: AnalysisStatus;
+  analysisProcessingStartedAt: string | null;
+  rawPayload: Record<string, unknown>;
+  latestMetrics: MetricMap;
+  hasInsight: boolean;
 }
 
 export interface ContentDetail {
@@ -282,6 +286,9 @@ export interface PlatformDailyInsightInput {
   averageViewDurationSeconds: number | null;
   subscribersGained: number | null;
   subscribersLost: number | null;
+  followingCount?: number | null;
+  profileLikesCount?: number | null;
+  videoCount?: number | null;
   rawPayload: Record<string, unknown>;
 }
 export interface AudienceBreakdownEntry {
@@ -375,26 +382,6 @@ export interface PlatformComment {
   rawPayload: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface AgentThread {
-  id: string;
-  title: string;
-  agentType: AgentType;
-  platform: Platform;
-  connectionId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AgentMessage {
-  id: string;
-  threadId: string;
-  role: AgentMessageRole;
-  content: string;
-  model: string | null;
-  metadata: Record<string, unknown>;
-  createdAt: string;
 }
 
 export interface AutomationRun {

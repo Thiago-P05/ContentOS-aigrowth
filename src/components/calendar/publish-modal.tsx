@@ -74,21 +74,21 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
   return (
     <div className="fixed inset-0 z-50 flex justify-end modal-scrim backdrop-blur-sm transition-all duration-300">
       <div 
-        className="w-full max-w-md h-full bg-surface border-l border-line flex flex-col shadow-2xl animate-in slide-in-from-right duration-300"
+        className="w-full max-w-md h-full bg-surface border-l border-line flex flex-col shadow-2xl ds-animate-in slide-in-from-right duration-300"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <div>
             <h2 className="text-lg font-semibold text-foreground">Programar Contenido</h2>
             {preselectedDate && (
-              <p className="text-xs text-secondary mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Para el {preselectedDate.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "long" })}
               </p>
             )}
           </div>
           <button 
             onClick={onClose}
-            className="p-2 text-secondary hover:text-foreground hover:bg-surface-elevated rounded-full transition-colors"
+            className="p-2 text-muted-foreground hover:text-foreground hover:bg-surface-elevated rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -104,7 +104,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
               className="w-full bg-surface text-foreground border border-line rounded-lg px-4 py-2.5 text-sm cursor-pointer flex items-center justify-between hover:bg-surface-elevated/50 transition-colors"
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
             >
-              <span className={clsx(!effectiveTargetAccountId && "text-muted")}>
+              <span className={clsx(!effectiveTargetAccountId && "text-muted-foreground")}>
                 {effectiveTargetAccountId
                   ? (() => {
                       const c = connections.find((x) => x.id === effectiveTargetAccountId);
@@ -112,15 +112,15 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
                     })()
                   : "Selecciona una cuenta..."}
               </span>
-              <ChevronDown className="w-4 h-4 text-secondary" />
+              <ChevronDown className="w-4 h-4 text-muted-foreground" />
             </div>
             
             {isDropdownOpen && (
-              <div className="absolute z-10 mt-2 w-full bg-surface-elevated border border-line rounded-lg shadow-2xl py-1 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="absolute z-10 mt-2 w-full bg-surface-elevated border border-line rounded-lg shadow-2xl py-1 overflow-hidden ds-animate-in fade-in slide-in-from-top-2 duration-200">
                 <div 
                   className={clsx(
                     "px-4 py-2 text-sm flex items-center justify-between cursor-pointer hover:bg-surface-hover transition-colors",
-                    !effectiveTargetAccountId ? "text-foreground bg-surface-hover" : "text-secondary"
+                    !effectiveTargetAccountId ? "text-foreground bg-surface-hover" : "text-muted-foreground"
                   )}
                   onClick={() => { setTargetAccountId(""); setIsDropdownOpen(false); }}
                 >
@@ -169,27 +169,27 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
                   onChange={(e) => handleFile(e.target.files?.[0])}
                 />
                 <div className="w-12 h-12 bg-surface-elevated rounded-full flex items-center justify-center mb-4">
-                  <UploadCloud className="w-6 h-6 text-secondary" />
+                  <UploadCloud className="w-6 h-6 text-muted-foreground" />
                 </div>
                 <p className="text-sm font-medium text-foreground">Haz clic o arrastra tu archivo aquí</p>
-                <p className="text-xs text-muted mt-1">MP4, JPEG o PNG (Max. 100MB)</p>
+                <p className="text-xs text-muted-foreground mt-1">MP4, JPEG o PNG (Max. 100MB)</p>
               </div>
             ) : (
               <div className="flex items-center justify-between p-4 bg-surface-elevated border border-line rounded-xl">
                 <div className="flex items-center gap-3 overflow-hidden">
                   <div className="w-10 h-10 bg-surface rounded-lg flex items-center justify-center shrink-0 border border-line">
-                    <span className="text-xs font-bold text-secondary uppercase">
+                    <span className="text-xs font-bold text-muted-foreground uppercase">
                       {selectedFile.name.split('.').pop()}
                     </span>
                   </div>
                   <div className="flex flex-col truncate">
                     <span className="text-sm font-medium text-foreground truncate">{selectedFile.name}</span>
-                    <span className="text-xs text-muted">{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</span>
+                    <span className="text-xs text-muted-foreground">{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</span>
                   </div>
                 </div>
                 <button 
                   onClick={() => setSelectedFile(null)}
-                  className="ml-2 rounded-full p-2 text-secondary transition-colors hover:bg-surface-hover hover:text-foreground"
+                  className="ml-2 rounded-full p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -218,7 +218,7 @@ export function PublishModal({ isOpen, onClose, preselectedDate, connections }: 
             type="button" 
             onClick={onClose}
             disabled={isPublishing}
-            className="flex-1 py-2.5 border border-line text-secondary hover:text-foreground hover:bg-surface-elevated font-medium text-sm rounded-lg transition-colors disabled:opacity-50"
+            className="flex-1 py-2.5 border border-line text-muted-foreground hover:text-foreground hover:bg-surface-elevated font-medium text-sm rounded-lg transition-colors disabled:opacity-50"
           >
             Cancelar
           </button>

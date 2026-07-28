@@ -3,6 +3,7 @@
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useState, useTransition } from "react";
 import type { PlatformFilter } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 export function SyncButton({
   enabled,
@@ -70,27 +71,23 @@ export function SyncButton({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button
+      <Button
         type="button"
+        variant="secondary"
         onClick={handleSync}
         disabled={!enabled || isPending}
-        className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-[13px] font-medium text-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
       >
-        {isPending ? (
-          <LoaderCircle className="size-3.5 animate-spin" />
-        ) : (
-          <RefreshCw className="size-3.5" />
-        )}
+        {isPending ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
         {label ?? (mode === "full" ? "Sincronizar" : "Refresh dashboard")}
-      </button>
+      </Button>
       {message ? (
         <p
           className={
             status === "done"
-              ? "text-[12px] text-foreground"
+              ? "text-body-sm text-foreground"
               : status === "warning"
-                ? "text-[12px] text-amber-300"
-                : "text-[12px] text-red-400"
+                ? "text-body-sm text-warning"
+                : "text-body-sm text-danger"
           }
         >
           {message}

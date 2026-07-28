@@ -36,10 +36,12 @@ export async function proxy(request: NextRequest) {
 
   const isLoginRoute = pathname === "/login";
   const isAuthCallbackRoute = pathname.startsWith("/auth/callback");
+  const isTikTokWebhookRoute = pathname === "/api/webhooks/tiktok";
+  const isMcpRoute = pathname === "/mcp" || pathname === "/.well-known/oauth-protected-resource/mcp";
   const isApiRoute = pathname.startsWith("/api/");
 
   if (!hasSupabaseAuthConfig()) {
-    if (isLoginRoute || isAuthCallbackRoute) {
+    if (isLoginRoute || isAuthCallbackRoute || isTikTokWebhookRoute || isMcpRoute) {
       return NextResponse.next();
     }
 
@@ -52,12 +54,30 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // TikTok signs this request itself; it cannot carry a browser session.
+  if (isTikTokWebhookRoute) {
+    return NextResponse.next();
+  }
+
+  // MCP uses OAuth bearer tokens rather than the browser's Supabase cookies.
+  if (isMcpRoute) {
+    return NextResponse.next();
+  }
+
   const responseRef = { current: NextResponse.next({ request }) };
   const supabase = createProxySupabaseClient(request, responseRef);
-  const { data, error } = await supabase.auth.getUser();
-  const isAuthenticated = Boolean(data.user) && !error && isAllowedSupabaseUser(data.user);
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims as { sub?: unknown; email?: unknown } | null;
+  const user =
+    typeof claims?.sub === "string"
+      ? {
+          id: claims.sub,
+          ...(typeof claims.email === "string" ? { email: claims.email } : {}),
+        }
+      : null;
+  const isAuthenticated = !error && isAllowedSupabaseUser(user);
 
-  if (data.user && !error && !isAllowedSupabaseUser(data.user)) {
+  if (user && !error && !isAllowedSupabaseUser(user)) {
     await supabase.auth.signOut();
   }
 
@@ -82,7 +102,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const loginUrl = new URL("/login", request.url);
-  if (data.user && !error && !isAllowedSupabaseUser(data.user)) {
+  if (user && !error && !isAllowedSupabaseUser(user)) {
     loginUrl.searchParams.set("error", "unauthorized");
   }
   loginUrl.searchParams.set("next", normalizeRedirectPath(`${pathname}${search}`));

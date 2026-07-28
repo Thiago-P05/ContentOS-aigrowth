@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { proxy } from "@/proxy";
 
 const supabaseMocks = vi.hoisted(() => ({
-  getUser: vi.fn(),
+  getClaims: vi.fn(),
   signOut: vi.fn(),
   createProxySupabaseClient: vi.fn(),
 }));
@@ -38,11 +38,11 @@ describe("auth proxy", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
     vi.stubEnv("ALLOWED_USER_ID", "");
     vi.stubEnv("ALLOWED_USER_EMAIL", "");
-    supabaseMocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    supabaseMocks.getClaims.mockResolvedValue({ data: { claims: null }, error: null });
     supabaseMocks.signOut.mockResolvedValue(undefined);
     supabaseMocks.createProxySupabaseClient.mockReturnValue({
       auth: {
-        getUser: supabaseMocks.getUser,
+        getClaims: supabaseMocks.getClaims,
         signOut: supabaseMocks.signOut,
       },
     });
@@ -76,6 +76,17 @@ describe("auth proxy", () => {
     expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
   });
 
+  it("deja pasar el webhook firmado de TikTok sin una sesion de navegador", async () => {
+    expectPassThrough(await proxy(request("/api/webhooks/tiktok")));
+    expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
+  });
+
+  it("deja pasar MCP para que valide su propio bearer token", async () => {
+    expectPassThrough(await proxy(request("/mcp")));
+    expectPassThrough(await proxy(request("/.well-known/oauth-protected-resource/mcp")));
+    expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
+  });
+
   it("redirige paginas y rechaza APIs cuando no hay usuario autenticado", async () => {
     const pageUrl = expectRedirect(await proxy(request("/dashboard")), "/login");
     expect(pageUrl.searchParams.get("next")).toBe("/dashboard");
@@ -87,8 +98,8 @@ describe("auth proxy", () => {
 
   it("permite un usuario por email sin distinguir mayusculas ni espacios", async () => {
     vi.stubEnv("ALLOWED_USER_EMAIL", "  Allowed@Example.COM  ");
-    supabaseMocks.getUser.mockResolvedValue({
-      data: { user: { id: "user-1", email: " allowed@example.com " } },
+    supabaseMocks.getClaims.mockResolvedValue({
+      data: { claims: { sub: "user-1", email: " allowed@example.com " } },
       error: null,
     });
 
@@ -98,8 +109,8 @@ describe("auth proxy", () => {
 
   it("permite un usuario por id", async () => {
     vi.stubEnv("ALLOWED_USER_ID", "user-1");
-    supabaseMocks.getUser.mockResolvedValue({
-      data: { user: { id: "user-1", email: "other@example.com" } },
+    supabaseMocks.getClaims.mockResolvedValue({
+      data: { claims: { sub: "user-1", email: "other@example.com" } },
       error: null,
     });
 
@@ -109,8 +120,8 @@ describe("auth proxy", () => {
 
   it("cierra la sesion y rechaza un usuario no permitido", async () => {
     vi.stubEnv("ALLOWED_USER_EMAIL", "allowed@example.com");
-    supabaseMocks.getUser.mockResolvedValue({
-      data: { user: { id: "user-2", email: "blocked@example.com" } },
+    supabaseMocks.getClaims.mockResolvedValue({
+      data: { claims: { sub: "user-2", email: "blocked@example.com" } },
       error: null,
     });
 
@@ -122,8 +133,8 @@ describe("auth proxy", () => {
 
   it("redirige al inicio a un usuario permitido que visita login", async () => {
     vi.stubEnv("ALLOWED_USER_ID", "user-1");
-    supabaseMocks.getUser.mockResolvedValue({
-      data: { user: { id: "user-1", email: null } },
+    supabaseMocks.getClaims.mockResolvedValue({
+      data: { claims: { sub: "user-1", email: null } },
       error: null,
     });
 
