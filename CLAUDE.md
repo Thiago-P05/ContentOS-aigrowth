@@ -77,8 +77,9 @@ sigan el mismo switch.
 
 **Regla:** todo token declarado en `:root` debe tener su gemelo en
 `[data-theme="dark"]`. Las únicas excepciones válidas son la geometría
-(`--radius`, `--r-*`, `--chart-*-width/opacity`) y los derivados
-(`--ring-offset-background`, `--shadow-focus`).
+(`--radius`, `--r-*`, `--chart-*-width/opacity`), los derivados
+(`--ring-offset-background`, `--shadow-focus`) y `--brand`, que es el
+rojo del logo y por definición no cambia entre temas.
 
 ### Semántica de tokens (convención shadcn)
 

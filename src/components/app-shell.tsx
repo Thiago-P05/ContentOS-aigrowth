@@ -122,10 +122,21 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Logo */}
         <div className="flex items-center gap-2 px-4 py-4">
           <div className="flex size-7 items-center justify-center">
-            <svg viewBox="0 0 24 24" className="size-5 text-foreground" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
+            {/* Brand mark: ring traced from the logo (256px ring, 33px stroke). */}
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              role="img"
+              aria-label="AI Growth"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="8.7"
+                stroke="var(--brand)"
+                strokeWidth="2.6"
+              />
             </svg>
           </div>
           <span className="font-semibold text-foreground">AI Growth</span>
