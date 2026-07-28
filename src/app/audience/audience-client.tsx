@@ -40,7 +40,7 @@ function SegmentedSelector({
   buildHref: (v: string) => string;
 }) {
   return (
-    <div className="flex items-center rounded-lg border border-border bg-secondary p-1">
+    <div className="flex items-center rounded-lg border border-border bg-secondary p-1 shadow-float">
       {options.map((opt) => {
         const isActive = opt.value === active;
         return (

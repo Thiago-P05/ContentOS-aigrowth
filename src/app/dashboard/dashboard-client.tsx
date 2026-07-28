@@ -3,7 +3,6 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { MoreHorizontal } from "lucide-react";
 import { DashboardSectionCards } from "@/components/dashboard-section-cards";
 import { SyncButton } from "@/components/sync-button";
 import { SetupChecklist } from "@/components/setup-checklist";
@@ -123,7 +122,7 @@ function SegmentedSelector({
   buildHref: (value: string) => string;
 }) {
   return (
-    <div className="flex items-center rounded-lg border border-border bg-secondary p-1">
+    <div className="flex items-center rounded-lg border border-border bg-secondary p-1 shadow-float">
       {options.map((opt) => {
         const isActive = opt.value === active;
         return (
@@ -233,20 +232,14 @@ export function DashboardClient({
           />
         </div>
 
-        {/* Right: Sync + More */}
-        <div className="flex shrink-0 items-center gap-0 [&>*:first-child_button]:rounded-l-lg [&>*:first-child_button]:rounded-r-none">
+        {/* Right: Sync */}
+        <div className="flex shrink-0 items-center [&_button]:shadow-float">
           <SyncButton
             enabled={overview.configured}
             platform={activePlatform}
             connectionId={overview.selectedConnectionId}
             label="Sync"
           />
-          <button
-            type="button"
-            className="flex size-9 items-center justify-center rounded-r-lg border border-border border-l-0 bg-secondary text-muted-foreground transition hover:text-foreground"
-          >
-            <MoreHorizontal className="size-4" />
-          </button>
         </div>
       </div>
 
