@@ -82,8 +82,8 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
             type="button"
             onClick={() => onMetricChange(card.key)}
             className={cn(
-              "border border-border bg-card p-4 text-left transition-colors hover:bg-surface-elevated",
-              index > 0 && "border-l-0",
+              "bg-card p-4 text-left transition-colors hover:bg-surface-elevated",
+              index > 0 && "border-l border-border",
               isActive && "bg-surface-elevated ring-1 ring-inset ring-success/50",
             )}
           >

@@ -371,7 +371,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               return (
                 <article
                   key={item.id}
-                  className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:bg-surface-elevated"
+                  className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-float transition-all hover:bg-surface-elevated hover:shadow-card-full"
                 >
                   <Link href={`/content/${item.id}`} prefetch={false} className="flex flex-1 flex-col">
                   {/* Thumbnail */}

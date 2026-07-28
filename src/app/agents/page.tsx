@@ -39,7 +39,7 @@ export default async function AgentsPage() {
 
   return (
     <div className="flex flex-col gap-5 py-1">
-      <section className="ds-animate-in overflow-hidden rounded-lg border border-border bg-card">
+      <section className="ds-animate-in overflow-hidden rounded-lg border border-border bg-card shadow-float">
         <div className="grid lg:grid-cols-[minmax(0,1.5fr)_minmax(320px,0.7fr)]">
           <div className="p-5 sm:p-7">
             <p className="font-mono text-micro uppercase tracking-caps-wide text-muted-foreground">
@@ -71,7 +71,7 @@ export default async function AgentsPage() {
         </div>
       </section>
 
-      <section className="ds-animate-in ds-delay-1 overflow-hidden rounded-lg border border-border bg-card">
+      <section className="ds-animate-in ds-delay-1 overflow-hidden rounded-lg border border-border bg-card shadow-float">
         <div className="flex flex-col justify-between gap-5 border-b border-line p-5 sm:flex-row sm:items-start sm:p-6">
           <div className="flex gap-4">
             <div className="flex size-10 shrink-0 items-center justify-center border border-success/30 bg-success/10 text-success">
@@ -137,7 +137,7 @@ export default async function AgentsPage() {
         </div>
       </section>
 
-      <section className="ds-animate-in ds-delay-1 grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-2">
+      <section className="ds-animate-in ds-delay-1 grid gap-px overflow-hidden rounded-lg border border-line bg-line shadow-float md:grid-cols-2">
         <div className="bg-card p-5">
           <BrainCircuit className="text-success" aria-hidden="true" />
           <p className="mt-5 text-lead font-medium text-foreground">Analisis de contenido</p>
@@ -180,7 +180,7 @@ export default async function AgentsPage() {
                 </div>
                 <div className="flex flex-col gap-3">
                   {platformConnections.map((connection) => (
-                    <article key={connection.id} className="rounded-lg border border-border bg-card p-4 sm:p-5">
+                    <article key={connection.id} className="rounded-lg border border-border bg-card shadow-float p-4 sm:p-5">
                       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="text-lead font-medium text-foreground">

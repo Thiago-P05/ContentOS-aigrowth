@@ -71,14 +71,14 @@ export function MetricAreaChart({ metric, points, platform: _platform }: Props) 
 
   if (!hasData) {
     return (
-      <div className="flex h-[280px] items-center justify-center border border-border border-t-0 bg-card">
+      <div className="flex h-[280px] items-center justify-center border-t border-border bg-card">
         <p className="text-sm text-muted-foreground">Sin datos para este periodo.</p>
       </div>
     );
   }
 
   return (
-    <div className="border border-border border-t-0 bg-card p-4">
+    <div className="border-t border-border bg-card p-4">
       <div className="mb-2 text-sm text-muted-foreground">{def.label}</div>
       <div ref={containerRef} className="h-[280px] w-full overflow-hidden">
         <AreaChart

@@ -34,7 +34,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
 
   return (
     <div className="flex flex-col h-full w-full relative overflow-hidden">
-      <div className="flex items-center justify-between rounded-t-lg bg-surface p-4 shadow-[var(--shadow-border)]">
+      <div className="flex items-center justify-between border-b border-border bg-surface p-4">
         <div className="flex items-center space-x-4">
           <h2 className="text-lg font-semibold capitalize tracking-display text-foreground">
             {format(currentDate, "MMMM yyyy", { locale: es })}
@@ -59,7 +59,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
         </div>
       </div>
 
-      <div className="grid grid-cols-7 overflow-hidden rounded-b-lg bg-surface shadow-[var(--shadow-border)]">
+      <div className="grid grid-cols-7 border-b border-border bg-surface">
         {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((day) => (
           <div key={day} className="py-3 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             {day}

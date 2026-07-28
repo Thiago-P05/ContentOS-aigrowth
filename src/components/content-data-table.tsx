@@ -111,7 +111,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
   const sorted = sortItems(filtered, sort).slice(0, TOP_N);
 
   return (
-    <div className="border border-border border-t-0 bg-card">
+    <div className="border-t border-border bg-card">
       {/* Table header */}
       <div className="flex items-center justify-between border-b border-border p-4">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">

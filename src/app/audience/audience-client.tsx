@@ -61,7 +61,7 @@ function SegmentedSelector({
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="border border-border bg-card p-4">
+    <div className="bg-card p-4">
       <p className="font-mono text-micro uppercase tracking-caps-wide text-muted-foreground">{label}</p>
       <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
       {sub && <p className="mt-1 text-caption text-muted-foreground">{sub}</p>}
@@ -80,7 +80,7 @@ function BarList({
 }) {
   const top = items[0]?.share ?? 0;
   return (
-    <div className="border border-border bg-card p-4">
+    <div className="bg-card p-4">
       <p className="mb-4 font-mono text-micro uppercase tracking-caps-wide text-muted-foreground">{title}</p>
       {items.length === 0 ? (
         <p className="text-body-sm text-muted-foreground">Sin datos.</p>
@@ -121,7 +121,7 @@ function GenderDonut({ genders }: { genders: AudienceOverview["genders"] }) {
   }));
 
   return (
-    <div className="border border-border bg-card p-4">
+    <div className="bg-card p-4">
       <p className="mb-4 font-mono text-micro uppercase tracking-caps-wide text-muted-foreground">Género</p>
       {data.length === 0 ? (
         <p className="text-body-sm text-muted-foreground">Sin datos.</p>
@@ -166,7 +166,7 @@ function GenderDonut({ genders }: { genders: AudienceOverview["genders"] }) {
 function AgeChart({ ages }: { ages: AudienceOverview["ages"] }) {
   const top = ages[0]?.share ?? 0;
   return (
-    <div className="border border-border bg-card p-4">
+    <div className="bg-card p-4">
       <p className="mb-4 font-mono text-micro uppercase tracking-caps-wide text-muted-foreground">Edad</p>
       {ages.length === 0 ? (
         <p className="text-body-sm text-muted-foreground">Sin datos.</p>
@@ -251,9 +251,9 @@ export function AudienceClient({
       ) : (
         // Stitched slab: the panels share edges, so only the outer
         // silhouette is rounded.
-        <div className="overflow-hidden rounded-lg">
+        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-float">
           {/* ── Stat cards ── */}
-          <div className="grid grid-cols-3 border border-border border-b-0">
+          <div className="grid grid-cols-3">
             <StatCard
               label="Seguidores totales"
               value={formatCompactNumber(audience.totalFollowers)}
@@ -281,7 +281,7 @@ export function AudienceClient({
           </div>
 
           {/* ── Charts grid ── */}
-          <div className="grid grid-cols-1 gap-0 border border-border border-t-0 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-0 border-t border-border md:grid-cols-2">
             {/* Países */}
             <div className="border-r border-border">
               <BarList title="Países" items={audience.countries} color="var(--chart-1)" />
@@ -290,7 +290,7 @@ export function AudienceClient({
             <BarList title="Ciudades" items={audience.cities} color="var(--chart-2)" />
           </div>
 
-          <div className="grid grid-cols-1 gap-0 border border-border border-t-0 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-0 border-t border-border md:grid-cols-3">
             {/* Género */}
             <div className="border-r border-border">
               <GenderDonut genders={audience.genders} />
@@ -302,7 +302,7 @@ export function AudienceClient({
           </div>
 
           {audience.provinces.length > 0 && (
-            <div className="border border-border border-t-0">
+            <div className="border-t border-border">
               <BarList title="Provincias / Estados" items={audience.provinces} color="var(--chart-3)" />
             </div>
           )}

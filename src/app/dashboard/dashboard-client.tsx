@@ -24,7 +24,7 @@ const MetricAreaChart = dynamic(
     import("@/components/metric-area-chart").then((mod) => mod.MetricAreaChart),
   {
     loading: () => (
-      <ChartSkeleton className="h-[280px] border border-border border-t-0" />
+      <ChartSkeleton className="h-[280px] border-t border-border" />
     ),
   },
 );
@@ -66,7 +66,7 @@ const ContentDataTable = dynamic(
     ),
   {
     loading: () => (
-      <ChartSkeleton className="h-[320px] border border-border border-t-0" />
+      <ChartSkeleton className="h-[320px] border-t border-border" />
     ),
   },
 );
@@ -252,7 +252,7 @@ export function DashboardClient({
 
       {/* ── Stitched slab: stat cards, chart, secondary charts and table share
              their edges, so the radius belongs to the outer silhouette. ── */}
-      <div className="overflow-hidden rounded-lg">
+      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-float">
         {/* 8 stat cards, interactive */}
         <DashboardSectionCards
           cards={cards}
@@ -268,7 +268,7 @@ export function DashboardClient({
         />
 
         {/* Secondary charts row */}
-        <div className="grid grid-cols-1 border border-border border-t-0 md:grid-cols-3">
+        <div className="grid grid-cols-1 border-t border-border md:grid-cols-3">
           <PlatformSplitChart
             performanceTotals={overview.performanceTotals}
             platform={activePlatform}
