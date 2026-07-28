@@ -33,7 +33,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
   };
 
   return (
-    <div className="flex flex-col h-full w-full relative overflow-hidden">
+    <div className="relative flex w-full flex-col">
       <div className="flex items-center justify-between border-b border-border bg-surface p-4">
         <div className="flex items-center space-x-4">
           <h2 className="text-lg font-semibold capitalize tracking-display text-foreground">
@@ -67,7 +67,7 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
         ))}
       </div>
 
-      <div className="grid grid-cols-7 flex-1 bg-background auto-rows-fr">
+      <div className="grid auto-rows-fr grid-cols-7 bg-background">
         {days.map((day, idx) => {
           const isCurrentMonth = isSameMonth(day, monthStart);
           const isCurrentDay = isToday(day);

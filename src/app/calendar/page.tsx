@@ -20,7 +20,7 @@ export default async function CalendarPage() {
   });
 
   return (
-    <main className="flex h-full flex-col space-y-6">
+    <main className="flex flex-col space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <p className="ds-label">Calendario</p>
@@ -31,7 +31,7 @@ export default async function CalendarPage() {
         </div>
       </div>
 
-      <div className="ds-card flex flex-1 flex-col overflow-hidden rounded-xl">
+      <div className="ds-card overflow-hidden rounded-xl">
         <MonthView connections={connections} items={catalog} />
       </div>
     </main>
