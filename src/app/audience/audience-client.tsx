@@ -130,12 +130,15 @@ function GenderDonut({ genders }: { genders: AudienceOverview["genders"] }) {
           <div className="relative shrink-0" style={{ width: 120, height: 120 }}>
             <ResponsiveContainer width={120} height={120}>
               <PieChart>
-                <Pie data={data} cx={55} cy={55} innerRadius={36} outerRadius={55} paddingAngle={2} dataKey="value" strokeWidth={0}>
+                <Pie data={data} cx="50%" cy="50%" innerRadius={36} outerRadius={55} paddingAngle={2} dataKey="value" strokeWidth={0}>
                   {data.map((entry, i) => (
                     <Cell key={i} fill={entry.color} />
                   ))}
                 </Pie>
                 <Tooltip
+                  allowEscapeViewBox={{ x: true, y: true }}
+                  offset={16}
+                  wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
                   content={({ active, payload }) =>
                     active && payload?.length ? (
                       <div className="border border-border bg-card px-2.5 py-1.5 text-xs">

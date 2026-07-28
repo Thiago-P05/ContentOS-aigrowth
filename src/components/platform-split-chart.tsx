@@ -54,8 +54,8 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
           <PieChart width={140} height={140}>
             <Pie
               data={displayData}
-              cx={65}
-              cy={65}
+              cx="50%"
+              cy="50%"
               innerRadius={45}
               outerRadius={65}
               paddingAngle={2}
@@ -67,6 +67,9 @@ export function PlatformSplitChart({ performanceTotals, platform, platformBreakd
               ))}
             </Pie>
             <Tooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              offset={16}
+              wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
               content={({ active, payload }) => {
                 if (active && payload?.length) {
                   return (

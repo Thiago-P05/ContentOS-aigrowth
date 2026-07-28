@@ -72,8 +72,8 @@ export function AccountViewsChart({
           <PieChart width={140} height={140}>
             <Pie
               data={data}
-              cx={65}
-              cy={65}
+              cx="50%"
+              cy="50%"
               innerRadius={45}
               outerRadius={65}
               paddingAngle={2}
@@ -85,6 +85,9 @@ export function AccountViewsChart({
               ))}
             </Pie>
             <Tooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              offset={16}
+              wrapperStyle={{ zIndex: 20, pointerEvents: "none" }}
               content={({ active, payload }) => {
                 if (active && payload?.length) {
                   return (
