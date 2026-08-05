@@ -11,7 +11,7 @@ const blockSchema = z.object({
 
 export const scriptInputSchema = z.object({
   title: z.string().max(250).optional(),
-  document: z.object({ blocks: z.array(blockSchema).min(1).max(500) }).optional(),
+  document: z.object({ blocks: z.array(blockSchema).length(1) }).optional(),
   status: z.enum(["future", "idea", "drafting", "ready", "created", "edited", "scheduled", "uploaded"]).optional(),
   format: z.string().max(100).nullable().optional(),
   scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),

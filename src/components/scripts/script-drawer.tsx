@@ -1,17 +1,15 @@
 "use client";
 
-import { CalendarDays, Check, LoaderCircle, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, Expand, LoaderCircle, Minimize2, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
 import { SCRIPT_FORMATS, SCRIPT_STATUSES, SCRIPT_STATUS_LABELS, normalizeScriptDocument } from "@/lib/scripts";
 import type { ContentScript, PlatformConnection } from "@/lib/types";
 
-function localDateTime(value: string | null) {
-  if (!value) return "";
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+function localDate(value: string | null) {
+  return value ? value.slice(0, 10) : "";
 }
 
 export function ScriptDrawer({
@@ -47,6 +45,7 @@ function ScriptDrawerContent({
   const [draft, setDraft] = useState<ContentScript>(() => ({ ...script, document: normalizeScriptDocument(script.document) }));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [deleting, setDeleting] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const savedFingerprint = useRef(JSON.stringify(script));
   const pendingFingerprint = useRef<string | null>(null);
 
@@ -139,45 +138,48 @@ function ScriptDrawerContent({
         aria-label="Editor de guion"
         role="dialog"
         aria-modal="true"
-        className="flex h-dvh w-full max-w-[680px] flex-col border-l border-line bg-background shadow-2xl"
+        className={`flex h-dvh w-full flex-col border-l border-line bg-background shadow-2xl transition-[max-width] duration-300 ${isExpanded ? "max-w-none" : "max-w-[720px]"}`}
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3">
-          <div className="flex items-center gap-2 text-xs text-muted">
+        <header className="flex shrink-0 items-center justify-between border-b border-line bg-surface/60 px-5 py-3">
+          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             {saveState === "saving" ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
             {saveState === "saving" ? "Guardando" : saveState === "error" ? "No se pudo guardar" : saveState === "saved" ? "Guardado" : "Guion"}
           </div>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => void remove()} disabled={deleting} className="rounded-md p-2 text-muted hover:bg-surface-elevated hover:text-red-500" aria-label="Eliminar guion">
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsExpanded((current) => !current)} aria-label={isExpanded ? "Reducir editor" : "Expandir editor"}>
+              {isExpanded ? <Minimize2 /> : <Expand />}
+            </Button>
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => void remove()} disabled={deleting} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
               <Trash2 className="size-4" />
-            </button>
-            <button type="button" onClick={onClose} className="rounded-md p-2 text-muted hover:bg-surface-elevated hover:text-foreground" aria-label="Cerrar editor">
+            </Button>
+            <Button type="button" variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar editor">
               <X className="size-4" />
-            </button>
+            </Button>
           </div>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-3xl px-5 py-7 sm:px-8">
+          <div className={`mx-auto px-5 py-7 sm:px-8 ${isExpanded ? "max-w-6xl" : "max-w-3xl"}`}>
             <input
               value={draft.title}
               onChange={(event) => update({ title: event.target.value })}
               placeholder="Sin titulo"
-              className="w-full border-0 bg-transparent text-3xl font-semibold tracking-[-0.05em] text-foreground outline-none placeholder:text-muted"
+              className="w-full border-0 bg-transparent text-3xl font-semibold tracking-[-0.05em] text-foreground outline-none placeholder:text-muted-foreground"
               aria-label="Titulo del guion"
             />
 
             <div className="mt-7 grid gap-x-5 gap-y-3 border-y border-line py-5 text-sm sm:grid-cols-[128px_1fr]">
-              <span className="text-muted">Estado</span>
+              <span className="text-muted-foreground">Estado</span>
               <select value={draft.status} onChange={(event) => update({ status: event.target.value as ContentScript["status"] })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
                 {SCRIPT_STATUSES.map((status) => <option key={status} value={status}>{SCRIPT_STATUS_LABELS[status]}</option>)}
               </select>
 
-              <span className="text-muted">Redes destino</span>
+              <span className="text-muted-foreground">Redes destino</span>
               <div className="flex flex-wrap gap-2">
                 {(["instagram", "tiktok", "youtube"] as const).map((platform) => {
                   const checked = draft.targetPlatforms.includes(platform);
                   return (
-                    <label key={platform} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${checked ? "border-line-strong bg-surface-elevated text-foreground" : "border-line text-muted"}`}>
+                    <label key={platform} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${platform === "instagram" && checked ? "border-fuchsia-500/45 bg-[linear-gradient(135deg,#f58529,#dd2a7b_46%,#8134af)] text-white shadow-[0_8px_22px_-10px_rgba(221,42,123,.95)]" : platform === "tiktok" && checked ? "border-slate-950 bg-[linear-gradient(135deg,#111827,#020617)] text-white shadow-[0_8px_22px_-10px_rgba(15,23,42,.95)]" : platform === "youtube" && checked ? "border-red-500/50 bg-[linear-gradient(135deg,#ff3131,#d60000)] text-white shadow-[0_8px_22px_-10px_rgba(220,0,0,.9)]" : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground"}`}>
                       <input type="checkbox" checked={checked} onChange={() => togglePlatform(platform)} className="sr-only" />
                       <PlatformIcon platform={platform} className="size-3.5" />
                       {platform}
@@ -186,28 +188,28 @@ function ScriptDrawerContent({
                 })}
               </div>
 
-              <span className="text-muted">Cuentas</span>
+              <span className="text-muted-foreground">Cuentas</span>
               <div className="flex flex-wrap gap-2">
                 {connections.length ? connections.map((connection) => {
                   const checked = draft.targetConnectionIds.includes(connection.id);
                   return (
-                    <label key={connection.id} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${checked ? "border-line-strong bg-surface-elevated text-foreground" : "border-line text-muted"}`}>
+                    <label key={connection.id} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${checked ? "border-foreground/20 bg-foreground text-background shadow-[0_7px_18px_-10px_color-mix(in_oklch,var(--foreground),transparent_20%)]" : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground"}`}>
                       <input type="checkbox" checked={checked} onChange={() => toggleConnection(connection)} className="sr-only" />
                       <PlatformIcon platform={connection.platform} className="size-3.5" />
                       @{connection.accountUsername ?? connection.displayName ?? "cuenta"}
                     </label>
                   );
-                }) : <span className="text-xs text-muted">Conectá una cuenta para asignarla.</span>}
+                }) : <span className="text-xs text-muted-foreground">Conectá una cuenta para asignarla.</span>}
               </div>
 
-              <span className="text-muted">Formato</span>
+              <span className="text-muted-foreground">Formato</span>
               <input list="script-formats" value={draft.format ?? ""} onChange={(event) => update({ format: event.target.value || null })} placeholder="Elegí o escribí un formato" className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />
               <datalist id="script-formats">{SCRIPT_FORMATS.map((format) => <option key={format} value={format} />)}</datalist>
 
-              <span className="flex items-center gap-1 text-muted"><CalendarDays className="size-3.5" />Publicacion</span>
-              <input type="datetime-local" value={localDateTime(draft.scheduledAt)} onChange={(event) => update({ scheduledAt: event.target.value ? new Date(event.target.value).toISOString() : null })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />
+              <span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="size-3.5" />Publicacion</span>
+              <input type="date" value={localDate(draft.scheduledAt)} onChange={(event) => update({ scheduledAt: event.target.value ? new Date(`${event.target.value}T12:00:00`).toISOString() : null })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />
 
-              <span className="text-muted">Creado por</span>
+              <span className="text-muted-foreground">Creado por</span>
               <div className="flex flex-wrap gap-2">
                 <select value={draft.creatorKind} onChange={(event) => update({ creatorKind: event.target.value as ContentScript["creatorKind"] })} className="rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none">
                   <option value="manual">Manual</option>
@@ -223,9 +225,9 @@ function ScriptDrawerContent({
           </div>
         </div>
 
-        <footer className="flex shrink-0 items-center justify-between border-t border-line bg-surface/60 px-5 py-3 text-xs text-muted">
-          <span>Usá <kbd className="rounded border border-line px-1">/</kbd> para transformar bloques</span>
-          <button type="button" onClick={() => void saveNow()} className="ds-button-secondary px-3 py-1.5 text-xs">Guardar ahora</button>
+        <footer className="flex shrink-0 items-center justify-between border-t border-line bg-surface/60 px-5 py-3 text-xs text-muted-foreground">
+          <span>Un espacio continuo para desarrollar todo el guion.</span>
+          <Button type="button" variant="default" size="sm" onClick={() => void saveNow()}>Guardar ahora</Button>
         </footer>
       </section>
     </div>

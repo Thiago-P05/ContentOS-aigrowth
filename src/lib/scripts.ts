@@ -75,7 +75,19 @@ export function normalizeScriptDocument(value: unknown): ScriptDocument {
     }];
   });
 
-  return { blocks: blocks.length > 0 ? blocks : emptyScriptDocument().blocks };
+  if (blocks.length === 0) {
+    return emptyScriptDocument();
+  }
+
+  // The editor intentionally has one continuous writing surface. Keep legacy
+  // multi-block documents readable by folding their content into that surface.
+  return {
+    blocks: [{
+      id: blocks[0].id,
+      type: "paragraph",
+      content: blocks.map((block) => block.content).filter(Boolean).join("\n\n"),
+    }],
+  };
 }
 
 export type ScriptCreatorKind = "manual" | "agent";
