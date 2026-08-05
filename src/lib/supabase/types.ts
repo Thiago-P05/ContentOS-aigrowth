@@ -12,6 +12,7 @@ import type {
   ScriptCreatorKind,
   ScriptDocument,
   ScriptStatus,
+  ScriptTargetPlatform,
   TextSourceType,
   TranscriptionStatus,
 } from "@/lib/types";
@@ -54,7 +55,8 @@ export type ContentScriptRow = {
   status: ScriptStatus;
   format: string | null;
   scheduled_at: string | null;
-  target_platforms: Platform[];
+  source_content_item_id: string | null;
+  target_platforms: ScriptTargetPlatform[];
   target_connection_ids: string[];
   creator_kind: ScriptCreatorKind;
   creator_name: string | null;

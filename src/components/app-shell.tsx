@@ -40,25 +40,16 @@ const NAV_SECTIONS = [
         hasSubmenu: true,
       },
       {
-        href: "/workbench/scripts",
-        label: "Mesa de trabajo",
+        href: "/workbench/calendar",
+        label: "Calendario",
         icon: CalendarDays,
-        isActive: (p: string) => p.startsWith("/workbench") || p.startsWith("/calendar"),
-        hasSubmenu: true,
-        children: [
-          {
-            href: "/workbench/scripts",
-            label: "Guiones",
-            icon: FileText,
-            isActive: (p: string) => p.startsWith("/workbench/scripts"),
-          },
-          {
-            href: "/workbench/calendar",
-            label: "Calendario",
-            icon: CalendarDays,
-            isActive: (p: string) => p.startsWith("/workbench/calendar") || p.startsWith("/calendar"),
-          },
-        ],
+        isActive: (p: string) => p.startsWith("/workbench/calendar") || p.startsWith("/calendar"),
+      },
+      {
+        href: "/workbench/scripts",
+        label: "Guiones",
+        icon: FileText,
+        isActive: (p: string) => p.startsWith("/workbench/scripts"),
       },
       {
         href: "/audience",
@@ -121,9 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const allNavItems = NAV_SECTIONS.flatMap((section) =>
-    section.items.flatMap((item) => ("children" in item && item.children ? item.children : [item])),
-  );
+  const allNavItems = NAV_SECTIONS.flatMap((section) => section.items);
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
@@ -184,34 +173,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       >
                         <Icon className="size-4 shrink-0" />
                         <span>{item.label}</span>
-                        {"children" in item && item.children ? (
-                          <ChevronDown className="ml-auto size-4" />
-                        ) : "hasSubmenu" in item && item.hasSubmenu ? (
+                        {"hasSubmenu" in item && item.hasSubmenu ? (
                           <ChevronRight className="ml-auto size-4" />
                         ) : null}
                       </Link>
-                      {"children" in item && item.children ? (
-                        <ul className="mt-0.5 space-y-0 border-l border-sidebar-border/70 pl-3 ml-5">
-                          {item.children.map((child) => {
-                            const ChildIcon = child.icon;
-                            const childActive = child.isActive(pathname);
-                            return (
-                              <li key={child.href}>
-                                <Link
-                                  href={child.href}
-                                  className={cn(
-                                    "flex items-center gap-2 px-3 py-1.5 text-xs transition-colors",
-                                    childActive ? "text-foreground" : "text-muted hover:text-foreground",
-                                  )}
-                                >
-                                  <ChildIcon className="size-3.5 shrink-0" />
-                                  <span>{child.label}</span>
-                                </Link>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : null}
                     </li>
                   );
                 })}

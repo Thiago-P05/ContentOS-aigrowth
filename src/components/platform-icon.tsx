@@ -1,4 +1,4 @@
-import type { Platform, PlatformFilter } from "@/lib/types";
+import type { Platform, PlatformFilter, ScriptTargetPlatform } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 function AllIcon() {
@@ -52,11 +52,20 @@ function YouTubeIcon() {
   );
 }
 
+function LinkedInIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5">
+      <rect x="2" y="2" width="12" height="12" rx="2" fill="currentColor" />
+      <path d="M5.2 6.7V11M5.2 5.2v.1M7.3 11V8.5c0-.9.5-1.5 1.3-1.5s1.2.6 1.2 1.5V11M7.3 8.7h2.5" stroke="var(--background)" strokeWidth="1.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function PlatformIcon({
   platform,
   className,
 }: {
-  platform: Platform | PlatformFilter;
+  platform: Platform | PlatformFilter | ScriptTargetPlatform;
   className?: string;
 }) {
   return (
@@ -65,6 +74,7 @@ export function PlatformIcon({
       {platform === "instagram" ? <InstagramIcon /> : null}
       {platform === "tiktok" ? <TikTokIcon /> : null}
       {platform === "youtube" ? <YouTubeIcon /> : null}
+      {platform === "linkedin" ? <LinkedInIcon /> : null}
     </span>
   );
 }

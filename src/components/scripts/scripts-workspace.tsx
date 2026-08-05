@@ -7,7 +7,7 @@ import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SCRIPT_STATUSES, SCRIPT_STATUS_LABELS } from "@/lib/scripts";
-import type { ContentScript, PlatformConnection } from "@/lib/types";
+import type { ContentLibraryItem, ContentScript, PlatformConnection } from "@/lib/types";
 
 type WorkspaceView = "table" | "kanban";
 
@@ -17,7 +17,17 @@ function formatDate(value: string | null) {
 }
 
 function StatusBadge({ status }: { status: ContentScript["status"] }) {
-  return <Badge className="border-line bg-surface-elevated font-medium text-foreground">{SCRIPT_STATUS_LABELS[status]}</Badge>;
+  const statusClasses: Record<ContentScript["status"], string> = {
+    future: "border-slate-400/35 bg-slate-500/10 text-slate-600 dark:text-slate-300",
+    idea: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    drafting: "border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    ready: "border-cyan-500/35 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
+    created: "border-pink-500/35 bg-pink-500/10 text-pink-700 dark:text-pink-300",
+    edited: "border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
+    scheduled: "border-orange-500/35 bg-orange-500/10 text-orange-700 dark:text-orange-300",
+    uploaded: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  };
+  return <Badge className={`font-medium ${statusClasses[status]}`}>{SCRIPT_STATUS_LABELS[status]}</Badge>;
 }
 
 function ScriptPlatforms({ script }: { script: ContentScript }) {
@@ -34,14 +44,14 @@ function ScriptPlatforms({ script }: { script: ContentScript }) {
   );
 }
 
-export function ScriptsWorkspace({ initialScripts, connections }: { initialScripts: ContentScript[]; connections: PlatformConnection[] }) {
+export function ScriptsWorkspace({ initialScripts, connections, contentItems }: { initialScripts: ContentScript[]; connections: PlatformConnection[]; contentItems: ContentLibraryItem[] }) {
   const [scripts, setScripts] = useState(initialScripts);
   const [selectedScriptId, setSelectedScriptId] = useState<string | null>(null);
   const [view, setView] = useState<WorkspaceView>("table");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [status, setStatus] = useState<"all" | ContentScript["status"]>("all");
-  const [platform, setPlatform] = useState<"all" | "instagram" | "tiktok" | "youtube">("all");
+  const [platform, setPlatform] = useState<"all" | "instagram" | "tiktok" | "youtube" | "linkedin">("all");
   const [connectionId, setConnectionId] = useState("all");
   const [format, setFormat] = useState("all");
   const [creator, setCreator] = useState("all");
@@ -101,6 +111,7 @@ export function ScriptsWorkspace({ initialScripts, connections }: { initialScrip
         status: script.status,
         format: script.format,
         scheduledAt: script.scheduledAt,
+        sourceContentItemId: script.sourceContentItemId,
         targetPlatforms: script.targetPlatforms,
         targetConnectionIds: script.targetConnectionIds,
         creatorKind: script.creatorKind,
@@ -153,8 +164,8 @@ export function ScriptsWorkspace({ initialScripts, connections }: { initialScrip
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/40 p-3">
             <span className="flex items-center gap-1.5 text-xs font-medium text-secondary-foreground"><Filter className="size-3.5" />Filtros{activeFilters ? ` (${activeFilters})` : ""}</span>
             <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todos los estados</option>{SCRIPT_STATUSES.map((item) => <option key={item} value={item}>{SCRIPT_STATUS_LABELS[item]}</option>)}</select>
-            <select value={platform} onChange={(event) => setPlatform(event.target.value as typeof platform)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todas las redes</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option></select>
-            <select value={connectionId} onChange={(event) => setConnectionId(event.target.value)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todas las cuentas</option>{connections.map((connection) => <option key={connection.id} value={connection.id}>@{connection.accountUsername ?? connection.displayName ?? connection.platform}</option>)}</select>
+            <select value={platform} onChange={(event) => setPlatform(event.target.value as typeof platform)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todas las redes</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="linkedin">LinkedIn</option></select>
+            <select value={connectionId} onChange={(event) => setConnectionId(event.target.value)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todas las cuentas</option>{connections.map((connection) => <option key={connection.id} value={connection.id}>{connection.accountUsername ?? connection.displayName ?? connection.platform}</option>)}</select>
             <select value={format} onChange={(event) => setFormat(event.target.value)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todos los formatos</option>{formats.map((item) => <option key={item} value={item}>{item}</option>)}</select>
             <select value={creator} onChange={(event) => setCreator(event.target.value)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todo creador</option><option value="manual">Manual</option><option value="agent">Agente</option></select>
             <label className="flex items-center gap-1 rounded-md border border-line bg-background px-2 py-1 text-xs text-secondary-foreground"><CalendarDays className="size-3.5" /><input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="w-[104px] bg-transparent text-xs text-foreground outline-none" /></label>
@@ -168,7 +179,7 @@ export function ScriptsWorkspace({ initialScripts, connections }: { initialScrip
               <TableBody>
                 {filteredScripts.map((script) => {
                   const accounts = connections.filter((connection) => script.targetConnectionIds.includes(connection.id));
-                  return <TableRow key={script.id} className="cursor-pointer" onClick={() => setSelectedScriptId(script.id)}><TableCell><button type="button" onClick={() => setSelectedScriptId(script.id)} className="max-w-[290px] truncate text-left font-medium text-foreground hover:underline">{script.title}</button></TableCell><TableCell><StatusBadge status={script.status} /></TableCell><TableCell><ScriptPlatforms script={script} /></TableCell><TableCell>{accounts.length ? <span className="flex items-center gap-1.5 text-xs text-secondary-foreground"><UsersRound className="size-3.5" />{accounts.map((account) => `@${account.accountUsername ?? account.displayName ?? "cuenta"}`).join(", ")}</span> : <span className="text-xs text-muted-foreground">-</span>}</TableCell><TableCell className="text-xs text-secondary-foreground">{script.format ?? "-"}</TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</TableCell><TableCell className="text-xs text-secondary-foreground">{script.creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual")}</TableCell></TableRow>;
+                  return <TableRow key={script.id} className="cursor-pointer" onClick={() => setSelectedScriptId(script.id)}><TableCell><button type="button" onClick={() => setSelectedScriptId(script.id)} className="max-w-[290px] truncate text-left font-medium text-foreground hover:underline">{script.title}</button></TableCell><TableCell><StatusBadge status={script.status} /></TableCell><TableCell><ScriptPlatforms script={script} /></TableCell><TableCell>{accounts.length ? <span className="flex items-center gap-1.5 text-xs text-secondary-foreground"><UsersRound className="size-3.5" />{accounts.map((account) => account.accountUsername ?? account.displayName ?? "cuenta").join(", ")}</span> : <span className="text-xs text-muted-foreground">-</span>}</TableCell><TableCell className="text-xs text-secondary-foreground">{script.format ?? "-"}</TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</TableCell><TableCell className="text-xs text-secondary-foreground">{script.creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual")}</TableCell></TableRow>;
                 })}
               </TableBody>
             </Table>
@@ -177,7 +188,8 @@ export function ScriptsWorkspace({ initialScripts, connections }: { initialScrip
               <div className="grid min-w-[1600px] grid-cols-8 gap-3">
                 {SCRIPT_STATUSES.map((columnStatus) => {
                   const items = filteredScripts.filter((script) => script.status === columnStatus);
-                  return <section key={columnStatus} className="rounded-lg border border-line bg-surface/45 p-2.5"><header className="mb-3 flex items-center justify-between"><span className="text-xs font-medium text-secondary-foreground">{SCRIPT_STATUS_LABELS[columnStatus]}</span><span className="text-xs text-muted-foreground">{items.length}</span></header><div className="space-y-2">{items.map((script) => <button key={script.id} type="button" onClick={() => setSelectedScriptId(script.id)} className="w-full rounded-md border border-line bg-background p-3 text-left shadow-sm transition hover:border-line-strong hover:bg-surface"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-3 flex items-center justify-between gap-2"><div className="flex gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button>)}</div></section>;
+                  const columnClasses: Record<ContentScript["status"], string> = { future: "border-t-slate-400 bg-slate-500/5", idea: "border-t-amber-500 bg-amber-500/5", drafting: "border-t-violet-500 bg-violet-500/5", ready: "border-t-cyan-500 bg-cyan-500/5", created: "border-t-pink-500 bg-pink-500/5", edited: "border-t-indigo-500 bg-indigo-500/5", scheduled: "border-t-orange-500 bg-orange-500/5", uploaded: "border-t-emerald-500 bg-emerald-500/5" };
+                  return <section key={columnStatus} className={`rounded-lg border border-line border-t-2 p-2.5 ${columnClasses[columnStatus]}`}><header className="mb-3 flex items-center justify-between"><span className="text-xs font-medium text-secondary-foreground">{SCRIPT_STATUS_LABELS[columnStatus]}</span><StatusBadge status={columnStatus} /></header><div className="space-y-2">{items.map((script) => <button key={script.id} type="button" onClick={() => setSelectedScriptId(script.id)} className="w-full rounded-md border border-line bg-background p-3 text-left shadow-sm transition hover:border-line-strong hover:bg-surface"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-3 flex items-center justify-between gap-2"><div className="flex gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button>)}</div></section>;
                 })}
               </div>
             </div>
@@ -186,7 +198,7 @@ export function ScriptsWorkspace({ initialScripts, connections }: { initialScrip
           {!filteredScripts.length ? <div className="flex min-h-56 flex-col items-center justify-center gap-2 p-8 text-center"><SlidersHorizontal className="size-5 text-muted-foreground" /><p className="text-sm font-medium text-foreground">No hay guiones para estos filtros</p><p className="text-xs text-muted-foreground">Probá ajustar los filtros o crear un nuevo guion.</p></div> : null}
         </div>
       </div>
-      <ScriptDrawer script={selectedScript} connections={connections} onClose={() => setSelectedScriptId(null)} onSave={saveScript} onDelete={deleteScript} />
+      <ScriptDrawer script={selectedScript} connections={connections} contentItems={contentItems} onClose={() => setSelectedScriptId(null)} onSave={saveScript} onDelete={deleteScript} />
     </>
   );
 }

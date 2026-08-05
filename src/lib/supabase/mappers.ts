@@ -76,6 +76,7 @@ export function toContentScript(row: ContentScriptRow): ContentScript {
     status: row.status,
     format: row.format,
     scheduledAt: row.scheduled_at,
+    sourceContentItemId: row.source_content_item_id,
     targetPlatforms: row.target_platforms ?? [],
     targetConnectionIds: row.target_connection_ids ?? [],
     creatorKind: row.creator_kind,

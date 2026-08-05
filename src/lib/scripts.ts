@@ -1,5 +1,7 @@
 import type { Platform } from "@/lib/types";
 
+export type ScriptTargetPlatform = Platform | "linkedin";
+
 export const SCRIPT_STATUSES = [
   "future",
   "idea",
@@ -98,7 +100,8 @@ export type ScriptInput = {
   status?: ScriptStatus;
   format?: string | null;
   scheduledAt?: string | null;
-  targetPlatforms?: Platform[];
+  sourceContentItemId?: string | null;
+  targetPlatforms?: ScriptTargetPlatform[];
   targetConnectionIds?: string[];
   creatorKind?: ScriptCreatorKind;
   creatorName?: string | null;

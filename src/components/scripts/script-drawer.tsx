@@ -15,29 +15,33 @@ function localDate(value: string | null) {
 export function ScriptDrawer({
   script,
   connections,
+  contentItems = [],
   onClose,
   onSave,
   onDelete,
 }: {
   script: ContentScript | null;
   connections: PlatformConnection[];
+  contentItems?: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   if (!script) return null;
-  return <ScriptDrawerContent key={`${script.id}-${script.updatedAt}`} script={script} connections={connections} onClose={onClose} onSave={onSave} onDelete={onDelete} />;
+  return <ScriptDrawerContent key={`${script.id}-${script.updatedAt}`} script={script} connections={connections} contentItems={contentItems} onClose={onClose} onSave={onSave} onDelete={onDelete} />;
 }
 
 function ScriptDrawerContent({
   script,
   connections,
+  contentItems,
   onClose,
   onSave,
   onDelete,
 }: {
   script: ContentScript;
   connections: PlatformConnection[];
+  contentItems: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
   onDelete: (scriptId: string) => Promise<void>;
@@ -176,10 +180,10 @@ function ScriptDrawerContent({
 
               <span className="text-muted-foreground">Redes destino</span>
               <div className="flex flex-wrap gap-2">
-                {(["instagram", "tiktok", "youtube"] as const).map((platform) => {
+                {(["instagram", "tiktok", "youtube", "linkedin"] as const).map((platform) => {
                   const checked = draft.targetPlatforms.includes(platform);
                   return (
-                    <label key={platform} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${platform === "instagram" && checked ? "border-fuchsia-500/45 bg-[linear-gradient(135deg,#f58529,#dd2a7b_46%,#8134af)] text-white shadow-[0_8px_22px_-10px_rgba(221,42,123,.95)]" : platform === "tiktok" && checked ? "border-slate-950 bg-[linear-gradient(135deg,#111827,#020617)] text-white shadow-[0_8px_22px_-10px_rgba(15,23,42,.95)]" : platform === "youtube" && checked ? "border-red-500/50 bg-[linear-gradient(135deg,#ff3131,#d60000)] text-white shadow-[0_8px_22px_-10px_rgba(220,0,0,.9)]" : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground"}`}>
+                    <label key={platform} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${platform === "instagram" && checked ? "border-fuchsia-500/45 bg-[linear-gradient(135deg,#f58529,#dd2a7b_46%,#8134af)] text-white shadow-[0_8px_22px_-10px_rgba(221,42,123,.95)]" : platform === "tiktok" && checked ? "border-slate-950 bg-[linear-gradient(135deg,#111827,#020617)] text-white shadow-[0_8px_22px_-10px_rgba(15,23,42,.95)]" : platform === "youtube" && checked ? "border-red-500/50 bg-[linear-gradient(135deg,#ff3131,#d60000)] text-white shadow-[0_8px_22px_-10px_rgba(220,0,0,.9)]" : platform === "linkedin" && checked ? "border-blue-500/50 bg-[linear-gradient(135deg,#0a66c2,#004182)] text-white shadow-[0_8px_22px_-10px_rgba(10,102,194,.9)]" : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground"}`}>
                       <input type="checkbox" checked={checked} onChange={() => togglePlatform(platform)} className="sr-only" />
                       <PlatformIcon platform={platform} className="size-3.5" />
                       {platform}
@@ -195,8 +199,7 @@ function ScriptDrawerContent({
                   return (
                     <label key={connection.id} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${checked ? "border-foreground/20 bg-foreground text-background shadow-[0_7px_18px_-10px_color-mix(in_oklch,var(--foreground),transparent_20%)]" : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground"}`}>
                       <input type="checkbox" checked={checked} onChange={() => toggleConnection(connection)} className="sr-only" />
-                      <PlatformIcon platform={connection.platform} className="size-3.5" />
-                      @{connection.accountUsername ?? connection.displayName ?? "cuenta"}
+                      {connection.accountUsername ?? connection.displayName ?? "cuenta"}
                     </label>
                   );
                 }) : <span className="text-xs text-muted-foreground">Conectá una cuenta para asignarla.</span>}
@@ -205,6 +208,12 @@ function ScriptDrawerContent({
               <span className="text-muted-foreground">Formato</span>
               <input list="script-formats" value={draft.format ?? ""} onChange={(event) => update({ format: event.target.value || null })} placeholder="Elegí o escribí un formato" className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />
               <datalist id="script-formats">{SCRIPT_FORMATS.map((format) => <option key={format} value={format} />)}</datalist>
+
+              <span className="text-muted-foreground">Pieza publicada</span>
+              <select value={draft.sourceContentItemId ?? ""} onChange={(event) => update({ sourceContentItemId: event.target.value || null })} className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
+                <option value="">Sin asociar</option>
+                {contentItems.map((item) => <option key={item.id} value={item.id}>{item.platform} - {(item.title ?? item.caption ?? "Contenido sin titulo").slice(0, 90)}</option>)}
+              </select>
 
               <span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="size-3.5" />Publicacion</span>
               <input type="date" value={localDate(draft.scheduledAt)} onChange={(event) => update({ scheduledAt: event.target.value ? new Date(`${event.target.value}T12:00:00`).toISOString() : null })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />

@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
+const platformSchema = z.enum(["instagram", "tiktok", "youtube", "linkedin"]);
 const blockSchema = z.object({
   id: z.string().trim().min(1).max(100),
   type: z.enum(["paragraph", "heading", "bullet", "numbered", "quote"]),
@@ -15,6 +15,7 @@ export const scriptInputSchema = z.object({
   status: z.enum(["future", "idea", "drafting", "ready", "created", "edited", "scheduled", "uploaded"]).optional(),
   format: z.string().max(100).nullable().optional(),
   scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
+  sourceContentItemId: z.uuid().nullable().optional(),
   targetPlatforms: z.array(platformSchema).max(3).optional(),
   targetConnectionIds: z.array(z.uuid()).max(50).optional(),
   creatorKind: z.enum(["manual", "agent"]).optional(),

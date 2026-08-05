@@ -45,6 +45,7 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
         status: script.status,
         format: script.format,
         scheduledAt: script.scheduledAt,
+        sourceContentItemId: script.sourceContentItemId,
         targetPlatforms: script.targetPlatforms,
         targetConnectionIds: script.targetConnectionIds,
         creatorKind: script.creatorKind,
@@ -184,6 +185,7 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
       <ScriptDrawer
         script={scriptItems.find((script) => script.id === selectedScriptId) ?? null}
         connections={connections}
+        contentItems={items}
         onClose={() => setSelectedScriptId(null)}
         onSave={saveScript}
         onDelete={deleteScript}

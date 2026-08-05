@@ -64,7 +64,7 @@ export type AutomationRunItemStatus =
   | "analyzing"
   | "ready"
   | "failed";
-export type { ScriptBlock, ScriptCreatorKind, ScriptDocument, ScriptStatus } from "@/lib/scripts";
+export type { ScriptBlock, ScriptCreatorKind, ScriptDocument, ScriptStatus, ScriptTargetPlatform } from "@/lib/scripts";
 
 export type MetricMap = Record<string, number | null>;
 
@@ -456,7 +456,8 @@ export interface ContentScript {
   status: import("@/lib/scripts").ScriptStatus;
   format: string | null;
   scheduledAt: string | null;
-  targetPlatforms: Platform[];
+  sourceContentItemId: string | null;
+  targetPlatforms: import("@/lib/scripts").ScriptTargetPlatform[];
   targetConnectionIds: string[];
   creatorKind: import("@/lib/scripts").ScriptCreatorKind;
   creatorName: string | null;
