@@ -31,6 +31,7 @@ import {
   getLatestMetrics,
   toAIInsight,
   toContentItem,
+  toContentScript,
   toMetricSnapshot,
   toPlatformComment,
   toPlatformConnection,
@@ -56,6 +57,8 @@ import {
   fetchContentLibraryInsightIds,
   fetchContentLibraryRows,
   fetchContentRows,
+  fetchContentScriptRow,
+  fetchContentScriptRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
   fetchLatestSnapshotRows,
@@ -88,6 +91,7 @@ import type {
   AutomationRunDetail,
   AutomationType,
   ContentDetail,
+  ContentScript,
   ContentLibraryItem,
   ContentListItem,
   DashboardOverview,
@@ -99,6 +103,7 @@ import type {
   SyncRun,
   TextAsset,
 } from "@/lib/types";
+import type { ScriptStatus } from "@/lib/scripts";
 import type { SnapshotRow } from "@/lib/supabase/types";
 import type {
   CompetitionAnalysisDetail,
@@ -915,6 +920,42 @@ export async function getActivePlatformConnections(filters?: {
       return [];
     }
 
+    throw error;
+  }
+}
+
+export async function listContentScripts(filters?: {
+  status?: ScriptStatus;
+  scheduledAfter?: string;
+  scheduledBefore?: string;
+}): Promise<ContentScript[]> {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchContentScriptRows(filters);
+    return rows.map(toContentScript);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function getContentScript(scriptId: string): Promise<ContentScript | null> {
+  if (!hasSupabaseConfig()) {
+    return null;
+  }
+
+  try {
+    const row = await fetchContentScriptRow(scriptId);
+    return row ? toContentScript(row) : null;
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return null;
+    }
     throw error;
   }
 }

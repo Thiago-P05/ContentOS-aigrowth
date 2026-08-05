@@ -1,19 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, startOfWeek, endOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { clsx } from "clsx";
 import { PublishModal } from "./publish-modal";
 import { PlatformIcon } from "@/components/platform-icon";
-import type { PlatformConnection, ContentListItem } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { ScriptDrawer } from "@/components/scripts/script-drawer";
+import type { PlatformConnection, ContentListItem, ContentScript } from "@/lib/types";
 
-export function MonthView({ connections, items = [] }: { connections: PlatformConnection[], items?: ContentListItem[] }) {
+export function MonthView({ connections, items = [], scripts = [] }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [scriptItems, setScriptItems] = useState(scripts);
+  const [selectedScriptId, setSelectedScriptId] = useState<string | null>(null);
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
@@ -30,6 +33,37 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
   const handleOpenModal = (presetDate: Date | null = null) => {
     setSelectedDate(presetDate);
     setIsModalOpen(true);
+  };
+
+  const saveScript = async (script: ContentScript) => {
+    const response = await fetch(`/api/scripts/${script.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: script.title,
+        document: script.document,
+        status: script.status,
+        format: script.format,
+        scheduledAt: script.scheduledAt,
+        targetPlatforms: script.targetPlatforms,
+        targetConnectionIds: script.targetConnectionIds,
+        creatorKind: script.creatorKind,
+        creatorName: script.creatorName,
+        creatorAgentId: script.creatorAgentId,
+      }),
+    });
+    if (!response.ok) throw new Error("No se pudo guardar el guion.");
+    const saved = await response.json() as ContentScript;
+    startTransition(() => setScriptItems((current) => current.map((item) => item.id === saved.id ? saved : item)));
+  };
+
+  const deleteScript = async (scriptId: string) => {
+    const response = await fetch(`/api/scripts/${scriptId}`, { method: "DELETE" });
+    if (!response.ok) throw new Error("No se pudo eliminar el guion.");
+    startTransition(() => {
+      setScriptItems((current) => current.filter((item) => item.id !== scriptId));
+      setSelectedScriptId(null);
+    });
   };
 
   return (
@@ -104,9 +138,21 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
                 </button>
               </div>
               
-              {/* Espacio para los eventos/posteos (Vacío hasta conectar Supabase) */}
-              <div className="flex-1 mt-2 space-y-1.5 overflow-y-auto no-scrollbar pb-1">
-                {items
+               <div className="flex-1 mt-2 space-y-1.5 overflow-y-auto no-scrollbar pb-1">
+                 {scriptItems
+                   .filter((script) => script.scheduledAt && new Date(script.scheduledAt).toDateString() === day.toDateString())
+                   .map((script) => (
+                     <button
+                       key={script.id}
+                       type="button"
+                       onClick={(event) => { event.stopPropagation(); setSelectedScriptId(script.id); }}
+                       className="block w-full truncate rounded-[6px] border-l-2 border-line-strong bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface sm:text-xs"
+                       title={`Guion: ${script.title}`}
+                     >
+                       <span className="truncate">{script.title}</span>
+                     </button>
+                   ))}
+                 {items
                   .filter((item) => new Date(item.publishedAt).toDateString() === day.toDateString())
                   .map((item) => (
                     <a 
@@ -134,6 +180,13 @@ export function MonthView({ connections, items = [] }: { connections: PlatformCo
         onClose={() => setIsModalOpen(false)} 
         preselectedDate={selectedDate} 
         connections={connections}
+      />
+      <ScriptDrawer
+        script={scriptItems.find((script) => script.id === selectedScriptId) ?? null}
+        connections={connections}
+        onClose={() => setSelectedScriptId(null)}
+        onSave={saveScript}
+        onDelete={deleteScript}
       />
     </div>
   );

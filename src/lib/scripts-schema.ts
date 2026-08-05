@@ -1,0 +1,26 @@
+import "server-only";
+
+import { z } from "zod";
+
+const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
+const blockSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  type: z.enum(["paragraph", "heading", "bullet", "numbered", "quote"]),
+  content: z.string().max(20_000),
+});
+
+export const scriptInputSchema = z.object({
+  title: z.string().max(250).optional(),
+  document: z.object({ blocks: z.array(blockSchema).min(1).max(500) }).optional(),
+  status: z.enum(["future", "idea", "drafting", "ready", "created", "edited", "scheduled", "uploaded"]).optional(),
+  format: z.string().max(100).nullable().optional(),
+  scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
+  targetPlatforms: z.array(platformSchema).max(3).optional(),
+  targetConnectionIds: z.array(z.uuid()).max(50).optional(),
+  creatorKind: z.enum(["manual", "agent"]).optional(),
+  creatorName: z.string().max(120).nullable().optional(),
+  creatorAgentId: z.string().max(120).nullable().optional(),
+}).refine(
+  (value) => !value.targetConnectionIds || new Set(value.targetConnectionIds).size === value.targetConnectionIds.length,
+  { message: "Las cuentas no pueden repetirse.", path: ["targetConnectionIds"] },
+);

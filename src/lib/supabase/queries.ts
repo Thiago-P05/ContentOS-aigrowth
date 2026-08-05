@@ -5,6 +5,7 @@ import type {
   ConnectionBriefRow,
   ConnectionRow,
   ContentRow,
+  ContentScriptRow,
   PlatformCommentRow,
   PlatformDailyInsightRow,
   SnapshotRow,
@@ -18,6 +19,7 @@ import type {
   CompetitorProfileRow,
 } from "@/lib/supabase/types";
 import type { AutomationType, PlatformFilter } from "@/lib/types";
+import type { ScriptStatus } from "@/lib/scripts";
 
 const SUPPORTED_PLATFORMS = ["instagram", "tiktok", "youtube"] as const;
 
@@ -30,6 +32,43 @@ export type ContentRowsFilters = {
   offset?: number;
   publishedAfter?: string;
 };
+
+export type ContentScriptRowsFilters = {
+  status?: ScriptStatus;
+  scheduledAfter?: string;
+  scheduledBefore?: string;
+};
+
+export async function fetchContentScriptRows(filters?: ContentScriptRowsFilters) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase.from("content_scripts").select("*");
+
+  if (filters?.status) {
+    query = query.eq("status", filters.status);
+  }
+  if (filters?.scheduledAfter) {
+    query = query.gte("scheduled_at", filters.scheduledAfter);
+  }
+  if (filters?.scheduledBefore) {
+    query = query.lte("scheduled_at", filters.scheduledBefore);
+  }
+
+  const { data, error } = await query.order("updated_at", { ascending: false });
+  assertNoError(error);
+  return (data ?? []) as ContentScriptRow[];
+}
+
+export async function fetchContentScriptRow(scriptId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_scripts")
+    .select("*")
+    .eq("id", scriptId)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as ContentScriptRow) : null;
+}
 
 export type ContentLibraryRow = Pick<
   ContentRow,

@@ -9,6 +9,9 @@ import type {
   ConnectionStatus,
   MetricMap,
   Platform,
+  ScriptCreatorKind,
+  ScriptDocument,
+  ScriptStatus,
   TextSourceType,
   TranscriptionStatus,
 } from "@/lib/types";
@@ -40,6 +43,22 @@ export type ContentRow = {
   transcription_error: string | null;
   transcription_updated_at: string | null;
   raw_payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ContentScriptRow = {
+  id: string;
+  title: string;
+  document: ScriptDocument;
+  status: ScriptStatus;
+  format: string | null;
+  scheduled_at: string | null;
+  target_platforms: Platform[];
+  target_connection_ids: string[];
+  creator_kind: ScriptCreatorKind;
+  creator_name: string | null;
+  creator_agent_id: string | null;
   created_at: string;
   updated_at: string;
 };

@@ -1,0 +1,94 @@
+import type { Platform } from "@/lib/types";
+
+export const SCRIPT_STATUSES = [
+  "future",
+  "idea",
+  "drafting",
+  "ready",
+  "created",
+  "edited",
+  "scheduled",
+  "uploaded",
+] as const;
+
+export type ScriptStatus = (typeof SCRIPT_STATUSES)[number];
+
+export const SCRIPT_STATUS_LABELS: Record<ScriptStatus, string> = {
+  future: "Futuro",
+  idea: "Idea",
+  drafting: "Redactando",
+  ready: "Listo",
+  created: "Creado",
+  edited: "Editado",
+  scheduled: "Programado",
+  uploaded: "Subido",
+};
+
+export const SCRIPT_FORMATS = [
+  "Reel",
+  "Carrusel",
+  "Historia",
+  "Video y pantalla",
+  "POV",
+  "Entrevista",
+  "Talking head",
+  "Texto",
+] as const;
+
+export type ScriptBlockType = "paragraph" | "heading" | "bullet" | "numbered" | "quote";
+
+export type ScriptBlock = {
+  id: string;
+  type: ScriptBlockType;
+  content: string;
+};
+
+export type ScriptDocument = {
+  blocks: ScriptBlock[];
+};
+
+export function emptyScriptDocument(): ScriptDocument {
+  return {
+    blocks: [{ id: "block-initial", type: "paragraph", content: "" }],
+  };
+}
+
+export function normalizeScriptDocument(value: unknown): ScriptDocument {
+  if (!value || typeof value !== "object" || !Array.isArray((value as { blocks?: unknown }).blocks)) {
+    return emptyScriptDocument();
+  }
+
+  const blocks = (value as { blocks: unknown[] }).blocks.flatMap((block, index) => {
+    if (!block || typeof block !== "object") return [];
+    const candidate = block as Partial<ScriptBlock>;
+    if (
+      typeof candidate.content !== "string" ||
+      !["paragraph", "heading", "bullet", "numbered", "quote"].includes(candidate.type ?? "")
+    ) {
+      return [];
+    }
+
+    return [{
+      id: typeof candidate.id === "string" && candidate.id ? candidate.id : `block-${index}`,
+      type: candidate.type as ScriptBlockType,
+      content: candidate.content,
+    }];
+  });
+
+  return { blocks: blocks.length > 0 ? blocks : emptyScriptDocument().blocks };
+}
+
+export type ScriptCreatorKind = "manual" | "agent";
+
+export type ScriptInput = {
+  title?: string;
+  document?: ScriptDocument;
+  status?: ScriptStatus;
+  format?: string | null;
+  scheduledAt?: string | null;
+  targetPlatforms?: Platform[];
+  targetConnectionIds?: string[];
+  creatorKind?: ScriptCreatorKind;
+  creatorName?: string | null;
+  creatorAgentId?: string | null;
+};

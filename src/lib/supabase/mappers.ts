@@ -10,6 +10,7 @@ import type {
 import type {
   AIInsight,
   ContentItem,
+  ContentScript,
   MetricSnapshot,
   PlatformComment,
   PlatformConnection,
@@ -26,6 +27,7 @@ import type {
   ConnectionBriefRow,
   ConnectionRow,
   ContentRow,
+  ContentScriptRow,
   PlatformCommentRow,
   SnapshotRow,
   AutomationOutputRow,
@@ -61,6 +63,24 @@ export function toContentItem(row: ContentRow): ContentItem {
     transcriptionError: row.transcription_error,
     transcriptionUpdatedAt: row.transcription_updated_at,
     rawPayload: row.raw_payload ?? {},
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toContentScript(row: ContentScriptRow): ContentScript {
+  return {
+    id: row.id,
+    title: row.title,
+    document: row.document,
+    status: row.status,
+    format: row.format,
+    scheduledAt: row.scheduled_at,
+    targetPlatforms: row.target_platforms ?? [],
+    targetConnectionIds: row.target_connection_ids ?? [],
+    creatorKind: row.creator_kind,
+    creatorName: row.creator_name,
+    creatorAgentId: row.creator_agent_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
