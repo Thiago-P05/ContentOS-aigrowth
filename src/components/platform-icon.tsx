@@ -55,8 +55,7 @@ function YouTubeIcon() {
 function LinkedInIcon() {
   return (
     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5">
-      <rect x="2" y="2" width="12" height="12" rx="2" fill="currentColor" />
-      <path d="M5.2 6.7V11M5.2 5.2v.1M7.3 11V8.5c0-.9.5-1.5 1.3-1.5s1.2.6 1.2 1.5V11M7.3 8.7h2.5" stroke="var(--background)" strokeWidth="1.1" strokeLinecap="round" />
+      <path d="M3.1 6.25h2.1v6.65H3.1V6.25Zm1.05-3.15a1.22 1.22 0 1 1 0 2.44 1.22 1.22 0 0 1 0-2.44ZM6.52 6.25h2.02v.9c.42-.67 1.17-1.12 2.14-1.12 2.15 0 2.55 1.41 2.55 3.25v3.62h-2.1V9.7c0-.76-.02-1.74-1.06-1.74-1.07 0-1.23.83-1.23 1.68v3.26H6.72V6.25h-.2Z" fill="currentColor" />
     </svg>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
+import { formatAccountName } from "@/lib/format";
 import { SCRIPT_FORMATS, SCRIPT_STATUSES, SCRIPT_STATUS_LABELS, normalizeScriptDocument } from "@/lib/scripts";
 import type { ContentScript, PlatformConnection } from "@/lib/types";
 
@@ -199,7 +200,7 @@ function ScriptDrawerContent({
                   return (
                     <label key={connection.id} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${checked ? "border-foreground/20 bg-foreground text-background shadow-[0_7px_18px_-10px_color-mix(in_oklch,var(--foreground),transparent_20%)]" : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground"}`}>
                       <input type="checkbox" checked={checked} onChange={() => toggleConnection(connection)} className="sr-only" />
-                      {connection.accountUsername ?? connection.displayName ?? "cuenta"}
+                      {formatAccountName(connection.accountUsername ?? connection.displayName)}
                     </label>
                   );
                 }) : <span className="text-xs text-muted-foreground">Conectá una cuenta para asignarla.</span>}

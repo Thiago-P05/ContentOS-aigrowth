@@ -1,6 +1,7 @@
 import { AgentSettingsForm } from "@/components/agent-settings-form";
 import { PlatformIcon } from "@/components/platform-icon";
 import { getPlatformLabel } from "@/lib/platforms";
+import { formatAccountName } from "@/lib/format";
 import { getMcpDashboardOverview } from "@/lib/mcp/dashboard";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listPlatformConnections } from "@/lib/supabase/repository";
@@ -187,9 +188,7 @@ export default async function AgentsPage() {
                             {getConnectionLabel(connection)}
                           </p>
                           <p className="mt-1 text-caption text-muted-foreground">
-                            {connection.accountUsername
-                              ? `@${connection.accountUsername}`
-                              : connection.accountExternalId}
+                            {formatAccountName(connection.accountUsername, connection.accountExternalId)}
                           </p>
                         </div>
                         <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-1 font-mono text-micro uppercase tracking-caps text-success">

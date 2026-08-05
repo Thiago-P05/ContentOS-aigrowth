@@ -174,7 +174,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
         </div>
       </div>
 
-      <ContentScriptAssociation contentItemId={detail.item.id} scripts={scripts} />
+      <ContentScriptAssociation contentItemId={detail.item.id} contentFormat={detail.item.contentFormat} scripts={scripts} />
 
       <section className="ds-animate-in ds-delay-1 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <article className="rounded-lg border border-border bg-card p-5 shadow-float sm:p-6">

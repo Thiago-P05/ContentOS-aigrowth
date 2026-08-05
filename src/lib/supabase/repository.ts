@@ -37,6 +37,7 @@ export {
   setAnalysisState,
   setTranscriptionState,
   updateAutomationRun,
+  updateContentItemFormat,
   updateContentScript,
   updateAutomationRunItem,
   updatePlatformConnectionAgentSettings,

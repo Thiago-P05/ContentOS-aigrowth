@@ -124,6 +124,7 @@ export interface ContentItem {
   permalink: string | null;
   thumbnailUrl: string | null;
   mediaUrl: string | null;
+  contentFormat?: string | null;
   status: string;
   analysisStatus: AnalysisStatus;
   analysisInputText: string | null;
@@ -321,6 +322,7 @@ export interface NormalizedContentInput {
   permalink: string | null;
   thumbnailUrl: string | null;
   mediaUrl: string | null;
+  contentFormat?: string | null;
   metrics: MetricMap;
   rawPayload: Record<string, unknown>;
   textAssets: Array<{

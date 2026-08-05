@@ -54,6 +54,7 @@ export function toContentItem(row: ContentRow): ContentItem {
     permalink: row.permalink,
     thumbnailUrl: row.thumbnail_url,
     mediaUrl: row.media_url,
+    contentFormat: row.content_format ?? null,
     status: row.status,
     analysisStatus: row.analysis_status,
     analysisInputText: row.analysis_input_text,

@@ -121,6 +121,18 @@ export async function createContentScript(input: ScriptInput = {}): Promise<Cont
   return toContentScript(data as unknown as ContentScriptRow);
 }
 
+export async function updateContentItemFormat(contentItemId: string, contentFormat: string | null) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_items")
+    .update({ content_format: contentFormat?.trim() || null } as never)
+    .eq("id", contentItemId)
+    .select("*")
+    .maybeSingle();
+  assertNoError(error);
+  return data ? toContentItem(data as unknown as ContentRow) : null;
+}
+
 export async function updateContentScript(scriptId: string, input: ScriptInput): Promise<ContentScript | null> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase

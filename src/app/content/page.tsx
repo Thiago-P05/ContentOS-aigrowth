@@ -16,7 +16,7 @@ import {
   getLibraryItemViews as getItemViews,
 } from "@/lib/content-library-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
-import { formatCompactNumber, formatDateOnly } from "@/lib/format";
+import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { createServerTimer } from "@/lib/perf/server-timing";
@@ -335,9 +335,10 @@ export default async function ContentPage({ searchParams }: PageProps) {
                   })}
                   className={getFilterLinkClass(isActive)}
                 >
-                  {connection.accountUsername ??
-                    connection.displayName ??
-                    connection.accountExternalId}
+                  {formatAccountName(
+                    connection.accountUsername ?? connection.displayName,
+                    connection.accountExternalId,
+                  )}
                   {isActive ? <ActiveUnderline /> : null}
                 </Link>
               );
