@@ -1,6 +1,6 @@
 # ContentOS — AI Growth Dashboard
 
-Next.js 16 full-stack dashboard para análisis y gestión de contenido de redes sociales. Incluye sincronización de métricas, agentes automáticos y un MCP remoto de solo lectura.
+Next.js 16 full-stack dashboard para análisis y gestión de contenido de redes sociales. Incluye sincronización de métricas, agentes automáticos y un MCP remoto que consulta datos y gestiona guiones.
 
 ## Stack
 
@@ -41,7 +41,7 @@ src/
   components/
     app-shell.tsx     # Layout principal (sidebar + header)
   lib/
-    mcp/                      # Servidor y DTOs read-only para agentes externos
+    mcp/                      # Servidor y DTOs de contexto y guiones para agentes externos
     content-analysis-agent.ts
     reel-transcription.ts
     env.ts                    # Validación de env vars con Zod

@@ -8,7 +8,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Agentes de IA — ContentOS
 
-La aplicación no incluye un chatbot interno. Los clientes externos consultan datos mediante el MCP remoto de solo lectura en `/mcp`.
+La aplicación no incluye un chatbot interno. Los clientes externos consultan datos y pueden crear o editar guiones mediante el MCP remoto en `/mcp`; no pueden publicar contenido ni administrar cuentas.
 
 El panel `/agents` administra exclusivamente el MCP y los agentes automáticos de análisis y transcripción.
 

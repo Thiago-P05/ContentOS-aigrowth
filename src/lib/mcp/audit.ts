@@ -27,7 +27,7 @@ export async function writeMcpAuditEvent(input: {
       console.error("[mcp-audit]", error.message);
     }
   } catch (error) {
-    // Audit availability must not block a read-only request.
+    // Audit availability must not block a tool request.
     console.error("[mcp-audit] Failed to write audit event", error);
   }
 }
