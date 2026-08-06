@@ -171,7 +171,6 @@ export function DashboardClient({
             buildHref={(value) =>
               buildDashboardHref({ range: selectedRange, platform: value, connectionId: null })
             }
-            variant="platform"
           />
 
           {/* Account selector — only when multiple connections */}

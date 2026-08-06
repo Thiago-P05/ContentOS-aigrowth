@@ -23,7 +23,7 @@ export default async function WorkbenchCalendarPage() {
       <div>
         <p className="ds-label">Mesa de trabajo</p>
         <h1 className="mt-2 text-[1.75rem] font-semibold tracking-[-1.28px] text-foreground">Calendario</h1>
-        <p className="mt-1 text-sm text-secondary">Visualizá publicaciones sincronizadas y guiones que ya tienen fecha de salida.</p>
+        <p className="mt-2 text-base text-foreground">Visualizá publicaciones sincronizadas y guiones que ya tienen fecha de salida.</p>
       </div>
       <div className="ds-card flex flex-1 flex-col overflow-hidden rounded-[var(--r-xl)]">
         <MonthView connections={connections} items={catalog} scripts={scripts} />

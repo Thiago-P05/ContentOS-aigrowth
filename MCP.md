@@ -36,4 +36,4 @@ Las herramientas de contexto son read-only. `create_script` y `update_script` so
 - Supabase usa los scopes estándar `openid`, `profile` y `email` para identificar al usuario. El control efectivo del acceso es el conjunto limitado de herramientas del servidor y la validacion de bearer token.
 - La version actual sigue siendo monousuario. No conectar cuentas de terceros hasta migrar el modelo de datos a ownership por workspace y RLS por usuario.
 
-Revoca accesos desde **Authentication > OAuth Apps** en Supabase.
+Revoca cada cliente autorizado desde **Agentes > Clientes conectados** o desde **Authentication > OAuth Apps** en Supabase.

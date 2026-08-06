@@ -50,6 +50,7 @@ function ScriptDrawerContent({
   const [draft, setDraft] = useState<ContentScript>(() => ({ ...script, document: normalizeScriptDocument(script.document) }));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [deleting, setDeleting] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const savedFingerprint = useRef(JSON.stringify(script));
   const pendingFingerprint = useRef<string | null>(null);
@@ -81,7 +82,13 @@ function ScriptDrawerContent({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        if (isDeleteDialogOpen) {
+          if (!deleting) setIsDeleteDialogOpen(false);
+          return;
+        }
+        onClose();
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void onSave(draft);
@@ -89,7 +96,7 @@ function ScriptDrawerContent({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [draft, onClose, onSave]);
+  }, [deleting, draft, isDeleteDialogOpen, onClose, onSave]);
 
   const update = (patch: Partial<ContentScript>) => {
     setSaveState("idle");
@@ -127,7 +134,6 @@ function ScriptDrawerContent({
   };
 
   const remove = async () => {
-    if (!window.confirm(`Eliminar “${draft.title}”? Esta accion no se puede deshacer.`)) return;
     setDeleting(true);
     try {
       await onDelete(draft.id);
@@ -154,7 +160,7 @@ function ScriptDrawerContent({
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsExpanded((current) => !current)} aria-label={isExpanded ? "Reducir editor" : "Expandir editor"}>
               {isExpanded ? <Minimize2 /> : <Expand />}
             </Button>
-            <Button type="button" variant="ghost" size="icon-sm" onClick={() => void remove()} disabled={deleting} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsDeleteDialogOpen(true)} disabled={deleting} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
               <Trash2 className="size-4" />
             </Button>
             <Button type="button" variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar editor">
@@ -192,10 +198,12 @@ function ScriptDrawerContent({
                         : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground";
                   const selectedClass = platform === "instagram"
                     ? "border-fuchsia-500/45 bg-[linear-gradient(135deg,#f58529,#dd2a7b_46%,#8134af)] text-white shadow-[0_8px_22px_-10px_rgba(221,42,123,.95)]"
+                    : platform === "tiktok"
+                      ? "border-slate-950 bg-[linear-gradient(135deg,#111827,#020617)] text-white shadow-[0_8px_22px_-10px_rgba(15,23,42,.95)]"
                     : platform === "youtube"
-                      ? "border-red-500/45 bg-red-500/10 text-red-700 dark:text-red-300"
-                      : platform === "linkedin"
-                        ? "border-blue-500/45 bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                      ? "border-red-500/50 bg-[linear-gradient(135deg,#ff3131,#d60000)] text-white shadow-[0_8px_22px_-10px_rgba(220,0,0,.9)]"
+                    : platform === "linkedin"
+                        ? "border-blue-500/50 bg-[linear-gradient(135deg,#0a66c2,#004182)] text-white shadow-[0_8px_22px_-10px_rgba(10,102,194,.9)]"
                         : "border-line-strong bg-surface-elevated text-foreground";
                   return (
                     <label key={platform} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-all ${checked ? selectedClass : idleClass}`}>
@@ -254,6 +262,19 @@ function ScriptDrawerContent({
           <Button type="button" variant="default" size="sm" onClick={() => void saveNow()}>Guardar ahora</Button>
         </footer>
       </section>
+      {isDeleteDialogOpen ? (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm">
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-script-title" aria-describedby="delete-script-description" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl">
+            <p className="ds-label text-destructive">Accion irreversible</p>
+            <h2 id="delete-script-title" className="mt-2 text-xl font-semibold tracking-[-0.03em] text-foreground">Eliminar guion?</h2>
+            <p id="delete-script-description" className="mt-2 text-sm leading-6 text-muted-foreground">Vas a eliminar “{draft.title || "Sin titulo"}”. Esta accion no se puede deshacer.</p>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setIsDeleteDialogOpen(false)} disabled={deleting}>Cancelar</Button>
+              <Button type="button" variant="destructive" size="sm" onClick={() => void remove()} disabled={deleting}>{deleting ? "Eliminando..." : "Eliminar"}</Button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

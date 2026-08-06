@@ -68,7 +68,7 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
   };
 
   return (
-    <div className="relative flex w-full flex-col">
+    <div className="relative flex h-full min-h-0 w-full flex-col">
       <div className="flex items-center justify-between border-b border-border bg-surface p-4">
         <div className="flex items-center space-x-4">
           <h2 className="text-lg font-semibold capitalize tracking-display text-foreground">
@@ -102,7 +102,7 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
         ))}
       </div>
 
-      <div className="grid auto-rows-fr grid-cols-7 bg-background">
+      <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-7 bg-background">
         {days.map((day, idx) => {
           const isCurrentMonth = isSameMonth(day, monthStart);
           const isCurrentDay = isToday(day);
@@ -111,7 +111,7 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
             <div
               key={day.toISOString()}
             className={clsx(
-                "group flex min-h-[140px] cursor-pointer flex-col p-2 shadow-[var(--shadow-border)] transition-colors",
+                "group flex min-h-0 cursor-pointer flex-col p-2 shadow-[var(--shadow-border)] transition-colors",
                 !isCurrentMonth ? "bg-surface hover:bg-surface-elevated" : "bg-background hover:bg-surface/50",
                 idx % 7 === 6 && "border-r-0"
               )}
