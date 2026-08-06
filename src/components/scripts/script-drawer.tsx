@@ -29,7 +29,7 @@ export function ScriptDrawer({
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   if (!script) return null;
-  return <ScriptDrawerContent key={`${script.id}-${script.updatedAt}`} script={script} connections={connections} contentItems={contentItems} onClose={onClose} onSave={onSave} onDelete={onDelete} />;
+  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} onClose={onClose} onSave={onSave} onDelete={onDelete} />;
 }
 
 function ScriptDrawerContent({
