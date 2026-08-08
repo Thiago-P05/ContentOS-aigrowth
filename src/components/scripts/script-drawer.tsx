@@ -2,7 +2,11 @@
 
 import { CalendarDays, Check, Expand, LoaderCircle, Minimize2, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
 import { formatAccountName } from "@/lib/format";
@@ -52,6 +56,7 @@ function ScriptDrawerContent({
   const [deleting, setDeleting] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const savedFingerprint = useRef(JSON.stringify(script));
   const pendingFingerprint = useRef<string | null>(null);
 
@@ -102,6 +107,8 @@ function ScriptDrawerContent({
     setSaveState("idle");
     setDraft((current) => ({ ...current, ...patch }));
   };
+
+  const scheduledDate = draft.scheduledAt ? new Date(`${localDate(draft.scheduledAt)}T12:00:00`) : undefined;
 
   const togglePlatform = (platform: ContentScript["targetPlatforms"][number]) => {
     update({
@@ -239,7 +246,29 @@ function ScriptDrawerContent({
               </select>
 
               <span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="size-3.5" />Publicacion</span>
-              <input type="date" value={localDate(draft.scheduledAt)} onChange={(event) => update({ scheduledAt: event.target.value ? new Date(`${event.target.value}T12:00:00`).toISOString() : null })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />
+              <div className="flex flex-wrap items-center gap-2">
+                <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="outline" size="sm" className="w-fit justify-start font-normal">
+                      <CalendarDays data-icon="inline-start" />
+                      {scheduledDate ? format(scheduledDate, "dd/MM/yyyy") : "Elegir fecha"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={scheduledDate}
+                      onSelect={(date) => {
+                        update({ scheduledAt: date ? `${format(date, "yyyy-MM-dd")}T12:00:00.000Z` : null });
+                        setIsDatePickerOpen(false);
+                      }}
+                      locale={es}
+                      className="rounded-lg border [--cell-size:2.5rem]"
+                    />
+                  </PopoverContent>
+                </Popover>
+                {scheduledDate ? <Button type="button" variant="ghost" size="xs" onClick={() => update({ scheduledAt: null })}>Borrar</Button> : null}
+              </div>
 
               <span className="text-muted-foreground">Creado por</span>
               <div className="flex flex-wrap gap-2">
@@ -252,7 +281,7 @@ function ScriptDrawerContent({
             </div>
 
             <div className="mt-7">
-              <ScriptBlockEditor value={draft.document} onChange={(document) => update({ document })} />
+              <ScriptBlockEditor scriptId={draft.id} value={draft.document} onChange={(document) => update({ document })} />
             </div>
           </div>
         </div>

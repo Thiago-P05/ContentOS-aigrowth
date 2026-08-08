@@ -45,13 +45,21 @@ export type ScriptBlock = {
   content: string;
 };
 
+export type ScriptImage = {
+  id: string;
+  storagePath: string;
+  alt: string;
+};
+
 export type ScriptDocument = {
   blocks: ScriptBlock[];
+  images: ScriptImage[];
 };
 
 export function emptyScriptDocument(): ScriptDocument {
   return {
     blocks: [{ id: "block-initial", type: "paragraph", content: "" }],
+    images: [],
   };
 }
 
@@ -77,6 +85,26 @@ export function normalizeScriptDocument(value: unknown): ScriptDocument {
     }];
   });
 
+  const images = Array.isArray((value as { images?: unknown }).images)
+    ? (value as { images: unknown[] }).images.flatMap((image, index) => {
+      if (!image || typeof image !== "object") return [];
+      const candidate = image as Partial<ScriptImage>;
+      if (
+        typeof candidate.storagePath !== "string" ||
+        !candidate.storagePath.startsWith("scripts/") ||
+        candidate.storagePath.length > 300
+      ) {
+        return [];
+      }
+
+      return [{
+        id: typeof candidate.id === "string" && candidate.id ? candidate.id : `image-${index}`,
+        storagePath: candidate.storagePath,
+        alt: typeof candidate.alt === "string" && candidate.alt ? candidate.alt : "Imagen del guion",
+      }];
+    })
+    : [];
+
   if (blocks.length === 0) {
     return emptyScriptDocument();
   }
@@ -89,6 +117,7 @@ export function normalizeScriptDocument(value: unknown): ScriptDocument {
       type: "paragraph",
       content: blocks.map((block) => block.content).filter(Boolean).join("\n\n"),
     }],
+    images,
   };
 }
 

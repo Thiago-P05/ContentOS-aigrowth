@@ -38,6 +38,7 @@ function toScriptDocument(content: string | undefined) {
   if (content === undefined) return undefined;
   return {
     blocks: [{ id: "block-mcp", type: "paragraph" as const, content: content.trim() }],
+    images: [],
   };
 }
 
