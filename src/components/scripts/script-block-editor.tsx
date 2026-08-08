@@ -28,11 +28,7 @@ export function ScriptBlockEditor({
     documentRef.current = value;
   }, [value]);
 
-  const uploadImage = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const image = event.target.files?.[0];
-    event.target.value = "";
-    if (!image) return;
-
+  const uploadImage = async (image: File) => {
     setUploading(true);
     setUploadError(null);
     try {
@@ -61,16 +57,25 @@ export function ScriptBlockEditor({
   return (
     <div className="rounded-xl bg-background">
       <div className="mb-3 flex items-center gap-3">
-        <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => void uploadImage(event)} className="sr-only" />
+        <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => { const image = event.target.files?.[0]; event.target.value = ""; if (image) void uploadImage(image); }} className="sr-only" />
         <Button type="button" variant="outline" size="sm" onClick={() => imageInputRef.current?.click()} disabled={uploading}>
           {uploading ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : <ImagePlus data-icon="inline-start" />}
           {uploading ? "Cargando..." : "Agregar imagen"}
         </Button>
-        <span className="text-xs text-muted-foreground">JPG, PNG, WebP o GIF hasta 8 MB.</span>
+        <span className="text-xs text-muted-foreground">JPG, PNG, WebP o GIF hasta 8 MB. Tambien podes pegar una imagen con Ctrl+V.</span>
       </div>
       <textarea
         value={block.content}
         onChange={(event) => onChange({ ...value, blocks: [{ ...block, content: event.target.value }] })}
+        onPaste={(event) => {
+          const image = Array.from(event.clipboardData.files).find((file) => file.type.startsWith("image/"))
+            ?? Array.from(event.clipboardData.items)
+              .find((item) => item.type.startsWith("image/"))
+              ?.getAsFile();
+          if (!image) return;
+          event.preventDefault();
+          void uploadImage(image);
+        }}
         placeholder="Escribí el guion, los hooks, el desarrollo y el cierre..."
         className="min-h-[420px] w-full resize-y border-0 bg-transparent px-0 py-3 text-[15px] leading-7 text-foreground outline-none placeholder:text-muted-foreground focus-visible:!outline-none focus-visible:!shadow-none"
         aria-label="Contenido del guion"

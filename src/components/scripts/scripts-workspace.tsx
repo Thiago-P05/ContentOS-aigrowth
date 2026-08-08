@@ -2,9 +2,15 @@
 
 import { CalendarDays, Columns3, Filter, LayoutList, Plus, Search, SlidersHorizontal, UsersRound, X } from "lucide-react";
 import { startTransition, useDeferredValue, useState } from "react";
+import { format as formatCalendarDate } from "date-fns";
+import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatAccountName } from "@/lib/format";
 import { SCRIPT_STATUSES, SCRIPT_STATUS_LABELS } from "@/lib/scripts";
@@ -42,6 +48,31 @@ function ScriptPlatforms({ script }: { script: ContentScript }) {
         </span>
       ))}
     </div>
+  );
+}
+
+function FilterSelect({ value, onValueChange, options }: { value: string; onValueChange: (value: string) => void; options: Array<{ value: string; label: string }> }) {
+  return (
+    <Select value={value} onValueChange={onValueChange}>
+      <SelectTrigger size="sm"><SelectValue /></SelectTrigger>
+      <SelectContent position="popper"><SelectGroup>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
+    </Select>
+  );
+}
+
+function FilterDatePicker({ label, value, onValueChange }: { label: string; value: string; onValueChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const selectedDate = value ? new Date(`${value}T12:00:00`) : undefined;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm" className="w-fit justify-start font-normal"><CalendarDays data-icon="inline-start" />{selectedDate ? formatCalendarDate(selectedDate, "dd/MM/yyyy") : label}</Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto p-0">
+        <Calendar mode="single" selected={selectedDate} locale={es} onSelect={(date) => { onValueChange(date ? formatCalendarDate(date, "yyyy-MM-dd") : ""); setOpen(false); }} className="rounded-lg border [--cell-size:2.25rem]" />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -163,13 +194,13 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
 
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/40 p-3">
             <span className="flex items-center gap-1.5 text-xs font-medium text-secondary-foreground"><Filter className="size-3.5" />Filtros{activeFilters ? ` (${activeFilters})` : ""}</span>
-            <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todos los estados</option>{SCRIPT_STATUSES.map((item) => <option key={item} value={item}>{SCRIPT_STATUS_LABELS[item]}</option>)}</select>
-            <select value={platform} onChange={(event) => setPlatform(event.target.value as typeof platform)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todas las redes</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="linkedin">LinkedIn</option></select>
-            <select value={connectionId} onChange={(event) => setConnectionId(event.target.value)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todas las cuentas</option>{connections.map((connection) => <option key={connection.id} value={connection.id}>{formatAccountName(connection.accountUsername ?? connection.displayName, connection.platform)}</option>)}</select>
-            <select value={format} onChange={(event) => setFormat(event.target.value)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todos los formatos</option>{formats.map((item) => <option key={item} value={item}>{item}</option>)}</select>
-            <select value={creator} onChange={(event) => setCreator(event.target.value)} className="rounded-md border border-line bg-background px-2 py-1.5 text-xs text-foreground"><option value="all">Todo creador</option><option value="manual">Manual</option><option value="agent">Agente</option></select>
-            <label className="flex items-center gap-1 rounded-md border border-line bg-background px-2 py-1 text-xs text-secondary-foreground"><CalendarDays className="size-3.5" /><input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="w-[104px] bg-transparent text-xs text-foreground outline-none" /></label>
-            <label className="flex items-center gap-1 rounded-md border border-line bg-background px-2 py-1 text-xs text-secondary-foreground"><span>hasta</span><input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="w-[104px] bg-transparent text-xs text-foreground outline-none" /></label>
+            <FilterSelect value={status} onValueChange={(value) => setStatus(value as typeof status)} options={[{ value: "all", label: "Todos los estados" }, ...SCRIPT_STATUSES.map((item) => ({ value: item, label: SCRIPT_STATUS_LABELS[item] }))]} />
+            <FilterSelect value={platform} onValueChange={(value) => setPlatform(value as typeof platform)} options={[{ value: "all", label: "Todas las redes" }, { value: "instagram", label: "Instagram" }, { value: "tiktok", label: "TikTok" }, { value: "youtube", label: "YouTube" }, { value: "linkedin", label: "LinkedIn" }]} />
+            <FilterSelect value={connectionId} onValueChange={setConnectionId} options={[{ value: "all", label: "Todas las cuentas" }, ...connections.map((connection) => ({ value: connection.id, label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.platform) }))]} />
+            <FilterSelect value={format} onValueChange={setFormat} options={[{ value: "all", label: "Todos los formatos" }, ...formats.map((item) => ({ value: item, label: item }))]} />
+            <FilterSelect value={creator} onValueChange={setCreator} options={[{ value: "all", label: "Todo creador" }, { value: "manual", label: "Manual" }, { value: "agent", label: "Agente" }]} />
+            <FilterDatePicker label="Desde" value={fromDate} onValueChange={setFromDate} />
+            <FilterDatePicker label="Hasta" value={toDate} onValueChange={setToDate} />
             {activeFilters || query ? <button type="button" onClick={clearFilters} className="flex items-center gap-1 px-1 text-xs text-muted-foreground hover:text-foreground"><X className="size-3.5" />Limpiar</button> : null}
           </div>
 
@@ -189,7 +220,7 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
                 {SCRIPT_STATUSES.map((columnStatus) => {
                   const items = filteredScripts.filter((script) => script.status === columnStatus);
                   const columnClasses: Record<ContentScript["status"], string> = { future: "border-t-slate-400 bg-slate-500/5", idea: "border-t-amber-500 bg-amber-500/5", drafting: "border-t-violet-500 bg-violet-500/5", ready: "border-t-cyan-500 bg-cyan-500/5", created: "border-t-pink-500 bg-pink-500/5", edited: "border-t-indigo-500 bg-indigo-500/5", scheduled: "border-t-orange-500 bg-orange-500/5", uploaded: "border-t-emerald-500 bg-emerald-500/5" };
-                  return <section key={columnStatus} className={`rounded-lg border border-line border-t-2 p-2.5 ${columnClasses[columnStatus]}`}><header className="mb-3 flex items-center justify-between"><span className="text-xs font-medium text-secondary-foreground">{SCRIPT_STATUS_LABELS[columnStatus]}</span><StatusBadge status={columnStatus} /></header><div className="space-y-2">{items.map((script) => <button key={script.id} type="button" onClick={() => setSelectedScriptId(script.id)} className="w-full rounded-md border border-line bg-background p-3 text-left shadow-sm transition hover:border-line-strong hover:bg-surface"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-3 flex items-center justify-between gap-2"><div className="flex gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button>)}</div></section>;
+                  return <section key={columnStatus} className={`rounded-lg border border-line border-t-2 p-2.5 ${columnClasses[columnStatus]}`}><header className="mb-3"><span className="text-xs font-medium text-foreground">{SCRIPT_STATUS_LABELS[columnStatus]}</span></header><div className="space-y-2">{items.map((script) => <button key={script.id} type="button" onClick={() => setSelectedScriptId(script.id)} className="w-full rounded-md border border-line bg-background p-3 text-left shadow-sm transition hover:border-line-strong hover:bg-surface"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-3 flex items-center justify-between gap-2"><div className="flex gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button>)}</div></section>;
                 })}
               </div>
             </div>

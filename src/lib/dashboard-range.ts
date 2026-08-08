@@ -87,7 +87,7 @@ function addUtcMonths(value: Date, amount: number) {
   return next;
 }
 
-function getRangeStart(range: DashboardRange, now = new Date()) {
+export function getRangeStart(range: DashboardRange, now = new Date()) {
   if (range === "all") {
     return null;
   }

@@ -7,6 +7,7 @@ import {
 import type * as React from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { SegmentedSelector } from "@/components/segmented-selector";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import {
@@ -20,6 +21,7 @@ import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/fo
 import { getContentKind } from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { createServerTimer } from "@/lib/perf/server-timing";
+import { getRangeStart } from "@/lib/dashboard-range";
 import { normalizePlatformFilter, PLATFORM_OPTIONS } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import { requireAllowedPageUser } from "@/lib/server-auth";
@@ -39,8 +41,18 @@ type PageProps = {
     connection?: string;
     q?: string;
     sort?: string;
+    range?: string;
   }>;
 };
+
+type LibraryRange = "all" | "last30" | "last60" | "last90";
+
+const LIBRARY_RANGE_OPTIONS: Array<{ label: string; value: LibraryRange }> = [
+  { label: "30 Dias", value: "last30" },
+  { label: "60 Dias", value: "last60" },
+  { label: "90 Dias", value: "last90" },
+  { label: "Todos", value: "all" },
+];
 
 const SECTION_TABS = [
   { label: "Todos", section: "all" as const },
@@ -71,18 +83,28 @@ function normalizeSort(value: string | undefined) {
   return value === "top" ? "top" : "recent";
 }
 
+function normalizeLibraryRange(value: string | undefined): LibraryRange {
+  return value === "last30" || value === "last60" || value === "last90" ? value : "all";
+}
+
+function getLibraryPublishedAfter(range: LibraryRange) {
+  return getRangeStart(range)?.toISOString();
+}
+
 function getContentHref({
   section,
   platform,
   connectionId,
   query,
   sort,
+  range,
 }: {
   section: "all" | "reels" | "videos" | "stories" | "carousel";
   platform: PlatformFilter;
   connectionId: string | null;
   query: string;
   sort: "recent" | "top";
+  range: LibraryRange;
 }) {
   const params = new URLSearchParams();
 
@@ -104,6 +126,10 @@ function getContentHref({
 
   if (sort !== "recent") {
     params.set("sort", sort);
+  }
+
+  if (range !== "all") {
+    params.set("range", range);
   }
 
   const queryString = params.toString();
@@ -168,7 +194,9 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const selectedSection = normalizeSection(params.section);
   const selectedPlatform = normalizePlatform(params.platform);
   const selectedSort = normalizeSort(params.sort);
+  const selectedRange = normalizeLibraryRange(params.range);
   const query = params.q ?? "";
+  const contentHref = (input: Omit<Parameters<typeof getContentHref>[0], "range">) => getContentHref({ ...input, range: selectedRange });
 
   // Skip getDashboardOverview (was loading full catalog + daily insights + all comments
   // only for setup flags). Connections without briefs; catalog with hard limit.
@@ -199,6 +227,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
         connectionId: activeConnectionId,
         query,
         limit: CONTENT_LIBRARY_FETCH_LIMIT,
+        publishedAfter: getLibraryPublishedAfter(selectedRange),
       }),
     (rows) => ({ count: rows.length }),
   );
@@ -249,12 +278,20 @@ export default async function ContentPage({ searchParams }: PageProps) {
     filteredRows: reels.length,
     visibleRows: visibleReels.length,
     connections: allConnections.length,
+    range: selectedRange,
   });
 
   return (
     <div className="space-y-3 py-1">
       <section className="ds-animate-in">
         <p className="text-body-sm text-muted-foreground">Analisis profundo del contenido sincronizado.</p>
+        <div className="mt-3">
+          <SegmentedSelector
+            options={LIBRARY_RANGE_OPTIONS}
+            active={selectedRange}
+            buildHref={(range) => getContentHref({ section: selectedSection, platform: selectedPlatform, connectionId: activeConnectionId, query, sort: selectedSort, range: range as LibraryRange })}
+          />
+        </div>
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {SECTION_TABS.map((tab) => {
             const isActive = "section" in tab && tab.section === selectedSection;
@@ -263,7 +300,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               <Link
                 key={tab.label}
                 prefetch={false}
-                href={getContentHref({
+                href={contentHref({
                   section: tab.section,
                   platform: selectedPlatform,
                   connectionId: activeConnectionId,
@@ -287,7 +324,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               <Link
                 key={option.value}
                 prefetch={false}
-                href={getContentHref({
+                href={contentHref({
                   section: selectedSection,
                   platform: option.value,
                   connectionId: "all",
@@ -308,7 +345,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
             <span className="text-label font-medium text-muted-foreground">Cuenta:</span>
             <Link
               prefetch={false}
-              href={getContentHref({
+                href={contentHref({
                 section: selectedSection,
                 platform: selectedPlatform,
                 connectionId: "all",
@@ -326,7 +363,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                 <Link
                   key={connection.id}
                   prefetch={false}
-                  href={getContentHref({
+                  href={contentHref({
                     section: selectedSection,
                     platform: selectedPlatform,
                     connectionId: connection.id,
