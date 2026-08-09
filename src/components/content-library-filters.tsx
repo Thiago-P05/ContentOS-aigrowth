@@ -65,7 +65,7 @@ export function ContentLibraryFilters({ range, section, platform, connectionId, 
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-3 border-y border-line bg-surface/40 px-3 py-2.5">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface/40 p-3">
       <span className="flex items-center gap-1.5 text-xs font-medium text-secondary-foreground"><Filter className="size-3.5" />Filtros</span>
       <div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">Tiempo</span><LibraryFilterSelect value={range} onValueChange={(value) => navigate({ range: value as LibraryRange })} options={timeOptions} /></div>
       <div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">Contenido</span><LibraryFilterSelect value={section} onValueChange={(value) => navigate({ section: value as ContentSection })} options={contentOptions} /></div>

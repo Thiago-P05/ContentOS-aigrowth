@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FilePenLine, Link2, LoaderCircle, PanelsTopLeft, Unlink } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SCRIPT_FORMATS, SCRIPT_STATUS_LABELS } from "@/lib/scripts";
 import type { ContentScript } from "@/lib/types";
 
@@ -84,15 +85,10 @@ export function ContentScriptAssociation({
           </div>
         </div>
         <div className="mt-5 flex items-center gap-2">
-          <select
-            value={selectedFormat}
-            disabled={isSavingFormat}
-            onChange={(event) => void changeFormat(event.target.value)}
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-body-sm text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/20"
-          >
-            <option value="">Sin formato definido</option>
-            {SCRIPT_FORMATS.map((format) => <option key={format} value={format}>{format}</option>)}
-          </select>
+          <Select value={selectedFormat || "none"} onValueChange={(value) => void changeFormat(value === "none" ? "" : value)} disabled={isSavingFormat}>
+            <SelectTrigger className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+            <SelectContent position="popper"><SelectGroup><SelectItem value="none">Sin formato definido</SelectItem>{SCRIPT_FORMATS.map((format) => <SelectItem key={format} value={format}>{format}</SelectItem>)}</SelectGroup></SelectContent>
+          </Select>
           {isSavingFormat ? <LoaderCircle className="size-4 animate-spin text-muted-foreground" /> : null}
         </div>
       </div>
@@ -114,15 +110,10 @@ export function ContentScriptAssociation({
         </div>
 
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-        <select
-          value={linkedScriptId}
-          disabled={isSaving}
-          onChange={(event) => void changeAssociation(event.target.value)}
-          className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-body-sm text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/20"
-        >
-          <option value="">Sin guion asociado</option>
-          {availableScripts.map((script) => <option key={script.id} value={script.id}>{script.title} ({SCRIPT_STATUS_LABELS[script.status]})</option>)}
-        </select>
+        <Select value={linkedScriptId || "none"} onValueChange={(value) => void changeAssociation(value === "none" ? "" : value)} disabled={isSaving}>
+          <SelectTrigger className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+          <SelectContent position="popper"><SelectGroup><SelectItem value="none">Sin guion asociado</SelectItem>{availableScripts.map((script) => <SelectItem key={script.id} value={script.id}>{script.title} ({SCRIPT_STATUS_LABELS[script.status]})</SelectItem>)}</SelectGroup></SelectContent>
+        </Select>
         {linkedScriptId ? (
           <Button type="button" variant="outline" onClick={() => void changeAssociation("")} disabled={isSaving}>
             <Unlink />
