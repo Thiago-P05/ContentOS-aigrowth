@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useState } from "react";
+import { startTransition, useState, type DragEvent } from "react";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, startOfWeek, endOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -11,12 +11,19 @@ import { Button } from "@/components/ui/button";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import type { PlatformConnection, ContentListItem, ContentScript } from "@/lib/types";
 
+function scheduledAtForDay(day: Date) {
+  return `${format(day, "yyyy-MM-dd")}T12:00:00.000Z`;
+}
+
 export function MonthView({ connections, items = [], scripts = [] }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [scriptItems, setScriptItems] = useState(scripts);
   const [selectedScriptId, setSelectedScriptId] = useState<string | null>(null);
+  const [draggedScriptId, setDraggedScriptId] = useState<string | null>(null);
+  const [dropDateKey, setDropDateKey] = useState<string | null>(null);
+  const [movingScriptId, setMovingScriptId] = useState<string | null>(null);
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
@@ -67,6 +74,33 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
     });
   };
 
+  const moveScript = async (scriptId: string, day: Date) => {
+    const script = scriptItems.find((item) => item.id === scriptId);
+    const scheduledAt = scheduledAtForDay(day);
+    if (!script || script.scheduledAt?.slice(0, 10) === scheduledAt.slice(0, 10)) return;
+
+    setMovingScriptId(scriptId);
+    try {
+      await saveScript({ ...script, scheduledAt });
+    } catch {
+      window.alert("No se pudo cambiar la fecha de publicacion.");
+    } finally {
+      setMovingScriptId(null);
+    }
+  };
+
+  const handleDragStart = (event: DragEvent<HTMLButtonElement>, scriptId: string) => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-contentos-script", scriptId);
+    event.dataTransfer.setData("text/plain", scriptId);
+    setDraggedScriptId(scriptId);
+  };
+
+  const clearDragState = () => {
+    setDraggedScriptId(null);
+    setDropDateKey(null);
+  };
+
   return (
     <div className="relative flex w-full flex-col">
       <div className="flex items-center justify-between border-b border-border bg-surface p-4">
@@ -106,13 +140,28 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
         {days.map((day, idx) => {
           const isCurrentMonth = isSameMonth(day, monthStart);
           const isCurrentDay = isToday(day);
+          const dateKey = format(day, "yyyy-MM-dd");
+          const isDropTarget = draggedScriptId !== null && dropDateKey === dateKey;
 
           return (
             <div
               key={day.toISOString()}
+              onDragOver={(event) => {
+                if (!draggedScriptId) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setDropDateKey(dateKey);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                const scriptId = event.dataTransfer.getData("application/x-contentos-script") || draggedScriptId;
+                clearDragState();
+                if (scriptId) void moveScript(scriptId, day);
+              }}
             className={clsx(
                 "group flex cursor-pointer flex-col p-2 shadow-[var(--shadow-border)] transition-colors",
                 !isCurrentMonth ? "bg-surface hover:bg-surface-elevated" : "bg-background hover:bg-surface/50",
+                isDropTarget && "bg-primary/10 ring-2 ring-inset ring-primary/40",
                 idx % 7 === 6 && "border-r-0"
               )}
             >
@@ -144,12 +193,17 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
                    .filter((script) => script.scheduledAt && new Date(script.scheduledAt).toDateString() === day.toDateString())
                    .map((script) => (
                      <button
-                       key={script.id}
-                       type="button"
-                       onClick={(event) => { event.stopPropagation(); setSelectedScriptId(script.id); }}
-                       className="block w-full truncate rounded-[6px] border-l-2 border-line-strong bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface sm:text-xs"
-                       title={`Guion: ${script.title}`}
-                     >
+                        key={script.id}
+                        type="button"
+                        draggable={movingScriptId !== script.id}
+                        onDragStart={(event) => handleDragStart(event, script.id)}
+                        onDragEnd={clearDragState}
+                        onClick={(event) => { event.stopPropagation(); setSelectedScriptId(script.id); }}
+                        className="block w-full cursor-grab truncate rounded-[6px] border-l-2 border-line-strong bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface active:cursor-grabbing sm:text-xs"
+                        title={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
+                        aria-label={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
+                        aria-busy={movingScriptId === script.id}
+                      >
                        <span className="truncate">{script.title}</span>
                      </button>
                    ))}

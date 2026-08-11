@@ -254,7 +254,7 @@ function ScriptDrawerContent({
                       {scheduledDate ? format(scheduledDate, "dd/MM/yyyy") : "Elegir fecha"}
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto p-0">
+                  <PopoverContent align="start" className="z-[70] w-auto p-0">
                     <Calendar
                       mode="single"
                       selected={scheduledDate}
