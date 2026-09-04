@@ -92,6 +92,7 @@ export type ContentLibraryRow = Pick<
   | "published_at"
   | "title"
   | "caption"
+  | "media_url"
   | "thumbnail_url"
   | "analysis_status"
   | "analysis_processing_started_at"
@@ -179,7 +180,7 @@ export async function fetchContentLibraryRows(filters?: Omit<ContentRowsFilters,
   let query = supabase
     .from("content_items")
     .select(
-      "id,platform,connection_id,published_at,title,caption,thumbnail_url,analysis_status,analysis_processing_started_at,raw_payload",
+      "id,platform,connection_id,published_at,title,caption,media_url,thumbnail_url,analysis_status,analysis_processing_started_at,raw_payload",
     );
 
   if (filters?.platform && filters.platform !== "all") {

@@ -204,6 +204,7 @@ export interface ContentLibraryItem {
   publishedAt: string;
   title: string | null;
   caption: string | null;
+  mediaUrl: string | null;
   thumbnailUrl: string | null;
   analysisStatus: AnalysisStatus;
   analysisProcessingStartedAt: string | null;

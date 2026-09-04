@@ -28,6 +28,16 @@ export type ContentPreviewAsset = {
   permalink: string | null;
 };
 
+function isVideoPreviewAsset(asset: ContentPreviewAsset) {
+  const mediaType = asset.mediaType?.toUpperCase() ?? "";
+  const mediaUrl = asset.mediaUrl?.toLowerCase() ?? "";
+
+  return (
+    mediaType.includes("VIDEO") ||
+    /\.(mp4|mov|webm)(?:\?|$)/.test(mediaUrl)
+  );
+}
+
 function asRecord(value: unknown) {
   return typeof value === "object" && value !== null
     ? (value as Record<string, unknown>)
@@ -182,4 +192,20 @@ export function getContentPreviewAssets(
       permalink: item.permalink,
     },
   ].filter((asset) => asset.mediaUrl || asset.thumbnailUrl || asset.permalink);
+}
+
+export function getContentPreviewImageUrls(
+  item: Pick<
+    ContentItem,
+    "id" | "platform" | "mediaUrl" | "thumbnailUrl" | "permalink" | "rawPayload"
+  >,
+) {
+  return [...new Set(
+    getContentPreviewAssets(item)
+      .flatMap((asset) => [
+        asset.thumbnailUrl,
+        isVideoPreviewAsset(asset) ? null : asset.mediaUrl,
+      ])
+      .filter((url): url is string => Boolean(url)),
+  )];
 }

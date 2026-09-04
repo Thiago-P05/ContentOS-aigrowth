@@ -24,8 +24,45 @@ function formatDate(value: string | null) {
   return new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
 }
 
-function StatusBadge({ name }: { name: string }) {
-  return <Badge className="border-line bg-background font-medium text-secondary-foreground">{name}</Badge>;
+const STATUS_BADGE_CLASSES: Record<NonNullable<ScriptWorkflowColumn["legacyStatus"]>, string> = {
+  future: "border-line bg-surface text-secondary-foreground",
+  idea: "border-primary/20 bg-primary/10 text-primary",
+  drafting: "border-warning/20 bg-warning/10 text-warning",
+  ready: "border-success/20 bg-success/10 text-success",
+  created: "border-primary/20 bg-primary/10 text-primary",
+  edited: "border-line bg-secondary text-secondary-foreground",
+  scheduled: "border-warning/20 bg-warning/10 text-warning",
+  uploaded: "border-success/20 bg-success/10 text-success",
+};
+
+const FORMAT_BADGE_CLASSES: Record<string, string> = {
+  Reel: "border-primary/20 bg-primary/10 text-primary",
+  Carrusel: "border-warning/20 bg-warning/10 text-warning",
+  Historia: "border-success/20 bg-success/10 text-success",
+  "Video y pantalla": "border-destructive/20 bg-destructive/10 text-destructive",
+  POV: "border-line bg-secondary text-secondary-foreground",
+  Entrevista: "border-primary/20 bg-primary/10 text-primary",
+  "Talking head": "border-warning/20 bg-warning/10 text-warning",
+  Texto: "border-line bg-surface text-secondary-foreground",
+};
+
+function StatusBadge({ column }: { column: ScriptWorkflowColumn | undefined }) {
+  const className = column?.legacyStatus
+    ? STATUS_BADGE_CLASSES[column.legacyStatus]
+    : "border-line bg-surface text-secondary-foreground";
+
+  return <Badge className={`h-5 rounded-full border px-1.5 text-[10px] ${className}`}>{column?.name ?? "Sin columna"}</Badge>;
+}
+
+function FormatBadge({ format }: { format: string | null }) {
+  const className = format ? FORMAT_BADGE_CLASSES[format] ?? "border-line bg-surface text-secondary-foreground" : "border-line bg-surface text-secondary-foreground";
+
+  return <Badge className={`h-5 rounded-full border px-1.5 text-[10px] ${className}`}>{format ?? "Sin formato"}</Badge>;
+}
+
+function getCreatorLabel(script: ContentScript) {
+  const creatorName = script.creatorName?.trim() || script.creatorAgentId?.trim();
+  return creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual");
 }
 
 function ScriptPlatforms({ script }: { script: ContentScript }) {
@@ -259,20 +296,20 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems, wo
 
           {view === "table" ? (
             <Table>
-              <TableHeader><TableRow><TableHead className="min-w-[300px]">Guion</TableHead><TableHead>Estado</TableHead><TableHead>Formato</TableHead><TableHead>Programación</TableHead><TableHead>Actualizado</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead className="min-w-[300px]">Guion</TableHead><TableHead>Estado</TableHead><TableHead>Formato</TableHead><TableHead>Creado por</TableHead><TableHead>Programación</TableHead><TableHead>Actualizado</TableHead></TableRow></TableHeader>
               <TableBody>
                 {filteredScripts.map((script) => {
-                   return <TableRow key={script.id}><TableCell><button type="button" onClick={() => setSelectedScriptId(script.id)} className="block max-w-[360px] truncate text-left font-medium text-foreground hover:underline">{script.title}</button><div className="mt-1"><ScriptPlatforms script={script} /></div></TableCell><TableCell><StatusBadge name={workflowColumnsById.get(script.workflowColumnId)?.name ?? "Sin columna"} /></TableCell><TableCell className="text-xs text-secondary-foreground">{script.format ?? "Sin formato"}</TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</TableCell><TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(script.updatedAt)}</TableCell></TableRow>;
+                   return <TableRow key={script.id}><TableCell><button type="button" onClick={() => setSelectedScriptId(script.id)} className="block max-w-[360px] truncate text-left font-medium text-foreground hover:underline">{script.title}</button><div className="mt-1"><ScriptPlatforms script={script} /></div></TableCell><TableCell><StatusBadge column={workflowColumnsById.get(script.workflowColumnId)} /></TableCell><TableCell><FormatBadge format={script.format} /></TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{getCreatorLabel(script)}</TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</TableCell><TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(script.updatedAt)}</TableCell></TableRow>;
                 })}
               </TableBody>
             </Table>
           ) : (
-            <div className="overflow-x-auto p-3">
-               <div className="grid min-w-max grid-flow-col auto-cols-[minmax(240px,1fr)] gap-3">
-                 {visibleWorkflowColumns.map((column) => {
-                   const items = filteredScripts.filter((script) => script.workflowColumnId === column.id);
-                    return <section key={column.id} aria-labelledby={`kanban-column-${column.id}`} className="rounded-lg border border-line bg-surface p-2.5"><header className="mb-3 flex items-center justify-between gap-2"><span id={`kanban-column-${column.id}`} className="text-xs font-medium text-foreground">{column.name}</span><span className="rounded-full bg-background px-2 py-0.5 text-[10px] text-muted-foreground">{items.length}</span></header><div className="space-y-2">{items.map((script) => <button key={script.id} type="button" onClick={() => setSelectedScriptId(script.id)} className="w-full rounded-md border border-line bg-background p-3 text-left shadow-sm transition hover:border-line-strong hover:bg-surface"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-3 flex items-center justify-between gap-2"><div className="flex gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button>)}</div></section>;
-                 })}
+            <div className="p-3">
+               <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
+                  {visibleWorkflowColumns.map((column) => {
+                    const items = filteredScripts.filter((script) => script.workflowColumnId === column.id);
+                     return <section key={column.id} aria-labelledby={`kanban-column-${column.id}`} className="min-w-0 rounded-lg border border-line bg-surface p-2.5"><header className="mb-3 flex items-center justify-between gap-2"><div className="min-w-0"><StatusBadge column={column} /></div><span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-[10px] text-muted-foreground">{items.length}</span></header><div className="space-y-2">{items.map((script) => <button key={script.id} type="button" onClick={() => setSelectedScriptId(script.id)} className="min-w-0 w-full rounded-md border border-line bg-background p-3 text-left shadow-sm transition hover:border-line-strong hover:bg-surface"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-2"><FormatBadge format={script.format} /></div><div className="mt-3 flex items-center justify-between gap-2"><div className="flex min-w-0 gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 shrink-0 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="shrink-0 text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button>)}</div></section>;
+                  })}
               </div>
             </div>
           )}
