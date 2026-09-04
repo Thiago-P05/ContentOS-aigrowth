@@ -42,6 +42,8 @@ next-env.d.ts
 # caches
 .eslintcache
 .turbo/
+__pycache__/
+*.py[cod]
 
 # misc
 .DS_Store
