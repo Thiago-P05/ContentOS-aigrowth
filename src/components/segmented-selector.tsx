@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 type SegmentedOption = {
   label: string;
   value: string;
+  disabled?: boolean;
 };
 
 type Props = {
@@ -24,18 +25,22 @@ export function SegmentedSelector({ options, active, buildHref, className }: Pro
     >
       {options.map((option) => {
         const isActive = option.value === active;
+        const itemClass = cn(
+          "inline-flex h-7 items-center rounded-md px-3 text-xs transition-colors",
+          isActive
+            ? "bg-surface-hover text-foreground shadow-sm"
+            : "text-muted-foreground hover:text-foreground",
+          option.disabled && "cursor-not-allowed opacity-70",
+        );
 
-        return (
+        return option.disabled ? (
+          <span key={option.value} aria-disabled="true" className={itemClass}>{option.label}</span>
+        ) : (
           <Link
             key={option.value}
             href={buildHref(option.value)}
             aria-current={isActive ? "page" : undefined}
-            className={cn(
-              "inline-flex h-7 items-center rounded-md px-3 text-xs transition-colors",
-              isActive
-                ? "bg-surface-hover text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className={itemClass}
           >
             {option.label}
           </Link>

@@ -66,7 +66,7 @@ export async function requireAllowedUser() {
 
 export async function requireAllowedPageUser() {
   try {
-    await requireAllowedUser();
+    return await requireAllowedUser();
   } catch (err) {
     if (err instanceof SecurityError && err.status === 503) throw err;
     redirect("/login");

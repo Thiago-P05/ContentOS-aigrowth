@@ -10,6 +10,7 @@ import {
   toCompetitorAnalysisRun,
   toCompetitorProfile,
   toContentItem,
+  toContentScript,
   toPlatformConnection,
   toPlatformConnectionBrief,
   toSyncRun,
@@ -18,6 +19,7 @@ import type {
   ConnectionBriefRow,
   ConnectionRow,
   ContentRow,
+  ContentScriptRow,
   SyncRunRow,
   AutomationOutputRow,
   AutomationRunRow,
@@ -42,7 +44,25 @@ import type {
   Platform,
   TranscriptionStatus,
   TextSourceType,
+  ContentScript,
 } from "@/lib/types";
+import { emptyScriptDocument, type ScriptInput } from "@/lib/scripts";
+
+function toContentScriptPayload(input: ScriptInput) {
+  return {
+    ...(input.title !== undefined ? { title: input.title.trim() || "Sin titulo" } : {}),
+    ...(input.document !== undefined ? { document: input.document } : {}),
+    ...(input.status !== undefined ? { status: input.status } : {}),
+    ...(input.format !== undefined ? { format: input.format?.trim() || null } : {}),
+    ...(input.scheduledAt !== undefined ? { scheduled_at: input.scheduledAt } : {}),
+    ...(input.sourceContentItemId !== undefined ? { source_content_item_id: input.sourceContentItemId } : {}),
+    ...(input.targetPlatforms !== undefined ? { target_platforms: input.targetPlatforms } : {}),
+    ...(input.targetConnectionIds !== undefined ? { target_connection_ids: input.targetConnectionIds } : {}),
+    ...(input.creatorKind !== undefined ? { creator_kind: input.creatorKind } : {}),
+    ...(input.creatorName !== undefined ? { creator_name: input.creatorName?.trim() || null } : {}),
+    ...(input.creatorAgentId !== undefined ? { creator_agent_id: input.creatorAgentId } : {}),
+  } as never;
+}
 
 function toConnectionBriefPayload(connectionId: string, brief: PlatformConnectionBriefFields) {
   return {
@@ -79,6 +99,57 @@ function sanitizeConnectionRawProfile(value: Record<string, unknown>) {
   }
 
   return sanitize(value) as Record<string, unknown>;
+}
+
+export async function createContentScript(input: ScriptInput = {}): Promise<ContentScript> {
+  const supabase = getSupabaseAdmin();
+  const payload = {
+    title: input.title?.trim() || "Sin titulo",
+    document: input.document ?? emptyScriptDocument(),
+    status: input.status ?? "idea",
+    format: input.format?.trim() || null,
+    scheduled_at: input.scheduledAt ?? null,
+    source_content_item_id: input.sourceContentItemId ?? null,
+    target_platforms: input.targetPlatforms ?? [],
+    target_connection_ids: input.targetConnectionIds ?? [],
+    creator_kind: input.creatorKind ?? "manual",
+    creator_name: input.creatorName?.trim() || null,
+    creator_agent_id: input.creatorAgentId ?? null,
+  } as never;
+  const { data, error } = await supabase.from("content_scripts").insert(payload).select("*").single();
+  assertNoError(error);
+  return toContentScript(data as unknown as ContentScriptRow);
+}
+
+export async function updateContentItemFormat(contentItemId: string, contentFormat: string | null) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_items")
+    .update({ content_format: contentFormat?.trim() || null } as never)
+    .eq("id", contentItemId)
+    .select("*")
+    .maybeSingle();
+  assertNoError(error);
+  return data ? toContentItem(data as unknown as ContentRow) : null;
+}
+
+export async function updateContentScript(scriptId: string, input: ScriptInput): Promise<ContentScript | null> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_scripts")
+    .update(toContentScriptPayload(input))
+    .eq("id", scriptId)
+    .select("*")
+    .maybeSingle();
+  assertNoError(error);
+  return data ? toContentScript(data as unknown as ContentScriptRow) : null;
+}
+
+export async function deleteContentScript(scriptId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.from("content_scripts").delete().eq("id", scriptId).select("id");
+  assertNoError(error);
+  return (data ?? []).length > 0;
 }
 
 export async function upsertPlatformConnection(input: {

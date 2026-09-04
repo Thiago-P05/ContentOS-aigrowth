@@ -35,7 +35,7 @@ export function summarizeMcpAuditRows(rows: McpAuditRow[]) {
   return [...clients.values()];
 }
 
-export async function getMcpDashboardOverview() {
+export async function getMcpDashboardOverview(userId: string) {
   const config = getMcpConfig();
 
   if (!config) {
@@ -51,6 +51,7 @@ export async function getMcpDashboardOverview() {
     const { data, error } = await getSupabaseAdmin()
       .from("mcp_audit_events")
       .select("client_id, created_at")
+      .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(100);
 

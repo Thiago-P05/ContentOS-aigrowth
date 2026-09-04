@@ -1,6 +1,6 @@
 # ContentOS MCP
 
-El servidor MCP remoto se publica en `https://<tu-dominio>/mcp`. Es privado y de solo lectura: expone briefs, metricas, analisis y transcripciones para agentes autorizados, pero nunca payloads crudos, media privada ni credenciales de las redes sociales.
+El servidor MCP remoto se publica en `https://<tu-dominio>/mcp`. Es privado: expone contexto de contenido para agentes autorizados y les permite crear o editar guiones. No expone payloads crudos, media privada ni credenciales de las redes sociales.
 
 ## Configuracion
 
@@ -15,6 +15,9 @@ El recurso protegido se anuncia en `/.well-known/oauth-protected-resource/mcp`. 
 ## Tools
 
 - `list_connections`
+- `list_scripts`
+- `create_script`
+- `update_script`
 - `get_business_brief`
 - `search_content`
 - `get_content_detail`
@@ -23,14 +26,14 @@ El recurso protegido se anuncia en `/.well-known/oauth-protected-resource/mcp`. 
 - `get_performance_overview`
 - `get_script_context`
 
-Todos son read-only. `get_content_transcript` pagina el texto y `get_script_context` limita las referencias y extractos para proteger el contexto del agente.
+Las herramientas de contexto son read-only. `create_script` y `update_script` solo gestionan guiones: validan cuentas activas y piezas de Biblioteca asociadas, y requieren atribuir el cambio con `agentName`. No pueden publicar contenido, modificar cuentas ni acceder a credenciales. `get_content_transcript` pagina el texto y `get_script_context` limita las referencias y extractos para proteger el contexto del agente.
 
 ## Seguridad
 
 - Solo puede autorizar el usuario configurado en `ALLOWED_USER_ID` o `ALLOWED_USER_EMAIL`.
 - Se valida firma, emisor, vencimiento, `client_id` y audiencia del JWT de Supabase.
 - Cada uso se registra en `mcp_audit_events` sin almacenar prompts ni transcripciones.
-- Supabase usa los scopes estándar `openid`, `profile` y `email` para identificar al usuario. El control efectivo del acceso a contenido es el contrato read-only del servidor y la validacion de bearer token.
+- Supabase usa los scopes estándar `openid`, `profile` y `email` para identificar al usuario. El control efectivo del acceso es el conjunto limitado de herramientas del servidor y la validacion de bearer token.
 - La version actual sigue siendo monousuario. No conectar cuentas de terceros hasta migrar el modelo de datos a ownership por workspace y RLS por usuario.
 
-Revoca accesos desde **Authentication > OAuth Apps** en Supabase.
+Revoca cada cliente autorizado desde **Agentes > Clientes conectados** o desde **Authentication > OAuth Apps** en Supabase.

@@ -4,7 +4,7 @@ import {
   isOAuthConfiguredForPlatform,
 } from "@/lib/oauth";
 import { getPlatformOAuthMissingKeys } from "@/lib/env";
-import { formatDateTime, formatRelative } from "@/lib/format";
+import { formatAccountName, formatDateTime, formatRelative } from "@/lib/format";
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getRecentSyncRuns, listPlatformConnections } from "@/lib/supabase/repository";
@@ -132,9 +132,7 @@ function PlatformCard({
                       <StatusBadge status={connection.status} />
                     </div>
                     <p className="mt-1 text-body-sm text-muted-foreground">
-                      {connection.accountUsername
-                        ? `@${connection.accountUsername}`
-                        : connection.accountExternalId}
+                      {formatAccountName(connection.accountUsername, connection.accountExternalId)}
                     </p>
                   </div>
 

@@ -38,7 +38,7 @@ function PreviewCard({
 }) {
   const isVideo = isVideoAsset(asset);
   const frameClass = portrait
-    ? "mx-auto w-full max-w-[22rem] xl:max-w-[50%]"
+    ? "mx-auto w-full max-w-[44rem]"
     : "w-full";
   const mediaWrapperClass = portrait
     ? "aspect-[9/16] min-h-0 w-full"

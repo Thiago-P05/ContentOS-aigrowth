@@ -2,7 +2,7 @@
 
 Workspace privado para operar el contenido de AI Growth desde un solo lugar.
 
-La app conecta cuentas sociales por OAuth, sincroniza contenido y métricas a Supabase, genera transcripciones y análisis con IA, permite consultar insights desde dashboard y biblioteca, y expone un MCP remoto de solo lectura para agentes externos.
+La app conecta cuentas sociales por OAuth, sincroniza contenido y métricas a Supabase, genera transcripciones y análisis con IA, permite consultar insights desde dashboard y biblioteca, y expone un MCP remoto para agentes externos que pueden crear y editar guiones.
 
 Este README busca documentar el proyecto completo: qué hace, cómo está armado, por qué está diseñado así, qué módulos existen, qué rutas expone, qué tablas usa, cómo se despliega y qué supuestos de arquitectura hay detrás.
 
@@ -58,7 +58,7 @@ La app hoy cubre estos flujos principales:
 6. Dashboard con métricas agregadas y tendencias.
 7. Biblioteca de contenido con filtros y detalle por pieza.
 8. Vista de audiencia y demografía.
-9. Servidor MCP remoto de solo lectura para conectar agentes externos con contexto real de contenido.
+9. Servidor MCP remoto para conectar agentes externos con contexto real de contenido y permitirles crear o editar guiones.
 10. Base preparada para módulos más avanzados: competencia y automatizaciones.
 
 ## Principios de diseño

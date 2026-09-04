@@ -16,7 +16,7 @@ function rpcRequest(id: number, method: string, params: Record<string, unknown>)
 }
 
 describe("ContentOS MCP server", () => {
-  it("anuncia los tools read-only del contexto de contenido", async () => {
+  it("anuncia los tools de consulta y escritura de guiones", async () => {
     const auth = {
       userId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
       clientId: "test-client",
@@ -49,6 +49,9 @@ describe("ContentOS MCP server", () => {
 
     expect(payload.result.tools.map((tool) => tool.name)).toEqual([
       "list_connections",
+      "list_scripts",
+      "create_script",
+      "update_script",
       "get_business_brief",
       "search_content",
       "get_content_detail",
@@ -57,6 +60,8 @@ describe("ContentOS MCP server", () => {
       "get_performance_overview",
       "get_script_context",
     ]);
-    expect(payload.result.tools.every((tool) => tool.annotations?.readOnlyHint)).toBe(true);
+    expect(payload.result.tools.find((tool) => tool.name === "list_scripts")?.annotations?.readOnlyHint).toBe(true);
+    expect(payload.result.tools.find((tool) => tool.name === "create_script")?.annotations?.readOnlyHint).toBe(false);
+    expect(payload.result.tools.find((tool) => tool.name === "update_script")?.annotations?.readOnlyHint).toBe(false);
   });
 });

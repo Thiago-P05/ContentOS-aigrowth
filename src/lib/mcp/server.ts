@@ -14,10 +14,15 @@ import {
   listMcpConnections,
   searchMcpContent,
 } from "@/lib/mcp/content";
+import { createMcpScript, listMcpScripts, updateMcpScript } from "@/lib/mcp/scripts";
+import { SCRIPT_STATUSES } from "@/lib/scripts";
 
 const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
 const platformFilterSchema = z.union([platformSchema, z.literal("all")]);
 const dashboardRangeSchema = z.enum(["day", "week", "month", "quarter", "year", "all", "last30", "last60", "last90"]);
+const scriptStatusSchema = z.enum(SCRIPT_STATUSES);
+const scriptTargetPlatformSchema = z.enum(["instagram", "tiktok", "youtube", "linkedin"]);
+const scriptDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha debe usar el formato YYYY-MM-DD.");
 
 function toolResult(value: unknown) {
   return {
@@ -113,6 +118,63 @@ export function createContentMcpServer(auth: McpAuthContext) {
       annotations: { readOnlyHint: true },
     },
     ({ platform }) => runTool(auth, "list_connections", undefined, () => listMcpConnections(platform), (value) => value.length),
+  );
+
+  server.registerTool(
+    "list_scripts",
+    {
+      title: "List scripts",
+      description: "Lista guiones existentes para que un agente pueda identificar cual editar.",
+      inputSchema: {
+        status: scriptStatusSchema.optional(),
+        limit: z.number().int().min(1).max(50).optional().default(20),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    (input) => runTool(auth, "list_scripts", undefined, () => listMcpScripts(input), (value) => value.length),
+  );
+
+  server.registerTool(
+    "create_script",
+    {
+      title: "Create script",
+      description: "Crea un guion editable y lo atribuye al agente que lo genero. Puede incluir destinos, cuentas, fecha, formato y pieza publicada asociada.",
+      inputSchema: {
+        agentName: z.string().trim().min(2).max(120),
+        title: z.string().trim().min(1).max(250).optional(),
+        content: z.string().max(20_000).optional(),
+        status: scriptStatusSchema.optional(),
+        format: z.string().trim().max(100).nullable().optional(),
+        scheduledDate: scriptDateSchema.nullable().optional(),
+        targetPlatforms: z.array(scriptTargetPlatformSchema).max(4).optional(),
+        targetConnectionIds: z.array(z.string().uuid()).max(50).optional(),
+        sourceContentItemId: z.string().uuid().nullable().optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (input) => runTool(auth, "create_script", undefined, () => createMcpScript(input), () => 1),
+  );
+
+  server.registerTool(
+    "update_script",
+    {
+      title: "Update script",
+      description: "Edita los campos proporcionados de un guion existente. Omite los campos que no quieras modificar.",
+      inputSchema: {
+        scriptId: z.string().uuid(),
+        agentName: z.string().trim().min(2).max(120).optional(),
+        title: z.string().trim().min(1).max(250).optional(),
+        content: z.string().max(20_000).optional(),
+        status: scriptStatusSchema.optional(),
+        format: z.string().trim().max(100).nullable().optional(),
+        scheduledDate: scriptDateSchema.nullable().optional(),
+        targetPlatforms: z.array(scriptTargetPlatformSchema).max(4).optional(),
+        targetConnectionIds: z.array(z.string().uuid()).max(50).optional(),
+        sourceContentItemId: z.string().uuid().nullable().optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    ({ scriptId, ...input }) => runTool(auth, "update_script", undefined, () => updateMcpScript(scriptId, input), () => 1),
   );
 
   server.registerTool(

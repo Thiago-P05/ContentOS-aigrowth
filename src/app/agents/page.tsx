@@ -1,11 +1,14 @@
 import { AgentSettingsForm } from "@/components/agent-settings-form";
 import { PlatformIcon } from "@/components/platform-icon";
+import { Button } from "@/components/ui/button";
 import { getPlatformLabel } from "@/lib/platforms";
+import { formatAccountName } from "@/lib/format";
 import { getMcpDashboardOverview } from "@/lib/mcp/dashboard";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listPlatformConnections } from "@/lib/supabase/repository";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { Platform, PlatformConnection } from "@/lib/types";
-import { AudioLines, BrainCircuit, Cable, CircleDot, Link2, ShieldCheck, Users } from "lucide-react";
+import { AudioLines, BrainCircuit, Cable, Link2, ShieldCheck, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -20,15 +23,28 @@ function formatLastSeen(value: string) {
   }).format(new Date(value));
 }
 
+function formatGrantedAt(value: string) {
+  return new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" }).format(new Date(value));
+}
+
 export default async function AgentsPage() {
-  await requireAllowedPageUser();
-  const [connections, mcp] = await Promise.all([
+  const user = await requireAllowedPageUser();
+  const supabase = await createServerSupabaseClient();
+  const [connections, mcp, grantsResult] = await Promise.all([
     listPlatformConnections({
       includeDisconnected: false,
       includeBriefs: false,
     }),
-    getMcpDashboardOverview(),
+    getMcpDashboardOverview(user.id),
+    supabase.auth.oauth.listGrants(),
   ]);
+  const clients = (grantsResult.data ?? []).map((grant) => ({
+    clientId: grant.client.id,
+    name: grant.client.name || grant.client.id,
+    scopes: grant.scopes,
+    grantedAt: grant.granted_at,
+    activity: mcp.clients.find((client) => client.clientId === grant.client.id),
+  }));
   const enabledAutomations = connections.reduce(
     (total, connection) =>
       total +
@@ -118,20 +134,20 @@ export default async function AgentsPage() {
 
           <div className="bg-surface-elevated p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-foreground"><Users className="size-4 text-muted-foreground" aria-hidden="true" /><p className="text-body font-medium">Clientes conectados</p></div>
-              <span className="font-mono text-caption text-muted-foreground">{mcp.clients.length}</span>
-            </div>
-            {mcp.activityAvailable && mcp.clients.length ? (
+                <div className="flex items-center gap-2 text-foreground"><Users className="size-4 text-muted-foreground" aria-hidden="true" /><p className="text-body font-medium">Clientes conectados</p></div>
+                <span className="font-mono text-caption text-muted-foreground">{clients.length}</span>
+              </div>
+            {clients.length ? (
               <div className="mt-4 divide-y divide-line border-y border-line">
-                {mcp.clients.slice(0, 3).map((client) => (
+                {clients.map((client) => (
                   <div key={client.clientId} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0"><p className="truncate font-mono text-caption text-foreground">{client.clientId}</p><p className="mt-1 text-label text-muted-foreground">{client.calls} llamadas · {formatLastSeen(client.lastSeenAt)}</p></div>
-                    <CircleDot className="size-3 shrink-0 text-success" aria-label="Activo" />
+                    <div className="min-w-0"><p className="truncate text-caption font-medium text-foreground">{client.name}</p><p className="mt-1 truncate text-label text-muted-foreground">{client.scopes.join(", ") || "Sin permisos"} · Autorizado {formatGrantedAt(client.grantedAt)}</p>{client.activity ? <p className="mt-1 text-label text-muted-foreground">{client.activity.calls} llamadas · {formatLastSeen(client.activity.lastSeenAt)}</p> : null}</div>
+                    <form action={`/api/agents/mcp/grants/${client.clientId}/disconnect`} method="post"><Button type="submit" variant="destructive" size="xs">Desconectar</Button></form>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="mt-4 text-body-sm leading-6 text-muted-foreground">{mcp.activityAvailable ? "Todavia no hay clientes OAuth usando el MCP." : "La actividad aparecera cuando se aplique la migracion de auditoria."}</p>
+              <p className="mt-4 text-body-sm leading-6 text-muted-foreground">{grantsResult.error ? "No se pudieron cargar los clientes OAuth autorizados." : "Todavia no hay clientes OAuth autorizados."}</p>
             )}
           </div>
         </div>
@@ -187,9 +203,7 @@ export default async function AgentsPage() {
                             {getConnectionLabel(connection)}
                           </p>
                           <p className="mt-1 text-caption text-muted-foreground">
-                            {connection.accountUsername
-                              ? `@${connection.accountUsername}`
-                              : connection.accountExternalId}
+                            {formatAccountName(connection.accountUsername, connection.accountExternalId)}
                           </p>
                         </div>
                         <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-1 font-mono text-micro uppercase tracking-caps text-success">

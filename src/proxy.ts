@@ -38,6 +38,7 @@ export async function proxy(request: NextRequest) {
   const isAuthCallbackRoute = pathname.startsWith("/auth/callback");
   const isTikTokWebhookRoute = pathname === "/api/webhooks/tiktok";
   const isMcpRoute = pathname === "/mcp" || pathname === "/.well-known/oauth-protected-resource/mcp";
+  const isScriptCreateRoute = pathname === "/api/scripts" && request.method === "POST";
   const isApiRoute = pathname.startsWith("/api/");
 
   if (!hasSupabaseAuthConfig()) {
@@ -61,6 +62,12 @@ export async function proxy(request: NextRequest) {
 
   // MCP uses OAuth bearer tokens rather than the browser's Supabase cookies.
   if (isMcpRoute) {
+    return NextResponse.next();
+  }
+
+  // This write route validates the same browser session, origin and rate limit itself.
+  // Skip the duplicate proxy claims lookup so opening a new script is not network-bound twice.
+  if (isScriptCreateRoute) {
     return NextResponse.next();
   }
 

@@ -7,6 +7,7 @@ import {
 import type * as React from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { ContentLibraryFilters } from "@/components/content-library-filters";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import {
@@ -16,21 +17,18 @@ import {
   getLibraryItemViews as getItemViews,
 } from "@/lib/content-library-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
-import { formatCompactNumber, formatDateOnly } from "@/lib/format";
+import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/format";
 import { getContentKind } from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { createServerTimer } from "@/lib/perf/server-timing";
-import { normalizePlatformFilter, PLATFORM_OPTIONS } from "@/lib/platforms";
+import { getRangeStart } from "@/lib/dashboard-range";
+import { normalizePlatformFilter } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listContentLibrary, listPlatformConnections } from "@/lib/supabase/repository";
 import type { AnalysisStatus, PlatformFilter } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-
-/** Oversample for in-memory section filters; UI shows 18 cards. */
-const CONTENT_LIBRARY_FETCH_LIMIT = 60;
-const CONTENT_LIBRARY_VISIBLE = 18;
 
 type PageProps = {
   searchParams: Promise<{
@@ -39,17 +37,11 @@ type PageProps = {
     connection?: string;
     q?: string;
     sort?: string;
+    range?: string;
   }>;
 };
 
-const SECTION_TABS = [
-  { label: "Todos", section: "all" as const },
-  { label: "Reels", section: "reels" as const },
-  { label: "Videos", section: "videos" as const },
-  { label: "Historias", section: "stories" as const },
-  { label: "Carruseles", section: "carousel" as const },
-] as const;
-
+type LibraryRange = "all" | "last30" | "last60" | "last90";
 
 function normalizeSection(value: string | undefined): "all" | "reels" | "videos" | "stories" | "carousel" {
   if (value === "all" || value === "videos" || value === "stories" || value === "carousel") {
@@ -62,7 +54,7 @@ function normalizeSection(value: string | undefined): "all" | "reels" | "videos"
 }
 
 function normalizePlatform(value: string | undefined): PlatformFilter {
-  if (!value) return "instagram";
+  if (!value) return "all";
   const normalized = normalizePlatformFilter(value);
   return normalized === "all" && value !== "all" ? "instagram" : normalized;
 }
@@ -71,56 +63,13 @@ function normalizeSort(value: string | undefined) {
   return value === "top" ? "top" : "recent";
 }
 
-function getContentHref({
-  section,
-  platform,
-  connectionId,
-  query,
-  sort,
-}: {
-  section: "all" | "reels" | "videos" | "stories" | "carousel";
-  platform: PlatformFilter;
-  connectionId: string | null;
-  query: string;
-  sort: "recent" | "top";
-}) {
-  const params = new URLSearchParams();
-
-  if (section !== "all") {
-    params.set("section", section);
-  }
-
-  if (platform !== "instagram") {
-    params.set("platform", platform);
-  }
-
-  if (connectionId && connectionId !== "all") {
-    params.set("connection", connectionId);
-  }
-
-  if (query.trim()) {
-    params.set("q", query.trim());
-  }
-
-  if (sort !== "recent") {
-    params.set("sort", sort);
-  }
-
-  const queryString = params.toString();
-  return queryString ? `/content?${queryString}` : "/content";
+function normalizeLibraryRange(value: string | undefined): LibraryRange {
+  return value === "last30" || value === "last60" || value === "last90" ? value : "all";
 }
 
-function getFilterLinkClass(isActive: boolean) {
-  return [
-    "relative inline-flex items-center gap-1.5 pb-1 text-caption font-medium transition-colors",
-    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-  ].join(" ");
+function getLibraryPublishedAfter(range: LibraryRange) {
+  return getRangeStart(range)?.toISOString();
 }
-
-function ActiveUnderline() {
-  return <span className="absolute inset-x-0 bottom-0 h-px bg-foreground" />;
-}
-
 
 function getPublishedAgeLabel(value: string) {
   const diffMs = Date.now() - new Date(value).getTime();
@@ -168,8 +117,8 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const selectedSection = normalizeSection(params.section);
   const selectedPlatform = normalizePlatform(params.platform);
   const selectedSort = normalizeSort(params.sort);
+  const selectedRange = normalizeLibraryRange(params.range);
   const query = params.q ?? "";
-
   // Skip getDashboardOverview (was loading full catalog + daily insights + all comments
   // only for setup flags). Connections without briefs; catalog with hard limit.
   const allConnections = await timer.timeAsync(
@@ -181,10 +130,9 @@ export default async function ContentPage({ searchParams }: PageProps) {
       }),
     (rows) => ({ count: rows.length }),
   );
-  const platformConnections =
-    selectedPlatform === "all"
-      ? []
-      : allConnections.filter((connection) => connection.platform === selectedPlatform);
+  const platformConnections = allConnections.filter(
+    (connection) => selectedPlatform === "all" || connection.platform === selectedPlatform,
+  );
   const selectedConnectionId =
     params.connection === "all" || !params.connection
       ? "all"
@@ -198,7 +146,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
         platform: selectedPlatform,
         connectionId: activeConnectionId,
         query,
-        limit: CONTENT_LIBRARY_FETCH_LIMIT,
+        publishedAfter: getLibraryPublishedAfter(selectedRange),
       }),
     (rows) => ({ count: rows.length }),
   );
@@ -240,7 +188,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
     }
     return getItemViews(right) - getItemViews(left);
   });
-  const visibleReels = sortedReels.slice(0, CONTENT_LIBRARY_VISIBLE);
+  const visibleReels = sortedReels;
 
   timer.finish({
     platform: selectedPlatform,
@@ -249,101 +197,24 @@ export default async function ContentPage({ searchParams }: PageProps) {
     filteredRows: reels.length,
     visibleRows: visibleReels.length,
     connections: allConnections.length,
+    range: selectedRange,
   });
 
   return (
     <div className="space-y-3 py-1">
       <section className="ds-animate-in">
         <p className="text-body-sm text-muted-foreground">Analisis profundo del contenido sincronizado.</p>
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {SECTION_TABS.map((tab) => {
-            const isActive = "section" in tab && tab.section === selectedSection;
-
-            return (
-              <Link
-                key={tab.label}
-                prefetch={false}
-                href={getContentHref({
-                  section: tab.section,
-                  platform: selectedPlatform,
-                  connectionId: activeConnectionId,
-                  query,
-                  sort: selectedSort,
-                })}
-                className={getFilterLinkClass(isActive)}
-              >
-                {tab.label}
-                {isActive ? <ActiveUnderline /> : null}
-              </Link>
-            );
-          })}
+        <div className="mt-3">
+          <ContentLibraryFilters
+            range={selectedRange}
+            section={selectedSection}
+            platform={selectedPlatform}
+            connectionId={activeConnectionId}
+            connections={allConnections.map((connection) => ({ id: connection.id, label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.accountExternalId), platform: connection.platform }))}
+            query={query}
+            sort={selectedSort}
+          />
         </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-4">
-          <span className="text-label font-medium text-muted-foreground">Plataforma:</span>
-          {PLATFORM_OPTIONS.map((option) => {
-            const isActive = option.value === selectedPlatform;
-            return (
-              <Link
-                key={option.value}
-                prefetch={false}
-                href={getContentHref({
-                  section: selectedSection,
-                  platform: option.value,
-                  connectionId: "all",
-                  query,
-                  sort: selectedSort,
-                })}
-                className={getFilterLinkClass(isActive)}
-              >
-                {option.label}
-                {isActive ? <ActiveUnderline /> : null}
-              </Link>
-            );
-          })}
-        </div>
-
-        {selectedPlatform !== "all" && platformConnections.length > 0 ? (
-          <div className="mt-3 flex flex-wrap items-center gap-4">
-            <span className="text-label font-medium text-muted-foreground">Cuenta:</span>
-            <Link
-              prefetch={false}
-              href={getContentHref({
-                section: selectedSection,
-                platform: selectedPlatform,
-                connectionId: "all",
-                query,
-                sort: selectedSort,
-              })}
-              className={getFilterLinkClass(activeConnectionId === "all")}
-            >
-              Todas
-              {activeConnectionId === "all" ? <ActiveUnderline /> : null}
-            </Link>
-            {platformConnections.map((connection) => {
-              const isActive = connection.id === activeConnectionId;
-              return (
-                <Link
-                  key={connection.id}
-                  prefetch={false}
-                  href={getContentHref({
-                    section: selectedSection,
-                    platform: selectedPlatform,
-                    connectionId: connection.id,
-                    query,
-                    sort: selectedSort,
-                  })}
-                  className={getFilterLinkClass(isActive)}
-                >
-                  {connection.accountUsername ??
-                    connection.displayName ??
-                    connection.accountExternalId}
-                  {isActive ? <ActiveUnderline /> : null}
-                </Link>
-              );
-            })}
-          </div>
-        ) : null}
       </section>
 
       {hasSetupIssues ? (

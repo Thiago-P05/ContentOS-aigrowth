@@ -7,6 +7,7 @@ import { DashboardSectionCards } from "@/components/dashboard-section-cards";
 import { SyncButton } from "@/components/sync-button";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { PLATFORM_OPTIONS } from "@/lib/platforms";
+import { formatAccountName } from "@/lib/format";
 import type { DashboardTrendMetricKey, Platform, DashboardOverview, DashboardRange } from "@/lib/types";
 
 function ChartSkeleton({ className }: { className: string }) {
@@ -125,10 +126,10 @@ export function DashboardClient({
 
   const hasSetupIssues = overview.missingEnv.length > 0 || overview.setupIssues.length > 0;
 
-  const platformOptions = PLATFORM_OPTIONS.filter((o) => o.value !== "all").map((o) => ({
-    label: o.label,
-    value: o.value,
-  }));
+  const platformOptions = [
+    ...PLATFORM_OPTIONS.filter((o) => o.value !== "all").map((o) => ({ label: o.label, value: o.value })),
+    { label: "LinkedIn", value: "linkedin", disabled: true },
+  ];
 
   // Account options for the active platform — only shown when multiple connections exist
   const platformConnections = overview.availableConnections.filter(
@@ -139,7 +140,7 @@ export function DashboardClient({
       ? [
           { label: "Todas", value: "all" },
           ...platformConnections.map((c) => ({
-            label: c.accountUsername ?? c.displayName ?? c.accountExternalId,
+            label: formatAccountName(c.accountUsername ?? c.displayName, c.accountExternalId),
             value: c.id,
           })),
         ]

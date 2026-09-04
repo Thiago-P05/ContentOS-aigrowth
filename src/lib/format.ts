@@ -56,6 +56,10 @@ export function formatDateOnly(value: string) {
   return format(new Date(value), "dd/MM/yyyy");
 }
 
+export function formatAccountName(value: string | null | undefined, fallback = "cuenta") {
+  return (value?.trim() || fallback).replace(/^@+/, "");
+}
+
 export function formatRelative(value: string) {
   return formatDistanceToNow(new Date(value), {
     addSuffix: true,

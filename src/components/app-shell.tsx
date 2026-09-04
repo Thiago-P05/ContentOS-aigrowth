@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   FolderKanban,
+  FileText,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -39,11 +40,16 @@ const NAV_SECTIONS = [
         hasSubmenu: true,
       },
       {
-        href: "/calendar",
+        href: "/workbench/calendar",
         label: "Calendario",
         icon: CalendarDays,
-        isActive: (p: string) => p.startsWith("/calendar"),
-        hasSubmenu: true,
+        isActive: (p: string) => p.startsWith("/workbench/calendar") || p.startsWith("/calendar"),
+      },
+      {
+        href: "/workbench/scripts",
+        label: "Guiones",
+        icon: FileText,
+        isActive: (p: string) => p.startsWith("/workbench/scripts"),
       },
       {
         href: "/audience",
@@ -106,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const allNavItems = NAV_SECTIONS.flatMap((s) => s.items);
+  const allNavItems = NAV_SECTIONS.flatMap((section) => section.items);
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
@@ -233,7 +239,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* ── Mobile bottom nav ── */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-6 border-t border-sidebar-border bg-sidebar lg:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-7 border-t border-sidebar-border bg-sidebar lg:hidden">
         {allNavItems.map((item) => {
           const Icon = item.icon;
           const active = item.isActive(pathname);
