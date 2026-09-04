@@ -25,6 +25,7 @@ import {
   DASHBOARD_METRIC_KEYS,
 } from "@/lib/dashboard-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
+import { buildContentFormatPerformance } from "@/lib/content-format-performance";
 import { createServerTimer } from "@/lib/perf/server-timing";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import {
@@ -32,6 +33,7 @@ import {
   toAIInsight,
   toContentItem,
   toContentScript,
+  toScriptWorkflowColumn,
   toMetricSnapshot,
   toPlatformComment,
   toPlatformConnection,
@@ -59,6 +61,7 @@ import {
   fetchContentRows,
   fetchContentScriptRow,
   fetchContentScriptRows,
+  fetchScriptWorkflowColumnRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
   fetchLatestSnapshotRows,
@@ -815,6 +818,7 @@ function emptyOverview(
     },
     platformBreakdown: [],
     performanceSeries: [],
+    contentFormatPerformance: { views: [], comments: [], reach: [] },
     topContent: [],
     recentComments: [],
     lastSyncRuns: [],
@@ -940,6 +944,23 @@ export async function listContentScripts(filters?: {
     if (isRecoverableSetupError(error)) {
       return [];
     }
+    throw error;
+  }
+}
+
+export async function listScriptWorkflowColumns(options?: { includeArchived?: boolean }) {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchScriptWorkflowColumnRows(options);
+    return rows.map(toScriptWorkflowColumn);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+
     throw error;
   }
 }
@@ -1909,6 +1930,7 @@ async function getDashboardOverviewUncached(
     performanceAvailability,
     platformBreakdown,
     performanceSeries,
+    contentFormatPerformance: buildContentFormatPerformance(filteredCatalog),
     topContent: topContentCatalog,
     recentComments,
     lastSyncRuns: [],

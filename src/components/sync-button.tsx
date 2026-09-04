@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { LoaderCircle, RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { PlatformFilter } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ export function SyncButton({
   mode?: "dashboard" | "full";
   label?: string;
 }) {
+  const router = useRouter();
   const [status, setStatus] = useState<"idle" | "done" | "warning" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -52,6 +54,8 @@ export function SyncButton({
         if (!response.ok) {
           throw new Error(payload.error ?? "No se pudo correr la sincronizacion.");
         }
+
+        router.refresh();
 
         if (payload.warnings?.length) {
           setStatus("warning");

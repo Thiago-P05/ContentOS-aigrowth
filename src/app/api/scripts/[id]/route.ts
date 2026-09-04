@@ -9,6 +9,7 @@ import {
   logRouteError,
 } from "@/lib/request-security";
 import { SecurityError } from "@/lib/security-error";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,8 +87,21 @@ export async function DELETE(request: Request, { params }: RouteProps) {
       bucket: "scripts-write",
       rateLimit: { limit: 30, windowSeconds: 60 },
     });
-    if (!(await deleteContentScript(await getValidatedId(params)))) {
+    const scriptId = await getValidatedId(params);
+    const script = await getContentScript(scriptId);
+    if (!script) {
       throw new SecurityError(404, "Guion no encontrado.");
+    }
+    if (!(await deleteContentScript(scriptId))) {
+      throw new SecurityError(404, "Guion no encontrado.");
+    }
+
+    const storagePaths = script.document.images.map((image) => image.storagePath);
+    if (storagePaths.length > 0) {
+      const { error } = await getSupabaseAdmin().storage.from("script-assets").remove(storagePaths);
+      if (error) {
+        console.warn(`No se pudieron eliminar ${storagePaths.length} assets del guion ${scriptId}.`, error);
+      }
     }
     return new NextResponse(null, { status: 204 });
   } catch (error) {

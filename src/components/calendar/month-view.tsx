@@ -9,13 +9,13 @@ import { PublishModal } from "./publish-modal";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
-import type { PlatformConnection, ContentListItem, ContentScript } from "@/lib/types";
+import type { PlatformConnection, ContentListItem, ContentScript, ScriptWorkflowColumn } from "@/lib/types";
 
 function scheduledAtForDay(day: Date) {
   return `${format(day, "yyyy-MM-dd")}T12:00:00.000Z`;
 }
 
-export function MonthView({ connections, items = [], scripts = [] }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[] }) {
+export function MonthView({ connections, items = [], scripts = [], workflowColumns }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[], workflowColumns: ScriptWorkflowColumn[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -49,7 +49,7 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
       body: JSON.stringify({
         title: script.title,
         document: script.document,
-        status: script.status,
+        workflowColumnId: script.workflowColumnId,
         format: script.format,
         scheduledAt: script.scheduledAt,
         sourceContentItemId: script.sourceContentItemId,
@@ -240,6 +240,7 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
         script={scriptItems.find((script) => script.id === selectedScriptId) ?? null}
         connections={connections}
         contentItems={items}
+        workflowColumns={workflowColumns}
         onClose={() => setSelectedScriptId(null)}
         onSave={saveScript}
         onDelete={deleteScript}

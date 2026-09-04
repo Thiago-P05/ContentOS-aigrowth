@@ -494,12 +494,6 @@
     transition: box-shadow 0.18s ease, background-color 0.18s ease;
   }
 
-  .ds-card:hover,
-  .glass-panel:hover {
-    background: var(--surface-elevated);
-    box-shadow: var(--shadow-border), var(--shadow-card-full);
-  }
-
   .ds-card-muted,
   .panel-elevated {
     background: var(--surface-elevated);

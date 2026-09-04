@@ -5,7 +5,7 @@ import { FilePenLine, Link2, LoaderCircle, PanelsTopLeft, Unlink } from "lucide-
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SCRIPT_FORMATS, SCRIPT_STATUS_LABELS } from "@/lib/scripts";
+import { SCRIPT_FORMATS } from "@/lib/scripts";
 import type { ContentScript } from "@/lib/types";
 
 export function ContentScriptAssociation({
@@ -112,7 +112,7 @@ export function ContentScriptAssociation({
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
         <Select value={linkedScriptId || "none"} onValueChange={(value) => void changeAssociation(value === "none" ? "" : value)} disabled={isSaving}>
           <SelectTrigger className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
-          <SelectContent position="popper"><SelectGroup><SelectItem value="none">Sin guion asociado</SelectItem>{availableScripts.map((script) => <SelectItem key={script.id} value={script.id}>{script.title} ({SCRIPT_STATUS_LABELS[script.status]})</SelectItem>)}</SelectGroup></SelectContent>
+          <SelectContent position="popper"><SelectGroup><SelectItem value="none">Sin guion asociado</SelectItem>{availableScripts.map((script) => <SelectItem key={script.id} value={script.id}>{script.title}</SelectItem>)}</SelectGroup></SelectContent>
         </Select>
         {linkedScriptId ? (
           <Button type="button" variant="outline" onClick={() => void changeAssociation("")} disabled={isSaving}>

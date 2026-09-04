@@ -695,3 +695,126 @@ create index if not exists automation_run_items_status_idx
 
 drop table if exists public.spark_messages;
 drop table if exists public.spark_threads;
+
+-- ── 9. 20260904040000_add_sync_execution_lock.sql ────────────
+create table if not exists public.sync_execution_locks (
+  lock_key text primary key,
+  owner_id uuid not null,
+  locked_until timestamptz not null,
+  updated_at timestamptz not null default timezone('utc', now()),
+  check (lock_key = 'global')
+);
+
+alter table public.sync_execution_locks enable row level security;
+revoke all on table public.sync_execution_locks from anon, authenticated;
+
+create or replace function public.acquire_sync_execution_lock(
+  p_owner_id uuid,
+  p_lease_seconds integer default 900
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  acquired boolean;
+begin
+  if p_lease_seconds < 60 or p_lease_seconds > 3600 then
+    raise exception 'p_lease_seconds must be between 60 and 3600';
+  end if;
+
+  insert into public.sync_execution_locks (lock_key, owner_id, locked_until, updated_at)
+  values (
+    'global',
+    p_owner_id,
+    timezone('utc', now()) + make_interval(secs => p_lease_seconds),
+    timezone('utc', now())
+  )
+  on conflict (lock_key) do update
+  set
+    owner_id = excluded.owner_id,
+    locked_until = excluded.locked_until,
+    updated_at = excluded.updated_at
+  where public.sync_execution_locks.locked_until <= timezone('utc', now())
+  returning true into acquired;
+
+  return coalesce(acquired, false);
+end;
+$$;
+
+create or replace function public.release_sync_execution_lock(p_owner_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.sync_execution_locks
+  where lock_key = 'global' and owner_id = p_owner_id;
+
+  return found;
+end;
+$$;
+
+revoke all on function public.acquire_sync_execution_lock(uuid, integer) from public;
+revoke all on function public.release_sync_execution_lock(uuid) from public;
+revoke all on function public.acquire_sync_execution_lock(uuid, integer) from anon, authenticated;
+revoke all on function public.release_sync_execution_lock(uuid) from anon, authenticated;
+grant execute on function public.acquire_sync_execution_lock(uuid, integer) to service_role;
+grant execute on function public.release_sync_execution_lock(uuid) to service_role;
+
+-- ── 10. 20260904050000_add_script_workflow_columns.sql ───────
+create table if not exists public.script_workflow_columns (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(trim(name)) between 1 and 80),
+  position integer not null unique,
+  lifecycle text not null default 'active' check (lifecycle in ('active', 'archived')),
+  is_default boolean not null default false,
+  legacy_status text unique check (legacy_status is null or legacy_status in ('future', 'idea', 'drafting', 'ready', 'created', 'edited', 'scheduled', 'uploaded')),
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create unique index if not exists script_workflow_columns_one_default_idx
+  on public.script_workflow_columns (is_default)
+  where is_default and lifecycle = 'active';
+
+create index if not exists script_workflow_columns_active_position_idx
+  on public.script_workflow_columns (position)
+  where lifecycle = 'active';
+
+insert into public.script_workflow_columns (name, position, is_default, legacy_status)
+values
+  ('Futuro', 100, false, 'future'),
+  ('Idea', 200, true, 'idea'),
+  ('Redactando', 300, false, 'drafting'),
+  ('Listo', 400, false, 'ready'),
+  ('Creado', 500, false, 'created'),
+  ('Editado', 600, false, 'edited'),
+  ('Programado', 700, false, 'scheduled'),
+  ('Subido', 800, false, 'uploaded')
+on conflict (legacy_status) do nothing;
+
+alter table public.content_scripts
+  add column if not exists workflow_column_id uuid references public.script_workflow_columns(id) on delete restrict;
+
+update public.content_scripts as script
+set workflow_column_id = workflow_column.id
+from public.script_workflow_columns as workflow_column
+where workflow_column.legacy_status = script.status
+  and script.workflow_column_id is null;
+
+alter table public.content_scripts
+  alter column workflow_column_id set not null;
+
+create index if not exists content_scripts_workflow_column_updated_idx
+  on public.content_scripts (workflow_column_id, updated_at desc);
+
+drop trigger if exists set_script_workflow_columns_updated_at on public.script_workflow_columns;
+create trigger set_script_workflow_columns_updated_at
+before update on public.script_workflow_columns
+for each row execute function public.set_updated_at();
+
+alter table public.script_workflow_columns enable row level security;
+revoke all on public.script_workflow_columns from anon, authenticated;
