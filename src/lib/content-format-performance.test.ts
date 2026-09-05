@@ -73,4 +73,13 @@ describe("buildContentFormatPerformance", () => {
       { format: "Reel", value: null, itemCount: 1, observedItemCount: 0 },
     ]);
   });
+
+  it("keeps known script formats visible when they have no published metrics", () => {
+    const performance = buildContentFormatPerformance([], [], ["Talking head", "Video y pantalla"]);
+
+    expect(performance.views).toEqual([
+      { format: "Talking head", value: null, itemCount: 0, observedItemCount: 0 },
+      { format: "Video y pantalla", value: null, itemCount: 0, observedItemCount: 0 },
+    ]);
+  });
 });

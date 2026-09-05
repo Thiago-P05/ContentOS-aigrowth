@@ -52,7 +52,6 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
         workflowColumnId: script.workflowColumnId,
         format: script.format,
         scheduledAt: script.scheduledAt,
-        sourceContentItemId: script.sourceContentItemId,
         targetPlatforms: script.targetPlatforms,
         targetConnectionIds: script.targetConnectionIds,
         creatorKind: script.creatorKind,
@@ -63,6 +62,31 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
     if (!response.ok) throw new Error("No se pudo guardar el guion.");
     const saved = await response.json() as ContentScript;
     startTransition(() => setScriptItems((current) => current.map((item) => item.id === saved.id ? saved : item)));
+  };
+
+  const changePublishedContent = async (scriptId: string, nextContentItemId: string | null) => {
+    const script = scriptItems.find((item) => item.id === scriptId);
+    if (!script) throw new Error("No se encontró el guion.");
+    if (script.sourceContentItemId === nextContentItemId) return script;
+
+    const contentItemId = nextContentItemId ?? script.sourceContentItemId;
+    if (!contentItemId) return script;
+    const expectedCurrentScriptId = scriptItems.find((item) => item.sourceContentItemId === contentItemId)?.id ?? null;
+    const response = await fetch(`/api/content/${contentItemId}/script-association`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scriptId: nextContentItemId ? scriptId : null, expectedCurrentScriptId }),
+    });
+    const payload = await response.json().catch(() => null) as { error?: string; scripts?: ContentScript[] } | null;
+    if (!response.ok || !payload?.scripts) {
+      throw new Error(payload?.error ?? "No se pudo actualizar la pieza publicada.");
+    }
+
+    const changedScripts = new Map(payload.scripts.map((item) => [item.id, item]));
+    const saved = changedScripts.get(scriptId);
+    if (!saved) throw new Error("No se pudo actualizar la pieza publicada.");
+    startTransition(() => setScriptItems((current) => current.map((item) => changedScripts.get(item.id) ?? item)));
+    return saved;
   };
 
   const deleteScript = async (scriptId: string) => {
@@ -240,9 +264,11 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
         script={scriptItems.find((script) => script.id === selectedScriptId) ?? null}
         connections={connections}
         contentItems={items}
+        associatedContentItemIds={scriptItems.filter((script) => script.id !== selectedScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)}
         workflowColumns={workflowColumns}
         onClose={() => setSelectedScriptId(null)}
         onSave={saveScript}
+        onChangePublishedContent={changePublishedContent}
         onDelete={deleteScript}
       />
     </div>

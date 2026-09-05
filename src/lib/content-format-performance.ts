@@ -38,6 +38,7 @@ function createAggregate(): FormatAggregate {
 export function buildContentFormatPerformance(
   items: ContentListItem[],
   scriptFormats: ContentScriptFormatAssociation[],
+  knownFormats: string[] = [],
 ): ContentFormatPerformance {
   const byFormat = new Map<string, FormatAggregate>();
   const formatByContentItemId = new Map(
@@ -46,6 +47,13 @@ export function buildContentFormatPerformance(
       association.format?.trim() || null,
     ]),
   );
+
+  for (const format of knownFormats) {
+    const normalizedFormat = format.trim();
+    if (normalizedFormat && !byFormat.has(normalizedFormat)) {
+      byFormat.set(normalizedFormat, createAggregate());
+    }
+  }
 
   for (const item of items) {
     const format = formatByContentItemId.get(item.id);

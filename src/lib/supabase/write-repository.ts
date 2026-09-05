@@ -72,6 +72,19 @@ function toContentScriptPayload(input: ScriptInput, workflowColumnId?: string | 
   } as never;
 }
 
+function throwScriptAssociationConflict(error: { code?: string | null; message?: string | null }) {
+  if (
+    error.code === "23505" &&
+    error.message?.includes("content_scripts_source_content_item_unique_idx")
+  ) {
+    throw new SecurityError(409, "Esta pieza publicada ya está asociada a otro guion.");
+  }
+
+  if (error.code === "P0001") {
+    throw new SecurityError(409, "La asociación cambió antes de poder guardarla. Actualizá la página e intentá de nuevo.");
+  }
+}
+
 async function resolveScriptWorkflowColumnId(input: ScriptInput, useDefault: boolean) {
   if (!input.workflowColumnId && !input.status && !useDefault) {
     return null;
@@ -157,6 +170,7 @@ export async function createContentScript(input: ScriptInput = {}): Promise<Cont
     creator_agent_id: input.creatorAgentId ?? null,
   } as never;
   const { data, error } = await supabase.from("content_scripts").insert(payload).select("*").single();
+  throwScriptAssociationConflict(error ?? {});
   assertNoError(error);
   await bumpDashboardCacheGeneration();
   return toContentScript(data as unknown as ContentScriptRow);
@@ -183,6 +197,7 @@ export async function updateContentScript(scriptId: string, input: ScriptInput):
     .eq("id", scriptId)
     .select("*")
     .maybeSingle();
+  throwScriptAssociationConflict(error ?? {});
   assertNoError(error);
   if (data) {
     await bumpDashboardCacheGeneration();
@@ -252,6 +267,40 @@ export async function deleteContentScript(scriptId: string) {
     await bumpDashboardCacheGeneration();
   }
   return deleted;
+}
+
+export async function replaceContentItemScriptAssociation(input: {
+  contentItemId: string;
+  scriptId: string | null;
+  expectedCurrentScriptId: string | null;
+}) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.rpc("replace_content_script_association", {
+    p_content_item_id: input.contentItemId,
+    p_script_id: input.scriptId,
+    p_expected_current_script_id: input.expectedCurrentScriptId,
+  } as never);
+
+  throwScriptAssociationConflict(error ?? {});
+  assertNoError(error);
+
+  const changedScriptIds = [...new Set(
+    ((data ?? []) as Array<{ previous_script_id: string | null; script_id: string | null }>)
+      .flatMap((row) => [row.previous_script_id, row.script_id])
+      .filter((id): id is string => Boolean(id)),
+  )];
+
+  if (changedScriptIds.length === 0) {
+    return [];
+  }
+
+  const { data: scripts, error: scriptsError } = await supabase
+    .from("content_scripts")
+    .select("*")
+    .in("id", changedScriptIds);
+  assertNoError(scriptsError);
+  await bumpDashboardCacheGeneration();
+  return (scripts ?? []).map((script) => toContentScript(script as ContentScriptRow));
 }
 
 export async function upsertPlatformConnection(input: {

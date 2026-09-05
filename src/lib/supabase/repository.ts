@@ -38,6 +38,7 @@ export {
   disconnectTikTokConnectionByExternalId,
   finishSyncRun,
   releaseSyncExecutionLock,
+  replaceContentItemScriptAssociation,
   setAnalysisState,
   setTranscriptionState,
   updateAutomationRun,

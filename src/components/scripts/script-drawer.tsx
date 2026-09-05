@@ -21,38 +21,46 @@ export function ScriptDrawer({
   script,
   connections,
   contentItems = [],
+  associatedContentItemIds = [],
   workflowColumns,
   onClose,
   onSave,
+  onChangePublishedContent,
   onDelete,
 }: {
   script: ContentScript | null;
   connections: PlatformConnection[];
   contentItems?: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
+  associatedContentItemIds?: string[];
   workflowColumns: ScriptWorkflowColumn[];
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
+  onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   if (!script) return null;
-  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} onClose={onClose} onSave={onSave} onDelete={onDelete} />;
+  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} associatedContentItemIds={associatedContentItemIds} workflowColumns={workflowColumns} onClose={onClose} onSave={onSave} onChangePublishedContent={onChangePublishedContent} onDelete={onDelete} />;
 }
 
 function ScriptDrawerContent({
   script,
   connections,
   contentItems,
+  associatedContentItemIds,
   workflowColumns,
   onClose,
   onSave,
+  onChangePublishedContent,
   onDelete,
 }: {
   script: ContentScript;
   connections: PlatformConnection[];
   contentItems: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
+  associatedContentItemIds: string[];
   workflowColumns: ScriptWorkflowColumn[];
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
+  onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<ContentScript>(() => ({ ...script, document: normalizeScriptDocument(script.document) }));
@@ -61,6 +69,8 @@ function ScriptDrawerContent({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [isChangingPublishedContent, setIsChangingPublishedContent] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const savedFingerprint = useRef(JSON.stringify(script));
   const latestDraft = useRef(draft);
   const savePromise = useRef<Promise<boolean> | null>(null);
@@ -86,7 +96,8 @@ function ScriptDrawerContent({
         savedFingerprint.current = fingerprint;
         setSaveState("saved");
         return true;
-      } catch {
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "No se pudo guardar el guion.");
         setSaveState("error");
         return false;
       }
@@ -137,6 +148,7 @@ function ScriptDrawerContent({
   }, [deleting, isDeleteDialogOpen, onClose, saveLatestDraft]);
 
   const update = (patch: Partial<ContentScript>) => {
+    setSaveError(null);
     setSaveState("idle");
     setDraft((current) => {
       const next = { ...current, ...patch };
@@ -167,6 +179,36 @@ function ScriptDrawerContent({
   };
 
   const saveNow = saveLatestDraft;
+  const selectableContentItems = contentItems.filter(
+    (item) => item.id === draft.sourceContentItemId || !associatedContentItemIds.includes(item.id),
+  );
+
+  const changePublishedContent = async (contentItemId: string | null) => {
+    if (contentItemId === draft.sourceContentItemId) return;
+    if (!onChangePublishedContent) {
+      setSaveError("No se puede cambiar la pieza publicada desde este contexto.");
+      setSaveState("error");
+      return;
+    }
+    if (!(await saveLatestDraft())) return;
+
+    setIsChangingPublishedContent(true);
+    setSaveError(null);
+    try {
+      const saved = await onChangePublishedContent(draft.id, contentItemId);
+      if (!saved) throw new Error("No se pudo actualizar la pieza publicada.");
+      const nextDraft = { ...latestDraft.current, sourceContentItemId: saved.sourceContentItemId };
+      latestDraft.current = nextDraft;
+      savedFingerprint.current = JSON.stringify(nextDraft);
+      setDraft(nextDraft);
+      setSaveState("saved");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo actualizar la pieza publicada.");
+      setSaveState("error");
+    } finally {
+      setIsChangingPublishedContent(false);
+    }
+  };
 
   const closeAfterSaving = async () => {
     if (await saveLatestDraft()) {
@@ -194,8 +236,8 @@ function ScriptDrawerContent({
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line bg-surface/60 px-5 py-3">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            {saveState === "saving" ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            {saveState === "saving" ? "Guardando" : saveState === "error" ? "No se pudo guardar" : saveState === "saved" ? "Guardado" : "Guion"}
+            {saveState === "saving" || isChangingPublishedContent ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+            <span role={saveState === "error" ? "alert" : "status"}>{saveState === "saving" || isChangingPublishedContent ? "Guardando" : saveState === "error" ? saveError ?? "No se pudo guardar" : saveState === "saved" ? "Guardado" : "Guion"}</span>
           </div>
           <div className="flex items-center gap-1">
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsExpanded((current) => !current)} aria-label={isExpanded ? "Reducir editor" : "Expandir editor"}>
@@ -274,10 +316,10 @@ function ScriptDrawerContent({
               <datalist id="script-formats">{SCRIPT_FORMATS.map((format) => <option key={format} value={format} />)}</datalist>
 
               <span className="text-muted-foreground">Pieza publicada</span>
-              <select value={draft.sourceContentItemId ?? ""} onChange={(event) => update({ sourceContentItemId: event.target.value || null })} className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
-                <option value="">Sin asociar</option>
-                {contentItems.map((item) => <option key={item.id} value={item.id}>{item.platform} - {(item.title ?? item.caption ?? "Contenido sin titulo").slice(0, 90)}</option>)}
-              </select>
+               <select value={draft.sourceContentItemId ?? ""} onChange={(event) => void changePublishedContent(event.target.value || null)} disabled={isChangingPublishedContent} className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-60">
+                 <option value="">Sin asociar</option>
+                 {selectableContentItems.map((item) => <option key={item.id} value={item.id}>{item.platform} - {(item.title ?? item.caption ?? "Contenido sin titulo").slice(0, 90)}</option>)}
+               </select>
 
               <span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="size-3.5" />Publicacion</span>
               <div className="flex flex-wrap items-center gap-2">

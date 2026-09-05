@@ -1268,7 +1268,7 @@ async function getDashboardOverviewUncached(
 
   try {
     timer.start("script-formats");
-    scriptFormatRows = await fetchContentScriptFormatRows(filteredCatalog.map((item) => item.id));
+    scriptFormatRows = await fetchContentScriptFormatRows();
     timer.end("script-formats", { rows: scriptFormatRows.length });
   } catch (error) {
     timer.end("script-formats", { error: true });
@@ -1948,6 +1948,7 @@ async function getDashboardOverviewUncached(
       scriptFormatRows.flatMap((row) => row.source_content_item_id
         ? [{ contentItemId: row.source_content_item_id, format: row.format }]
         : []),
+      scriptFormatRows.map((row) => row.format ?? ""),
     ),
     topContent: topContentCatalog,
     recentComments,

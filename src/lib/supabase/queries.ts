@@ -72,15 +72,10 @@ export async function fetchContentScriptRow(scriptId: string) {
   return data ? (data as ContentScriptRow) : null;
 }
 
-export async function fetchContentScriptFormatRows(contentItemIds: string[]) {
-  if (contentItemIds.length === 0) {
-    return [];
-  }
-
+export async function fetchContentScriptFormatRows() {
   const { data, error } = await getSupabaseAdmin()
     .from("content_scripts")
-    .select("source_content_item_id,format")
-    .in("source_content_item_id", contentItemIds);
+    .select("source_content_item_id,format");
 
   assertNoError(error);
   return (data ?? []) as ContentScriptFormatRow[];
