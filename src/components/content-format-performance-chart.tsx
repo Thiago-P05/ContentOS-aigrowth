@@ -1,20 +1,20 @@
 "use client";
 
+import { PolarAngleAxis, PolarGrid, Radar, RadarChart } from "recharts";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 import type { DashboardOverview } from "@/lib/types";
 
-function formatNumber(value: number | null) {
-  if (value === null) return "—";
-  return new Intl.NumberFormat("es-AR", { notation: "compact", maximumFractionDigits: 1 }).format(value);
-}
+const chartConfig = {
+  views: {
+    label: "Vistas",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig;
 
 export function ContentFormatPerformanceChart({
   performance,
@@ -25,53 +25,24 @@ export function ContentFormatPerformanceChart({
     format: entry.format,
     views: entry.value ?? 0,
   }));
-  const chartHeight = Math.max(160, data.length * 40 + 16);
-  const categoryAxisWidth = Math.min(
-    200,
-    Math.max(112, ...data.map((entry) => entry.format.length * 7 + 16)),
-  );
 
   return (
     <section className="min-w-0 border-t border-border p-4 md:border-l">
       <div className="mb-4 text-sm text-muted-foreground">Formato con mejor rendimiento</div>
 
       {data.length ? (
-        <div
-          className="min-w-0"
-          style={{ height: chartHeight }}
+        <ChartContainer
+          config={chartConfig}
+          className="mx-auto aspect-square max-h-[250px]"
           aria-label="Comparativa de vistas por formato"
         >
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              accessibilityLayer
-              data={data}
-              layout="vertical"
-              margin={{ top: 8, right: 16, bottom: 8, left: 0 }}
-            >
-              <CartesianGrid horizontal={false} stroke="var(--border)" />
-              <XAxis
-                type="number"
-                axisLine={{ stroke: "var(--border)" }}
-                tick={{ fill: "var(--muted-foreground)", fontSize: 10 }}
-                tickLine={{ stroke: "var(--border)" }}
-              />
-              <YAxis
-                dataKey="format"
-                type="category"
-                width={categoryAxisWidth}
-                interval={0}
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-              />
-              <Tooltip
-                formatter={(value) => [formatNumber(Number(value)), "Vistas"]}
-                contentStyle={{ borderColor: "var(--border)", background: "var(--card)", borderRadius: 8 }}
-              />
-              <Bar dataKey="views" fill="var(--chart-1)" radius={[0, 4, 4, 0]} barSize={20} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+          <RadarChart accessibilityLayer data={data}>
+            <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+            <PolarAngleAxis dataKey="format" />
+            <PolarGrid />
+            <Radar dataKey="views" fill="var(--color-views)" fillOpacity={0.6} />
+          </RadarChart>
+        </ChartContainer>
       ) : (
         <div className="flex h-36 items-center justify-center text-center text-xs text-muted-foreground">
           No hay piezas publicadas asociadas a guiones con formato en este período.
