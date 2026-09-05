@@ -37,12 +37,15 @@ export function ContentFormatPerformanceChart({
       {data.length ? (
         <ChartContainer
           config={chartConfig}
-          className="mx-auto size-[140px]"
+          className="mx-auto h-[180px] w-full max-w-[22rem]"
           aria-label="Comparativa de vistas por formato"
         >
-          <RadarChart accessibilityLayer data={data}>
+          <RadarChart accessibilityLayer data={data} outerRadius={60}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-            <PolarAngleAxis dataKey="format" />
+            <PolarAngleAxis
+              dataKey="format"
+              tick={{ fill: "var(--chart-label)", fontSize: 10 }}
+            />
             <PolarGrid />
             <Radar
               dataKey="views"
