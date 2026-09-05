@@ -12,19 +12,23 @@ import type { DashboardOverview } from "@/lib/types";
 const chartConfig = {
   views: {
     label: "Vistas",
-    color: "var(--chart-1)",
+    color: "var(--chart-format-performance)",
   },
 } satisfies ChartConfig;
+
+const HIDDEN_FORMATS = new Set(["Reel", "Historia"]);
 
 export function ContentFormatPerformanceChart({
   performance,
 }: {
   performance: DashboardOverview["contentFormatPerformance"];
 }) {
-  const data = performance.views.map((entry) => ({
-    format: entry.format,
-    views: entry.value ?? 0,
-  }));
+  const data = performance.views
+    .filter((entry) => !HIDDEN_FORMATS.has(entry.format))
+    .map((entry) => ({
+      format: entry.format,
+      views: entry.value ?? 0,
+    }));
 
   return (
     <section className="min-w-0 border-t border-border p-4 md:border-l">
@@ -33,14 +37,19 @@ export function ContentFormatPerformanceChart({
       {data.length ? (
         <ChartContainer
           config={chartConfig}
-          className="mx-auto aspect-square max-h-[250px]"
+          className="mx-auto size-[140px]"
           aria-label="Comparativa de vistas por formato"
         >
           <RadarChart accessibilityLayer data={data}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
             <PolarAngleAxis dataKey="format" />
             <PolarGrid />
-            <Radar dataKey="views" fill="var(--color-views)" fillOpacity={0.6} />
+            <Radar
+              dataKey="views"
+              stroke="var(--color-views)"
+              fill="var(--color-views)"
+              fillOpacity={0.6}
+            />
           </RadarChart>
         </ChartContainer>
       ) : (
