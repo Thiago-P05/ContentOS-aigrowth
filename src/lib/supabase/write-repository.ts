@@ -1,4 +1,5 @@
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
+import { bumpDashboardCacheGeneration } from "@/lib/cache/read-cache";
 import { env } from "@/lib/env";
 import type { NormalizedCompetitorPostInput, NormalizedCompetitorProfileInput } from "@/lib/competition/types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -157,6 +158,7 @@ export async function createContentScript(input: ScriptInput = {}): Promise<Cont
   } as never;
   const { data, error } = await supabase.from("content_scripts").insert(payload).select("*").single();
   assertNoError(error);
+  await bumpDashboardCacheGeneration();
   return toContentScript(data as unknown as ContentScriptRow);
 }
 
@@ -182,6 +184,9 @@ export async function updateContentScript(scriptId: string, input: ScriptInput):
     .select("*")
     .maybeSingle();
   assertNoError(error);
+  if (data) {
+    await bumpDashboardCacheGeneration();
+  }
   return data ? toContentScript(data as unknown as ContentScriptRow) : null;
 }
 
@@ -242,7 +247,11 @@ export async function deleteContentScript(scriptId: string) {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase.from("content_scripts").delete().eq("id", scriptId).select("id");
   assertNoError(error);
-  return (data ?? []).length > 0;
+  const deleted = (data ?? []).length > 0;
+  if (deleted) {
+    await bumpDashboardCacheGeneration();
+  }
+  return deleted;
 }
 
 export async function upsertPlatformConnection(input: {

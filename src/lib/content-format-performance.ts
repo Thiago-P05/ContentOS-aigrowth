@@ -1,4 +1,3 @@
-import { getContentKind } from "@/lib/content-media";
 import type { ContentListItem } from "@/lib/types";
 
 export const CONTENT_FORMAT_METRICS = ["views", "comments", "reach"] as const;
@@ -20,6 +19,11 @@ type FormatAggregate = {
   metrics: Record<ContentFormatMetric, { value: number; observedItemCount: number }>;
 };
 
+export type ContentScriptFormatAssociation = {
+  contentItemId: string;
+  format: string | null;
+};
+
 function createAggregate(): FormatAggregate {
   return {
     itemCount: 0,
@@ -33,11 +37,23 @@ function createAggregate(): FormatAggregate {
 
 export function buildContentFormatPerformance(
   items: ContentListItem[],
+  scriptFormats: ContentScriptFormatAssociation[],
 ): ContentFormatPerformance {
   const byFormat = new Map<string, FormatAggregate>();
+  const formatByContentItemId = new Map(
+    scriptFormats.map((association) => [
+      association.contentItemId,
+      association.format?.trim() || null,
+    ]),
+  );
 
   for (const item of items) {
-    const format = item.contentFormat?.trim() || getContentKind(item.platform, item.rawPayload);
+    const format = formatByContentItemId.get(item.id);
+
+    if (!format) {
+      continue;
+    }
+
     const aggregate = byFormat.get(format) ?? createAggregate();
     aggregate.itemCount += 1;
 

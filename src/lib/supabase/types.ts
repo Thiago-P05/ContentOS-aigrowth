@@ -79,6 +79,11 @@ export type ScriptWorkflowColumnRow = {
   updated_at: string;
 };
 
+export type ContentScriptFormatRow = Pick<
+  ContentScriptRow,
+  "source_content_item_id" | "format"
+>;
+
 export type SnapshotRow = {
   id: string;
   content_item_id: string;

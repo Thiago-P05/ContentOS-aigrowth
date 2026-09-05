@@ -60,6 +60,7 @@ import {
   fetchContentLibraryRows,
   fetchContentRows,
   fetchContentScriptRow,
+  fetchContentScriptFormatRows,
   fetchContentScriptRows,
   fetchScriptWorkflowColumnRows,
   fetchInsightRowByContentItem,
@@ -1263,6 +1264,18 @@ async function getDashboardOverviewUncached(
     ? null
     : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
   const filteredCatalog = filterCatalogByRange(allCatalog, range, selectedAnchor);
+  let scriptFormatRows = [] as Awaited<ReturnType<typeof fetchContentScriptFormatRows>>;
+
+  try {
+    timer.start("script-formats");
+    scriptFormatRows = await fetchContentScriptFormatRows(filteredCatalog.map((item) => item.id));
+    timer.end("script-formats", { rows: scriptFormatRows.length });
+  } catch (error) {
+    timer.end("script-formats", { error: true });
+    if (!isRecoverableSetupError(error) && !isTransientSupabaseError(error)) {
+      throw error;
+    }
+  }
 
   const totalViews = filteredCatalog.reduce((sum, item) => {
     return sum + (metricValue(item.latestMetrics, "views", "viewCount", "reach") ?? 0);
@@ -1930,7 +1943,12 @@ async function getDashboardOverviewUncached(
     performanceAvailability,
     platformBreakdown,
     performanceSeries,
-    contentFormatPerformance: buildContentFormatPerformance(filteredCatalog),
+    contentFormatPerformance: buildContentFormatPerformance(
+      filteredCatalog,
+      scriptFormatRows.flatMap((row) => row.source_content_item_id
+        ? [{ contentItemId: row.source_content_item_id, format: row.format }]
+        : []),
+    ),
     topContent: topContentCatalog,
     recentComments,
     lastSyncRuns: [],
