@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildContentFormatPerformance } from "@/lib/content-format-performance";
+import { SCRIPT_FORMATS } from "@/lib/scripts";
 import type { ContentListItem } from "@/lib/types";
 
 function item(overrides: Partial<ContentListItem>): ContentListItem {
@@ -74,12 +75,16 @@ describe("buildContentFormatPerformance", () => {
     ]);
   });
 
-  it("keeps known script formats visible when they have no published metrics", () => {
-    const performance = buildContentFormatPerformance([], [], ["Talking head", "Video y pantalla"]);
+  it("keeps every canonical script format visible when it has no published metrics", () => {
+    const performance = buildContentFormatPerformance([], [], [...SCRIPT_FORMATS]);
 
-    expect(performance.views).toEqual([
-      { format: "Talking head", value: null, itemCount: 0, observedItemCount: 0 },
-      { format: "Video y pantalla", value: null, itemCount: 0, observedItemCount: 0 },
-    ]);
+    expect(performance.views).toEqual(
+      SCRIPT_FORMATS.map((format) => ({
+        format,
+        value: null,
+        itemCount: 0,
+        observedItemCount: 0,
+      })),
+    );
   });
 });

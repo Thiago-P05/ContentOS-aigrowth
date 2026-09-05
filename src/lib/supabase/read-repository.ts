@@ -107,7 +107,7 @@ import type {
   SyncRun,
   TextAsset,
 } from "@/lib/types";
-import type { ScriptStatus } from "@/lib/scripts";
+import { SCRIPT_FORMATS, type ScriptStatus } from "@/lib/scripts";
 import type { SnapshotRow } from "@/lib/supabase/types";
 import type {
   CompetitionAnalysisDetail,
@@ -1948,7 +1948,13 @@ async function getDashboardOverviewUncached(
       scriptFormatRows.flatMap((row) => row.source_content_item_id
         ? [{ contentItemId: row.source_content_item_id, format: row.format }]
         : []),
-      scriptFormatRows.map((row) => row.format ?? ""),
+      [...new Set([
+        ...SCRIPT_FORMATS,
+        ...scriptFormatRows.flatMap((row) => {
+          const format = row.format?.trim();
+          return format ? [format] : [];
+        }),
+      ])],
     ),
     topContent: topContentCatalog,
     recentComments,
