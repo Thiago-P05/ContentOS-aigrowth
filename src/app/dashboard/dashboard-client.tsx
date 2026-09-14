@@ -59,6 +59,16 @@ const AccountViewsChart = dynamic(
   },
 );
 
+const ContentFormatPerformanceChart = dynamic(
+  () =>
+    import("@/components/content-format-performance-chart").then(
+      (mod) => mod.ContentFormatPerformanceChart,
+    ),
+  {
+    loading: () => <ChartSkeleton className="h-[200px]" />,
+  },
+);
+
 const ContentDataTable = dynamic(
   () =>
     import("@/components/content-data-table").then(
@@ -208,6 +218,7 @@ export function DashboardClient({
             enabled={overview.configured}
             platform={activePlatform}
             connectionId={overview.selectedConnectionId}
+            mode="dashboard"
             label="Sync"
           />
         </div>
@@ -231,7 +242,7 @@ export function DashboardClient({
         />
 
         {/* Secondary charts row */}
-        <div className="grid grid-cols-1 border-t border-border md:grid-cols-3">
+        <div className="grid grid-cols-1 border-t border-border md:grid-cols-4">
           <PlatformSplitChart
             performanceTotals={overview.performanceTotals}
             platform={activePlatform}
@@ -249,6 +260,7 @@ export function DashboardClient({
             selectedConnectionId={overview.selectedConnectionId}
             connectionViewTotals={overview.connectionViewTotals}
           />
+          <ContentFormatPerformanceChart performance={overview.contentFormatPerformance} />
         </div>
 
         {/* Posts table */}

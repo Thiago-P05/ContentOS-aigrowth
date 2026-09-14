@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarDays, Check, Expand, LoaderCircle, Minimize2, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
 import { formatAccountName } from "@/lib/format";
-import { SCRIPT_FORMATS, SCRIPT_STATUSES, SCRIPT_STATUS_LABELS, normalizeScriptDocument } from "@/lib/scripts";
+import { SCRIPT_FORMATS, normalizeScriptDocument, type ScriptWorkflowColumn } from "@/lib/scripts";
 import type { ContentScript, PlatformConnection } from "@/lib/types";
 
 function localDate(value: string | null) {
@@ -21,34 +21,46 @@ export function ScriptDrawer({
   script,
   connections,
   contentItems = [],
+  associatedContentItemIds = [],
+  workflowColumns,
   onClose,
   onSave,
+  onChangePublishedContent,
   onDelete,
 }: {
   script: ContentScript | null;
   connections: PlatformConnection[];
   contentItems?: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
+  associatedContentItemIds?: string[];
+  workflowColumns: ScriptWorkflowColumn[];
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
+  onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   if (!script) return null;
-  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} onClose={onClose} onSave={onSave} onDelete={onDelete} />;
+  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} associatedContentItemIds={associatedContentItemIds} workflowColumns={workflowColumns} onClose={onClose} onSave={onSave} onChangePublishedContent={onChangePublishedContent} onDelete={onDelete} />;
 }
 
 function ScriptDrawerContent({
   script,
   connections,
   contentItems,
+  associatedContentItemIds,
+  workflowColumns,
   onClose,
   onSave,
+  onChangePublishedContent,
   onDelete,
 }: {
   script: ContentScript;
   connections: PlatformConnection[];
   contentItems: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
+  associatedContentItemIds: string[];
+  workflowColumns: ScriptWorkflowColumn[];
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
+  onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<ContentScript>(() => ({ ...script, document: normalizeScriptDocument(script.document) }));
@@ -57,33 +69,63 @@ function ScriptDrawerContent({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [isChangingPublishedContent, setIsChangingPublishedContent] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const savedFingerprint = useRef(JSON.stringify(script));
-  const pendingFingerprint = useRef<string | null>(null);
+  const latestDraft = useRef(draft);
+  const savePromise = useRef<Promise<boolean> | null>(null);
+  const saveLatestDraftRef = useRef<() => Promise<boolean>>(async () => false);
 
-  useEffect(() => {
-    const fingerprint = JSON.stringify(draft);
-    if (savedFingerprint.current === fingerprint || pendingFingerprint.current === fingerprint) return;
+  const saveLatestDraft = useCallback(async () => {
+    if (savePromise.current) {
+      return savePromise.current;
+    }
 
-    pendingFingerprint.current = fingerprint;
+    const snapshot = latestDraft.current;
+    const fingerprint = JSON.stringify(snapshot);
 
-    const timeout = window.setTimeout(async () => {
+    if (savedFingerprint.current === fingerprint) {
+      return true;
+    }
+
+    const pendingSave = (async () => {
       setSaveState("saving");
+
       try {
-        await onSave(draft);
+        await onSave(snapshot);
         savedFingerprint.current = fingerprint;
         setSaveState("saved");
-      } catch {
+        return true;
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "No se pudo guardar el guion.");
         setSaveState("error");
-      } finally {
-        if (pendingFingerprint.current === fingerprint) pendingFingerprint.current = null;
+        return false;
       }
-    }, 700);
+    })();
 
-    return () => {
-      window.clearTimeout(timeout);
-      if (pendingFingerprint.current === fingerprint) pendingFingerprint.current = null;
-    };
-  }, [draft, onSave]);
+    savePromise.current = pendingSave;
+    const saved = await pendingSave;
+
+    if (savePromise.current === pendingSave) {
+      savePromise.current = null;
+    }
+
+    return saved && savedFingerprint.current !== JSON.stringify(latestDraft.current)
+      ? saveLatestDraftRef.current()
+      : saved;
+  }, [onSave]);
+
+  useEffect(() => {
+    saveLatestDraftRef.current = saveLatestDraft;
+  }, [saveLatestDraft]);
+
+  useEffect(() => {
+    if (savedFingerprint.current === JSON.stringify(draft)) return;
+
+    const timeout = window.setTimeout(() => void saveLatestDraft(), 700);
+
+    return () => window.clearTimeout(timeout);
+  }, [draft, saveLatestDraft]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -92,20 +134,27 @@ function ScriptDrawerContent({
           if (!deleting) setIsDeleteDialogOpen(false);
           return;
         }
-        onClose();
+          void saveLatestDraft().then((saved) => {
+            if (saved) onClose();
+          });
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        void onSave(draft);
+        void saveLatestDraft();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [deleting, draft, isDeleteDialogOpen, onClose, onSave]);
+  }, [deleting, isDeleteDialogOpen, onClose, saveLatestDraft]);
 
   const update = (patch: Partial<ContentScript>) => {
+    setSaveError(null);
     setSaveState("idle");
-    setDraft((current) => ({ ...current, ...patch }));
+    setDraft((current) => {
+      const next = { ...current, ...patch };
+      latestDraft.current = next;
+      return next;
+    });
   };
 
   const scheduledDate = draft.scheduledAt ? new Date(`${localDate(draft.scheduledAt)}T12:00:00`) : undefined;
@@ -129,14 +178,41 @@ function ScriptDrawerContent({
     update({ targetConnectionIds, targetPlatforms });
   };
 
-  const saveNow = async () => {
-    setSaveState("saving");
-    try {
-      await onSave(draft);
-      savedFingerprint.current = JSON.stringify(draft);
-      setSaveState("saved");
-    } catch {
+  const saveNow = saveLatestDraft;
+  const selectableContentItems = contentItems.filter(
+    (item) => item.id === draft.sourceContentItemId || !associatedContentItemIds.includes(item.id),
+  );
+
+  const changePublishedContent = async (contentItemId: string | null) => {
+    if (contentItemId === draft.sourceContentItemId) return;
+    if (!onChangePublishedContent) {
+      setSaveError("No se puede cambiar la pieza publicada desde este contexto.");
       setSaveState("error");
+      return;
+    }
+    if (!(await saveLatestDraft())) return;
+
+    setIsChangingPublishedContent(true);
+    setSaveError(null);
+    try {
+      const saved = await onChangePublishedContent(draft.id, contentItemId);
+      if (!saved) throw new Error("No se pudo actualizar la pieza publicada.");
+      const nextDraft = { ...latestDraft.current, sourceContentItemId: saved.sourceContentItemId };
+      latestDraft.current = nextDraft;
+      savedFingerprint.current = JSON.stringify(nextDraft);
+      setDraft(nextDraft);
+      setSaveState("saved");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo actualizar la pieza publicada.");
+      setSaveState("error");
+    } finally {
+      setIsChangingPublishedContent(false);
+    }
+  };
+
+  const closeAfterSaving = async () => {
+    if (await saveLatestDraft()) {
+      onClose();
     }
   };
 
@@ -160,8 +236,8 @@ function ScriptDrawerContent({
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line bg-surface/60 px-5 py-3">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            {saveState === "saving" ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            {saveState === "saving" ? "Guardando" : saveState === "error" ? "No se pudo guardar" : saveState === "saved" ? "Guardado" : "Guion"}
+            {saveState === "saving" || isChangingPublishedContent ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+            <span role={saveState === "error" ? "alert" : "status"}>{saveState === "saving" || isChangingPublishedContent ? "Guardando" : saveState === "error" ? saveError ?? "No se pudo guardar" : saveState === "saved" ? "Guardado" : "Guion"}</span>
           </div>
           <div className="flex items-center gap-1">
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsExpanded((current) => !current)} aria-label={isExpanded ? "Reducir editor" : "Expandir editor"}>
@@ -170,7 +246,7 @@ function ScriptDrawerContent({
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsDeleteDialogOpen(true)} disabled={deleting} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
               <Trash2 className="size-4" />
             </Button>
-            <Button type="button" variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar editor">
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => void closeAfterSaving()} aria-label="Cerrar editor">
               <X className="size-4" />
             </Button>
           </div>
@@ -188,8 +264,8 @@ function ScriptDrawerContent({
 
             <div className="mt-7 grid gap-x-5 gap-y-3 border-y border-line py-5 text-sm sm:grid-cols-[128px_1fr]">
               <span className="text-muted-foreground">Estado</span>
-              <select value={draft.status} onChange={(event) => update({ status: event.target.value as ContentScript["status"] })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
-                {SCRIPT_STATUSES.map((status) => <option key={status} value={status}>{SCRIPT_STATUS_LABELS[status]}</option>)}
+              <select value={draft.workflowColumnId} onChange={(event) => update({ workflowColumnId: event.target.value })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
+                {workflowColumns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
               </select>
 
               <span className="text-muted-foreground">Redes destino</span>
@@ -240,10 +316,10 @@ function ScriptDrawerContent({
               <datalist id="script-formats">{SCRIPT_FORMATS.map((format) => <option key={format} value={format} />)}</datalist>
 
               <span className="text-muted-foreground">Pieza publicada</span>
-              <select value={draft.sourceContentItemId ?? ""} onChange={(event) => update({ sourceContentItemId: event.target.value || null })} className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
-                <option value="">Sin asociar</option>
-                {contentItems.map((item) => <option key={item.id} value={item.id}>{item.platform} - {(item.title ?? item.caption ?? "Contenido sin titulo").slice(0, 90)}</option>)}
-              </select>
+               <select value={draft.sourceContentItemId ?? ""} onChange={(event) => void changePublishedContent(event.target.value || null)} disabled={isChangingPublishedContent} className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-60">
+                 <option value="">Sin asociar</option>
+                 {selectableContentItems.map((item) => <option key={item.id} value={item.id}>{item.platform} - {(item.title ?? item.caption ?? "Contenido sin titulo").slice(0, 90)}</option>)}
+               </select>
 
               <span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="size-3.5" />Publicacion</span>
               <div className="flex flex-wrap items-center gap-2">

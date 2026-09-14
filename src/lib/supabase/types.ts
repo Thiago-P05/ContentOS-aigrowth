@@ -13,6 +13,7 @@ import type {
   ScriptDocument,
   ScriptStatus,
   ScriptTargetPlatform,
+  ScriptWorkflowColumn,
   TextSourceType,
   TranscriptionStatus,
 } from "@/lib/types";
@@ -54,6 +55,7 @@ export type ContentScriptRow = {
   title: string;
   document: ScriptDocument;
   status: ScriptStatus;
+  workflow_column_id: string;
   format: string | null;
   scheduled_at: string | null;
   source_content_item_id: string | null;
@@ -65,6 +67,22 @@ export type ContentScriptRow = {
   created_at: string;
   updated_at: string;
 };
+
+export type ScriptWorkflowColumnRow = {
+  id: string;
+  name: string;
+  position: number;
+  lifecycle: ScriptWorkflowColumn["lifecycle"];
+  is_default: boolean;
+  legacy_status: ScriptStatus | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ContentScriptFormatRow = Pick<
+  ContentScriptRow,
+  "source_content_item_id" | "format"
+>;
 
 export type SnapshotRow = {
   id: string;

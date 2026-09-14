@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ContentPreviewAsset } from "@/lib/content-media";
 
@@ -37,6 +37,21 @@ function PreviewCard({
   portrait?: boolean;
 }) {
   const isVideo = isVideoAsset(asset);
+  const [previewSource, setPreviewSource] = useState<"media" | "thumbnail" | "unavailable">(
+    asset.mediaUrl ? "media" : asset.thumbnailUrl ? "thumbnail" : "unavailable",
+  );
+
+  const previewUrl =
+    previewSource === "media"
+      ? asset.mediaUrl
+      : previewSource === "thumbnail"
+        ? asset.thumbnailUrl
+        : null;
+  const showFallback = () => {
+    setPreviewSource((current) =>
+      current === "media" && asset.thumbnailUrl ? "thumbnail" : "unavailable",
+    );
+  };
   const frameClass = portrait
     ? "mx-auto w-full max-w-[44rem]"
     : "w-full";
@@ -58,27 +73,29 @@ function PreviewCard({
       <div
         className={`flex items-center justify-center bg-[radial-gradient(circle_at_top,var(--glass-highlight),transparent_58%)] px-5 py-5 ${mediaWrapperClass}`}
       >
-        {isVideo && asset.mediaUrl ? (
+        {isVideo && previewSource === "media" && asset.mediaUrl ? (
           <video
             controls
             muted
             playsInline
             preload="metadata"
             poster={asset.thumbnailUrl ?? undefined}
+            onError={showFallback}
             className={`mx-auto max-w-full rounded-sm object-contain ${mediaClass}`}
           >
             <source src={asset.mediaUrl} />
           </video>
-        ) : asset.mediaUrl || asset.thumbnailUrl ? (
+        ) : previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={asset.mediaUrl ?? asset.thumbnailUrl ?? ""}
+            src={previewUrl}
             alt={alt}
+            onError={showFallback}
             className={`mx-auto max-w-full rounded-sm object-contain ${mediaClass}`}
           />
         ) : (
           <div className="px-6 text-center text-body text-muted-foreground">
-            La plataforma no devolvio una media utilizable para esta lamina.
+            No se pudo cargar esta preview. Volvé a sincronizar para actualizar la URL de media.
           </div>
         )}
       </div>
@@ -146,7 +163,10 @@ export function ContentPreview({
       )}
       <div className={containerClass} ref={scrollRef}>
         {assets.map((asset, index) => (
-          <div key={asset.id} className={isCarousel ? "min-w-full snap-center" : undefined}>
+          <div
+            key={`${asset.id}:${asset.mediaUrl ?? ""}:${asset.thumbnailUrl ?? ""}`}
+            className={isCarousel ? "min-w-full snap-center" : undefined}
+          >
           <PreviewCard
             asset={asset}
             alt={`${title} - vista previa ${index + 1}`}

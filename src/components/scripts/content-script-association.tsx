@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FilePenLine, Link2, LoaderCircle, PanelsTopLeft, Unlink } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SCRIPT_FORMATS, SCRIPT_STATUS_LABELS } from "@/lib/scripts";
+import { SCRIPT_FORMATS } from "@/lib/scripts";
 import type { ContentScript } from "@/lib/types";
 
 export function ContentScriptAssociation({
@@ -22,36 +23,39 @@ export function ContentScriptAssociation({
     () => initialScripts.find((script) => script.sourceContentItemId === contentItemId)?.id ?? "",
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [associationError, setAssociationError] = useState<string | null>(null);
   const [selectedFormat, setSelectedFormat] = useState(contentFormat ?? "");
   const [isSavingFormat, setIsSavingFormat] = useState(false);
   const linkedScript = scripts.find((script) => script.id === linkedScriptId) ?? null;
+  const router = useRouter();
   const availableScripts = scripts.filter(
     (script) => !script.sourceContentItemId || script.sourceContentItemId === contentItemId,
   );
 
-  const updateScript = async (scriptId: string, sourceContentItemId: string | null) => {
-    const response = await fetch(`/api/scripts/${scriptId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sourceContentItemId }),
-    });
-    if (!response.ok) throw new Error("No se pudo actualizar el guion asociado.");
-    return response.json() as Promise<ContentScript>;
-  };
-
   const changeAssociation = async (nextScriptId: string) => {
     if (nextScriptId === linkedScriptId) return;
+    setAssociationError(null);
     setIsSaving(true);
     try {
-      if (linkedScriptId) {
-        const detached = await updateScript(linkedScriptId, null);
-        setScripts((current) => current.map((script) => (script.id === detached.id ? detached : script)));
+      const response = await fetch(`/api/content/${contentItemId}/script-association`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scriptId: nextScriptId || null,
+          expectedCurrentScriptId: linkedScriptId || null,
+        }),
+      });
+      const payload = await response.json().catch(() => null) as { error?: string; scripts?: ContentScript[] } | null;
+      if (!response.ok || !payload?.scripts) {
+        throw new Error(payload?.error ?? "No se pudo actualizar el guion asociado.");
       }
-      if (nextScriptId) {
-        const linked = await updateScript(nextScriptId, contentItemId);
-        setScripts((current) => current.map((script) => (script.id === linked.id ? linked : script)));
-      }
+
+      const changedScripts = new Map(payload.scripts.map((script) => [script.id, script]));
+      setScripts((current) => current.map((script) => changedScripts.get(script.id) ?? script));
       setLinkedScriptId(nextScriptId);
+      router.refresh();
+    } catch (error) {
+      setAssociationError(error instanceof Error ? error.message : "No se pudo actualizar el guion asociado.");
     } finally {
       setIsSaving(false);
     }
@@ -112,7 +116,7 @@ export function ContentScriptAssociation({
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
         <Select value={linkedScriptId || "none"} onValueChange={(value) => void changeAssociation(value === "none" ? "" : value)} disabled={isSaving}>
           <SelectTrigger className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
-          <SelectContent position="popper"><SelectGroup><SelectItem value="none">Sin guion asociado</SelectItem>{availableScripts.map((script) => <SelectItem key={script.id} value={script.id}>{script.title} ({SCRIPT_STATUS_LABELS[script.status]})</SelectItem>)}</SelectGroup></SelectContent>
+          <SelectContent position="popper"><SelectGroup><SelectItem value="none">Sin guion asociado</SelectItem>{availableScripts.map((script) => <SelectItem key={script.id} value={script.id}>{script.title}</SelectItem>)}</SelectGroup></SelectContent>
         </Select>
         {linkedScriptId ? (
           <Button type="button" variant="outline" onClick={() => void changeAssociation("")} disabled={isSaving}>
@@ -122,6 +126,7 @@ export function ContentScriptAssociation({
         ) : null}
         {isSaving ? <span className="flex items-center gap-2 self-center text-body-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Guardando</span> : null}
         </div>
+        {associationError ? <p role="alert" className="mt-3 text-body-sm text-destructive">{associationError}</p> : null}
         {!availableScripts.length ? <p className="mt-3 flex items-center gap-1.5 text-body-sm text-muted-foreground"><Link2 className="size-3.5" />Creá un guion primero para poder asociarlo.</p> : null}
       </div>
     </section>

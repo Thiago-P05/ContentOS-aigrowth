@@ -18,6 +18,7 @@ export const scriptInputSchema = z.object({
   title: z.string().max(250).optional(),
   document: z.object({ blocks: z.array(blockSchema).length(1), images: z.array(imageSchema).max(20).default([]) }).optional(),
   status: z.enum(["future", "idea", "drafting", "ready", "created", "edited", "scheduled", "uploaded"]).optional(),
+  workflowColumnId: z.uuid().optional(),
   format: z.string().max(100).nullable().optional(),
   scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
   sourceContentItemId: z.uuid().nullable().optional(),
@@ -30,3 +31,7 @@ export const scriptInputSchema = z.object({
   (value) => !value.targetConnectionIds || new Set(value.targetConnectionIds).size === value.targetConnectionIds.length,
   { message: "Las cuentas no pueden repetirse.", path: ["targetConnectionIds"] },
 );
+
+export const scriptWorkflowColumnSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+});

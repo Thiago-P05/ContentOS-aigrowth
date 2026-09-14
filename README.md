@@ -759,7 +759,7 @@ El sync se dispara desde:
 - UI (`SyncButton`)
 - API (`POST /api/sync/run`)
 - CLI (`scripts/run-sync.ts`)
-- tarea programada (`register-weekly-sync.ps1`)
+- Vercel Cron (`GET /api/sync/cron`, diariamente a las 23:00 ART)
 
 ## Pipeline conceptual
 
@@ -887,10 +887,11 @@ Definidos en `package.json`:
 - `pnpm lint`
 - `pnpm typecheck`
 - `pnpm test`
+- `pnpm turbo:check`
+- `pnpm turbo:build`
 - `pnpm sync:dashboard`
 - `pnpm sync:ai`
 - `pnpm sync:run`
-- `pnpm task:register`
 - `pnpm reanalyze:april`
 
 ## Explicación de cada uno
@@ -923,6 +924,14 @@ Corre TypeScript sin emitir archivos.
 
 Corre Vitest con cobertura.
 
+### `turbo:check`
+
+Ejecuta lint, typecheck y tests mediante Turborepo, reutilizando cache local cuando las entradas no cambiaron.
+
+### `turbo:build`
+
+Genera la build de producción mediante Turborepo.
+
 ### `sync:dashboard`
 
 Ejecuta el refresh de métricas/dashboard desde CLI.
@@ -934,10 +943,6 @@ Backfill/reproceso de análisis IA.
 ### `sync:run`
 
 Sync completo desde CLI.
-
-### `task:register`
-
-Registra una tarea de Windows para sync semanal.
 
 ### `reanalyze:april`
 

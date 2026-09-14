@@ -1,40 +1,71 @@
 "use client";
 
-import { CalendarDays, Columns3, Filter, LayoutList, Plus, Search, SlidersHorizontal, UsersRound, X } from "lucide-react";
-import { startTransition, useDeferredValue, useState } from "react";
+import { ArrowDown, CalendarDays, Columns3, Filter, LayoutList, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { startTransition, useDeferredValue, useEffect, useState, type DragEvent } from "react";
 import { format as formatCalendarDate } from "date-fns";
 import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
+import { WorkflowColumnManager } from "@/components/scripts/workflow-column-manager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatAccountName } from "@/lib/format";
-import { SCRIPT_STATUSES, SCRIPT_STATUS_LABELS } from "@/lib/scripts";
-import type { ContentLibraryItem, ContentScript, PlatformConnection } from "@/lib/types";
+import type { ScriptWorkflowColumn } from "@/lib/scripts";
+import type { ContentScript, PlatformConnection } from "@/lib/types";
 
 type WorkspaceView = "table" | "kanban";
+type ScriptSortKey = "title" | "workflow" | "format" | "creator" | "scheduledAt" | "updatedAt";
+type ScriptSort = { key: ScriptSortKey; direction: "asc" | "desc" };
+
+const textCollator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
 
 function formatDate(value: string | null) {
   if (!value) return "Sin fecha";
   return new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
 }
 
-function StatusBadge({ status }: { status: ContentScript["status"] }) {
-  const statusClasses: Record<ContentScript["status"], string> = {
-    future: "border-slate-400/35 bg-slate-500/10 text-slate-600 dark:text-slate-300",
-    idea: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-    drafting: "border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-    ready: "border-cyan-500/35 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
-    created: "border-pink-500/35 bg-pink-500/10 text-pink-700 dark:text-pink-300",
-    edited: "border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
-    scheduled: "border-orange-500/35 bg-orange-500/10 text-orange-700 dark:text-orange-300",
-    uploaded: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  };
-  return <Badge className={`font-medium ${statusClasses[status]}`}>{SCRIPT_STATUS_LABELS[status]}</Badge>;
+const STATUS_BADGE_CLASSES: Record<NonNullable<ScriptWorkflowColumn["legacyStatus"]>, string> = {
+  future: "border-line bg-surface text-secondary-foreground",
+  idea: "border-primary/20 bg-primary/10 text-primary",
+  drafting: "border-warning/20 bg-warning/10 text-warning",
+  ready: "border-success/20 bg-success/10 text-success",
+  created: "border-primary/20 bg-primary/10 text-primary",
+  edited: "border-line bg-secondary text-secondary-foreground",
+  scheduled: "border-warning/20 bg-warning/10 text-warning",
+  uploaded: "border-success/20 bg-success/10 text-success",
+};
+
+const FORMAT_BADGE_CLASSES: Record<string, string> = {
+  Reel: "border-primary/20 bg-primary/10 text-primary",
+  Carrusel: "border-warning/20 bg-warning/10 text-warning",
+  Historia: "border-success/20 bg-success/10 text-success",
+  "Video y pantalla": "border-destructive/20 bg-destructive/10 text-destructive",
+  POV: "border-line bg-secondary text-secondary-foreground",
+  Entrevista: "border-primary/20 bg-primary/10 text-primary",
+  "Talking head": "border-warning/20 bg-warning/10 text-warning",
+  Texto: "border-line bg-surface text-secondary-foreground",
+};
+
+function StatusBadge({ column }: { column: ScriptWorkflowColumn | undefined }) {
+  const className = column?.legacyStatus
+    ? STATUS_BADGE_CLASSES[column.legacyStatus]
+    : "border-line bg-surface text-secondary-foreground";
+
+  return <Badge className={`h-5 rounded-full border px-1.5 text-[10px] ${className}`}>{column?.name ?? "Sin columna"}</Badge>;
+}
+
+function FormatBadge({ format }: { format: string | null }) {
+  const className = format ? FORMAT_BADGE_CLASSES[format] ?? "border-line bg-surface text-secondary-foreground" : "border-line bg-surface text-secondary-foreground";
+
+  return <Badge className={`h-5 rounded-full border px-1.5 text-[10px] ${className}`}>{format ?? "Sin formato"}</Badge>;
+}
+
+function getCreatorLabel(script: ContentScript) {
+  const creatorName = script.creatorName?.trim() || script.creatorAgentId?.trim();
+  return creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual");
 }
 
 function ScriptPlatforms({ script }: { script: ContentScript }) {
@@ -51,14 +82,82 @@ function ScriptPlatforms({ script }: { script: ContentScript }) {
   );
 }
 
-function FilterSelect({ value, onValueChange, options }: { value: string; onValueChange: (value: string) => void; options: Array<{ value: string; label: string }> }) {
+function FilterMultiSelect({
+  label,
+  selected,
+  onSelectionChange,
+  options,
+}: {
+  label: string;
+  selected: string[];
+  onSelectionChange: (value: string[]) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  const selectedLabels = options.filter((option) => selected.includes(option.value)).map((option) => option.label);
+  const buttonLabel = selectedLabels.length === 0
+    ? label
+    : selectedLabels.length === 1
+      ? selectedLabels[0]
+      : `${selectedLabels.length} seleccionados`;
+
+  const toggle = (value: string) => {
+    onSelectionChange(selected.includes(value)
+      ? selected.filter((item) => item !== value)
+      : [...selected, value]);
+  };
+
   return (
-    <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger size="sm"><SelectValue /></SelectTrigger>
-      <SelectContent position="popper"><SelectGroup>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
-    </Select>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm" className="max-w-48 justify-between gap-2 font-normal" aria-label={label}>
+          <span className="truncate">{buttonLabel}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-56 p-2">
+        <div className="space-y-1" role="group" aria-label={label}>
+          {options.map((option) => (
+            <label key={option.value} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-foreground hover:bg-surface">
+              <input type="checkbox" checked={selected.includes(option.value)} onChange={() => toggle(option.value)} className="size-3.5 accent-primary" />
+              <span className="min-w-0 truncate">{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
+
+function SortHeader({
+  label,
+  sort,
+  sortKey,
+  onSort,
+  className,
+}: {
+  label: string;
+  sort: ScriptSort;
+  sortKey: ScriptSortKey;
+  onSort: (key: ScriptSortKey) => void;
+  className?: string;
+}) {
+  const isActive = sort.key === sortKey;
+  return (
+    <TableHead className={className} aria-sort={isActive ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => onSort(sortKey)} className="inline-flex items-center gap-1 text-left hover:text-foreground">
+        {label}
+        <ArrowDown className={`size-3 transition-transform ${isActive && sort.direction === "asc" ? "rotate-180 text-foreground" : isActive ? "text-foreground" : "text-muted-foreground"}`} aria-hidden />
+      </button>
+    </TableHead>
+  );
+}
+
+type ScriptContentItem = {
+  id: string;
+  title: string | null;
+  caption: string | null;
+  platform: string;
+  publishedAt: string;
+};
 
 function FilterDatePicker({ label, value, onValueChange }: { label: string; value: string; onValueChange: (value: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -76,38 +175,112 @@ function FilterDatePicker({ label, value, onValueChange }: { label: string; valu
   );
 }
 
-export function ScriptsWorkspace({ initialScripts, connections, contentItems }: { initialScripts: ContentScript[]; connections: PlatformConnection[]; contentItems: ContentLibraryItem[] }) {
+export function ScriptsWorkspace({ initialScripts, connections, contentItems, workflowColumns: initialWorkflowColumns }: { initialScripts: ContentScript[]; connections: PlatformConnection[]; contentItems: ScriptContentItem[]; workflowColumns: ScriptWorkflowColumn[] }) {
   const [scripts, setScripts] = useState(initialScripts);
+  const [workflowColumns, setWorkflowColumns] = useState(initialWorkflowColumns);
+  const [visibleColumnIds, setVisibleColumnIds] = useState(() => new Set(initialWorkflowColumns.map((column) => column.id)));
   const [selectedScriptId, setSelectedScriptId] = useState<string | null>(null);
   const [view, setView] = useState<WorkspaceView>("table");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const [status, setStatus] = useState<"all" | ContentScript["status"]>("all");
-  const [platform, setPlatform] = useState<"all" | "instagram" | "tiktok" | "youtube" | "linkedin">("all");
-  const [connectionId, setConnectionId] = useState("all");
-  const [format, setFormat] = useState("all");
-  const [creator, setCreator] = useState("all");
+  const [workflowColumnIds, setWorkflowColumnIds] = useState<string[]>([]);
+  const [platforms, setPlatforms] = useState<string[]>([]);
+  const [connectionIds, setConnectionIds] = useState<string[]>([]);
+  const [selectedFormats, setSelectedFormats] = useState<string[]>([]);
+  const [creatorKinds, setCreatorKinds] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [isPending, setIsPending] = useState(false);
+  const [sort, setSort] = useState<ScriptSort>({ key: "updatedAt", direction: "desc" });
+  const [draggedScriptId, setDraggedScriptId] = useState<string | null>(null);
+  const [dropWorkflowColumnId, setDropWorkflowColumnId] = useState<string | null>(null);
+  const [movingScriptId, setMovingScriptId] = useState<string | null>(null);
+  const [kanbanStatus, setKanbanStatus] = useState("");
 
-  const activeFilters = [status !== "all", platform !== "all", connectionId !== "all", format !== "all", creator !== "all", Boolean(fromDate), Boolean(toDate)].filter(Boolean).length;
+  useEffect(() => {
+    const storageKey = "content-os:script-kanban-visible-columns:v1";
+    const stored = window.localStorage.getItem(storageKey);
+    if (!stored) return;
+
+    try {
+      const hiddenIds = JSON.parse(stored) as unknown;
+      if (Array.isArray(hiddenIds)) {
+        const hidden = new Set(hiddenIds.filter((id): id is string => typeof id === "string"));
+        startTransition(() => {
+          setVisibleColumnIds(new Set(workflowColumns.filter((column) => !hidden.has(column.id)).map((column) => column.id)));
+        });
+      }
+    } catch {
+      window.localStorage.removeItem(storageKey);
+    }
+  }, [workflowColumns]);
+
+  const activeFilters = [workflowColumnIds.length, platforms.length, connectionIds.length, selectedFormats.length, creatorKinds.length, Boolean(fromDate), Boolean(toDate)].filter(Boolean).length;
   const normalizedQuery = deferredQuery.trim().toLocaleLowerCase("es");
   const filteredScripts = scripts.filter((script) => {
     const scheduledDay = script.scheduledAt?.slice(0, 10) ?? "";
     return (
       (!normalizedQuery || `${script.title} ${script.format ?? ""}`.toLocaleLowerCase("es").includes(normalizedQuery)) &&
-      (status === "all" || script.status === status) &&
-      (platform === "all" || script.targetPlatforms.includes(platform)) &&
-      (connectionId === "all" || script.targetConnectionIds.includes(connectionId)) &&
-      (format === "all" || script.format === format) &&
-      (creator === "all" || script.creatorKind === creator) &&
-      (!fromDate || (scheduledDay && scheduledDay >= fromDate)) &&
-      (!toDate || (scheduledDay && scheduledDay <= toDate))
+       (workflowColumnIds.length === 0 || workflowColumnIds.includes(script.workflowColumnId)) &&
+       (platforms.length === 0 || script.targetPlatforms.some((platform) => platforms.includes(platform))) &&
+       (connectionIds.length === 0 || script.targetConnectionIds.some((connectionId) => connectionIds.includes(connectionId))) &&
+       (selectedFormats.length === 0 || (script.format !== null && selectedFormats.includes(script.format))) &&
+       (creatorKinds.length === 0 || creatorKinds.includes(script.creatorKind)) &&
+       (!fromDate || (scheduledDay && scheduledDay >= fromDate)) &&
+       (!toDate || (scheduledDay && scheduledDay <= toDate))
     );
   });
   const selectedScript = scripts.find((script) => script.id === selectedScriptId) ?? null;
   const formats = [...new Set(scripts.map((script) => script.format).filter((value): value is string => Boolean(value)))].sort();
+  const workflowColumnsById = new Map(workflowColumns.map((column) => [column.id, column]));
+  const visibleWorkflowColumns = workflowColumns.filter((column) => visibleColumnIds.has(column.id));
+  const sortedScripts = [...filteredScripts].sort((left, right) => {
+    const compareNullable = (leftValue: string | null | undefined, rightValue: string | null | undefined) => {
+      if (!leftValue && !rightValue) return 0;
+      if (!leftValue) return 1;
+      if (!rightValue) return -1;
+      return textCollator.compare(leftValue, rightValue);
+    };
+    let comparison = 0;
+
+    switch (sort.key) {
+      case "title":
+        comparison = compareNullable(left.title, right.title);
+        break;
+      case "workflow": {
+        const leftColumn = workflowColumnsById.get(left.workflowColumnId);
+        const rightColumn = workflowColumnsById.get(right.workflowColumnId);
+        if (!leftColumn || !rightColumn) {
+          comparison = compareNullable(leftColumn?.name, rightColumn?.name);
+        } else {
+          comparison = leftColumn.position - rightColumn.position || textCollator.compare(leftColumn.name, rightColumn.name);
+        }
+        break;
+      }
+      case "format":
+        comparison = compareNullable(left.format, right.format);
+        break;
+      case "creator":
+        comparison = textCollator.compare(getCreatorLabel(left), getCreatorLabel(right));
+        break;
+      case "scheduledAt":
+        comparison = compareNullable(left.scheduledAt, right.scheduledAt);
+        break;
+      case "updatedAt":
+        comparison = compareNullable(left.updatedAt, right.updatedAt);
+        break;
+    }
+
+    if (comparison !== 0) {
+      const hasMissingValue =
+        (sort.key === "format" && (!left.format || !right.format)) ||
+        (sort.key === "scheduledAt" && (!left.scheduledAt || !right.scheduledAt)) ||
+        (sort.key === "workflow" && (!workflowColumnsById.has(left.workflowColumnId) || !workflowColumnsById.has(right.workflowColumnId)));
+      return hasMissingValue ? comparison : comparison * (sort.direction === "asc" ? 1 : -1);
+    }
+
+    return left.id.localeCompare(right.id);
+  });
 
   const request = async <T,>(url: string, options?: RequestInit) => {
     const response = await fetch(url, {
@@ -119,6 +292,35 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
       throw new Error(payload?.error ?? "No se pudo guardar el guion.");
     }
     return (response.status === 204 ? null : await response.json()) as T;
+  };
+
+  const updateColumnVisibility = (columnId: string, visible: boolean) => {
+    setVisibleColumnIds((current) => {
+      const next = new Set(current);
+      if (visible) next.add(columnId); else next.delete(columnId);
+      const hiddenColumnIds = workflowColumns.filter((column) => !next.has(column.id)).map((column) => column.id);
+      window.localStorage.setItem("content-os:script-kanban-visible-columns:v1", JSON.stringify(hiddenColumnIds));
+      return next;
+    });
+  };
+
+  const createWorkflowColumn = async (name: string) => {
+    const column = await request<ScriptWorkflowColumn>("/api/script-workflow-columns", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+    startTransition(() => {
+      setWorkflowColumns((current) => [...current, column]);
+      updateColumnVisibility(column.id, true);
+    });
+  };
+
+  const renameWorkflowColumn = async (column: ScriptWorkflowColumn, name: string) => {
+    const renamed = await request<ScriptWorkflowColumn>(`/api/script-workflow-columns/${column.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    });
+    startTransition(() => setWorkflowColumns((current) => current.map((item) => (item.id === renamed.id ? renamed : item))));
   };
 
   const createScript = async () => {
@@ -140,10 +342,9 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
       body: JSON.stringify({
         title: script.title,
         document: script.document,
-        status: script.status,
+        workflowColumnId: script.workflowColumnId,
         format: script.format,
         scheduledAt: script.scheduledAt,
-        sourceContentItemId: script.sourceContentItemId,
         targetPlatforms: script.targetPlatforms,
         targetConnectionIds: script.targetConnectionIds,
         creatorKind: script.creatorKind,
@@ -152,6 +353,68 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
       }),
     });
     startTransition(() => setScripts((current) => current.map((item) => (item.id === saved.id ? saved : item))));
+  };
+
+  const changePublishedContent = async (scriptId: string, nextContentItemId: string | null) => {
+    const script = scripts.find((item) => item.id === scriptId);
+    if (!script) throw new Error("No se encontró el guion.");
+    if (script.sourceContentItemId === nextContentItemId) return script;
+
+    const contentItemId = nextContentItemId ?? script.sourceContentItemId;
+    if (!contentItemId) return script;
+    const expectedCurrentScriptId = scripts.find((item) => item.sourceContentItemId === contentItemId)?.id ?? null;
+    const payload = await request<{ scripts: ContentScript[] }>(`/api/content/${contentItemId}/script-association`, {
+      method: "PUT",
+      body: JSON.stringify({
+        scriptId: nextContentItemId ? scriptId : null,
+        expectedCurrentScriptId,
+      }),
+    });
+    const changedScripts = new Map(payload.scripts.map((item) => [item.id, item]));
+    const saved = changedScripts.get(scriptId);
+    if (!saved) throw new Error("No se pudo actualizar la pieza publicada del guion.");
+
+    startTransition(() => setScripts((current) => current.map((item) => changedScripts.get(item.id) ?? item)));
+    return saved;
+  };
+
+  const moveScriptToColumn = async (scriptId: string, nextWorkflowColumnId: string) => {
+    const original = scripts.find((script) => script.id === scriptId);
+    const destination = workflowColumnsById.get(nextWorkflowColumnId);
+    if (!original || !destination || original.workflowColumnId === nextWorkflowColumnId) return;
+
+    setMovingScriptId(scriptId);
+    setKanbanStatus(`Moviendo “${original.title}” a ${destination.name}.`);
+    startTransition(() => setScripts((current) => current.map((script) => (
+      script.id === scriptId ? { ...script, workflowColumnId: nextWorkflowColumnId } : script
+    ))));
+
+    try {
+      const saved = await request<ContentScript>(`/api/scripts/${scriptId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ workflowColumnId: nextWorkflowColumnId }),
+      });
+      startTransition(() => setScripts((current) => current.map((script) => (script.id === saved.id ? saved : script))));
+      setKanbanStatus(
+        workflowColumnIds.length > 0 && !workflowColumnIds.includes(nextWorkflowColumnId)
+          ? `Movido a ${destination.name}. El filtro actual oculta este guion.`
+          : `Movido a ${destination.name}.`,
+      );
+    } catch (error) {
+      startTransition(() => setScripts((current) => current.map((script) => (script.id === original.id ? original : script))));
+      setKanbanStatus(error instanceof Error ? error.message : "No se pudo mover el guion.");
+    } finally {
+      setMovingScriptId(null);
+      setDraggedScriptId(null);
+      setDropWorkflowColumnId(null);
+    }
+  };
+
+  const handleKanbanDragStart = (event: DragEvent<HTMLElement>, scriptId: string) => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-contentos-script", scriptId);
+    event.dataTransfer.setData("text/plain", scriptId);
+    setDraggedScriptId(scriptId);
   };
 
   const deleteScript = async (scriptId: string) => {
@@ -163,7 +426,13 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
   };
 
   const clearFilters = () => {
-    setStatus("all"); setPlatform("all"); setConnectionId("all"); setFormat("all"); setCreator("all"); setFromDate(""); setToDate(""); setQuery("");
+    setWorkflowColumnIds([]); setPlatforms([]); setConnectionIds([]); setSelectedFormats([]); setCreatorKinds([]); setFromDate(""); setToDate(""); setQuery("");
+  };
+
+  const toggleSort = (key: ScriptSortKey) => {
+    setSort((current) => current.key === key
+      ? { key, direction: current.direction === "asc" ? "desc" : "asc" }
+      : { key, direction: "asc" });
   };
 
   return (
@@ -186,19 +455,22 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar guiones" className="ds-input w-full py-2 pl-9 text-sm" />
             </div>
-            <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
-              <button type="button" onClick={() => setView("table")} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs ${view === "table" ? "bg-surface-elevated text-foreground" : "text-muted-foreground"}`} aria-pressed={view === "table"}><LayoutList className="size-3.5" />Tabla</button>
-              <button type="button" onClick={() => setView("kanban")} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs ${view === "kanban" ? "bg-surface-elevated text-foreground" : "text-muted-foreground"}`} aria-pressed={view === "kanban"}><Columns3 className="size-3.5" />Kanban</button>
+            <div className="flex items-center gap-2">
+              {view === "kanban" ? <WorkflowColumnManager columns={workflowColumns} visibleColumnIds={visibleColumnIds} onVisibilityChange={updateColumnVisibility} onCreate={createWorkflowColumn} onRename={renameWorkflowColumn} disabled={isPending} /> : null}
+              <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
+                <button type="button" onClick={() => setView("table")} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs ${view === "table" ? "bg-surface-elevated text-foreground" : "text-muted-foreground"}`} aria-pressed={view === "table"}><LayoutList className="size-3.5" />Tabla</button>
+                <button type="button" onClick={() => setView("kanban")} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs ${view === "kanban" ? "bg-surface-elevated text-foreground" : "text-muted-foreground"}`} aria-pressed={view === "kanban"}><Columns3 className="size-3.5" />Kanban</button>
+              </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/40 p-3">
             <span className="flex items-center gap-1.5 text-xs font-medium text-secondary-foreground"><Filter className="size-3.5" />Filtros{activeFilters ? ` (${activeFilters})` : ""}</span>
-            <FilterSelect value={status} onValueChange={(value) => setStatus(value as typeof status)} options={[{ value: "all", label: "Todos los estados" }, ...SCRIPT_STATUSES.map((item) => ({ value: item, label: SCRIPT_STATUS_LABELS[item] }))]} />
-            <FilterSelect value={platform} onValueChange={(value) => setPlatform(value as typeof platform)} options={[{ value: "all", label: "Todas las redes" }, { value: "instagram", label: "Instagram" }, { value: "tiktok", label: "TikTok" }, { value: "youtube", label: "YouTube" }, { value: "linkedin", label: "LinkedIn" }]} />
-            <FilterSelect value={connectionId} onValueChange={setConnectionId} options={[{ value: "all", label: "Todas las cuentas" }, ...connections.map((connection) => ({ value: connection.id, label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.platform) }))]} />
-            <FilterSelect value={format} onValueChange={setFormat} options={[{ value: "all", label: "Todos los formatos" }, ...formats.map((item) => ({ value: item, label: item }))]} />
-            <FilterSelect value={creator} onValueChange={setCreator} options={[{ value: "all", label: "Todo creador" }, { value: "manual", label: "Manual" }, { value: "agent", label: "Agente" }]} />
+            <FilterMultiSelect label="Todas las columnas" selected={workflowColumnIds} onSelectionChange={setWorkflowColumnIds} options={workflowColumns.map((column) => ({ value: column.id, label: column.name }))} />
+            <FilterMultiSelect label="Todas las redes" selected={platforms} onSelectionChange={setPlatforms} options={[{ value: "instagram", label: "Instagram" }, { value: "tiktok", label: "TikTok" }, { value: "youtube", label: "YouTube" }, { value: "linkedin", label: "LinkedIn" }]} />
+            <FilterMultiSelect label="Todas las cuentas" selected={connectionIds} onSelectionChange={setConnectionIds} options={connections.map((connection) => ({ value: connection.id, label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.platform) }))} />
+            <FilterMultiSelect label="Todos los formatos" selected={selectedFormats} onSelectionChange={setSelectedFormats} options={formats.map((item) => ({ value: item, label: item }))} />
+            <FilterMultiSelect label="Todo creador" selected={creatorKinds} onSelectionChange={setCreatorKinds} options={[{ value: "manual", label: "Manual" }, { value: "agent", label: "Agente" }]} />
             <FilterDatePicker label="Desde" value={fromDate} onValueChange={setFromDate} />
             <FilterDatePicker label="Hasta" value={toDate} onValueChange={setToDate} />
             {activeFilters || query ? <button type="button" onClick={clearFilters} className="flex items-center gap-1 px-1 text-xs text-muted-foreground hover:text-foreground"><X className="size-3.5" />Limpiar</button> : null}
@@ -206,22 +478,21 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
 
           {view === "table" ? (
             <Table>
-              <TableHeader><TableRow><TableHead className="min-w-[250px]">Nombre</TableHead><TableHead>Estado</TableHead><TableHead>Redes</TableHead><TableHead>Cuentas</TableHead><TableHead>Formato</TableHead><TableHead>Fecha</TableHead><TableHead>Creador</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><SortHeader label="Guion" sort={sort} sortKey="title" onSort={toggleSort} className="min-w-[300px]" /><SortHeader label="Estado" sort={sort} sortKey="workflow" onSort={toggleSort} /><SortHeader label="Formato" sort={sort} sortKey="format" onSort={toggleSort} /><SortHeader label="Creado por" sort={sort} sortKey="creator" onSort={toggleSort} /><SortHeader label="Programación" sort={sort} sortKey="scheduledAt" onSort={toggleSort} /><SortHeader label="Actualizado" sort={sort} sortKey="updatedAt" onSort={toggleSort} /></TableRow></TableHeader>
               <TableBody>
-                {filteredScripts.map((script) => {
-                  const accounts = connections.filter((connection) => script.targetConnectionIds.includes(connection.id));
-                  return <TableRow key={script.id} className="cursor-pointer" onClick={() => setSelectedScriptId(script.id)}><TableCell><button type="button" onClick={() => setSelectedScriptId(script.id)} className="max-w-[290px] truncate text-left font-medium text-foreground hover:underline">{script.title}</button></TableCell><TableCell><StatusBadge status={script.status} /></TableCell><TableCell><ScriptPlatforms script={script} /></TableCell><TableCell>{accounts.length ? <span className="flex items-center gap-1.5 text-xs text-secondary-foreground"><UsersRound className="size-3.5" />{accounts.map((account) => formatAccountName(account.accountUsername ?? account.displayName)).join(", ")}</span> : <span className="text-xs text-muted-foreground">-</span>}</TableCell><TableCell className="text-xs text-secondary-foreground">{script.format ?? "-"}</TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</TableCell><TableCell className="text-xs text-secondary-foreground">{script.creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual")}</TableCell></TableRow>;
+                {sortedScripts.map((script) => {
+                   return <TableRow key={script.id}><TableCell><button type="button" onClick={() => setSelectedScriptId(script.id)} className="block max-w-[360px] truncate text-left font-medium text-foreground hover:underline">{script.title}</button><div className="mt-1"><ScriptPlatforms script={script} /></div></TableCell><TableCell><StatusBadge column={workflowColumnsById.get(script.workflowColumnId)} /></TableCell><TableCell><FormatBadge format={script.format} /></TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{getCreatorLabel(script)}</TableCell><TableCell className="whitespace-nowrap text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</TableCell><TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(script.updatedAt)}</TableCell></TableRow>;
                 })}
               </TableBody>
             </Table>
           ) : (
-            <div className="overflow-x-auto p-3">
-              <div className="grid min-w-[1600px] grid-cols-8 gap-3">
-                {SCRIPT_STATUSES.map((columnStatus) => {
-                  const items = filteredScripts.filter((script) => script.status === columnStatus);
-                  const columnClasses: Record<ContentScript["status"], string> = { future: "border-t-slate-400 bg-slate-500/5", idea: "border-t-amber-500 bg-amber-500/5", drafting: "border-t-violet-500 bg-violet-500/5", ready: "border-t-cyan-500 bg-cyan-500/5", created: "border-t-pink-500 bg-pink-500/5", edited: "border-t-indigo-500 bg-indigo-500/5", scheduled: "border-t-orange-500 bg-orange-500/5", uploaded: "border-t-emerald-500 bg-emerald-500/5" };
-                  return <section key={columnStatus} className={`rounded-lg border border-line border-t-2 p-2.5 ${columnClasses[columnStatus]}`}><header className="mb-3"><span className="text-xs font-medium text-foreground">{SCRIPT_STATUS_LABELS[columnStatus]}</span></header><div className="space-y-2">{items.map((script) => <button key={script.id} type="button" onClick={() => setSelectedScriptId(script.id)} className="w-full rounded-md border border-line bg-background p-3 text-left shadow-sm transition hover:border-line-strong hover:bg-surface"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-3 flex items-center justify-between gap-2"><div className="flex gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button>)}</div></section>;
-                })}
+            <div className="p-3">
+               <p className="sr-only" role="status" aria-live="polite">{kanbanStatus}</p>
+               <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
+                  {visibleWorkflowColumns.map((column) => {
+                    const items = filteredScripts.filter((script) => script.workflowColumnId === column.id);
+                     return <section key={column.id} aria-labelledby={`kanban-column-${column.id}`} onDragOver={(event) => { event.preventDefault(); if (draggedScriptId) setDropWorkflowColumnId(column.id); }} onDragLeave={() => setDropWorkflowColumnId((current) => current === column.id ? null : current)} onDrop={(event) => { event.preventDefault(); const scriptId = event.dataTransfer.getData("application/x-contentos-script") || draggedScriptId; if (scriptId) void moveScriptToColumn(scriptId, column.id); }} className={`min-w-0 rounded-lg border bg-surface p-2.5 transition-colors ${dropWorkflowColumnId === column.id ? "border-primary bg-primary/5" : "border-line"}`}><header className="mb-3 flex items-center justify-between gap-2"><div className="min-w-0"><StatusBadge column={column} /></div><span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-[10px] text-muted-foreground">{items.length}</span></header><div className="space-y-2">{items.map((script) => <article key={script.id} draggable={movingScriptId !== script.id} onDragStart={(event) => handleKanbanDragStart(event, script.id)} onDragEnd={() => { setDraggedScriptId(null); setDropWorkflowColumnId(null); }} className={`min-w-0 rounded-md border border-line bg-background p-3 text-left shadow-sm transition ${draggedScriptId === script.id ? "opacity-50" : "hover:border-line-strong hover:bg-surface"}`}><button type="button" onClick={() => setSelectedScriptId(script.id)} className="block min-w-0 w-full text-left"><p className="line-clamp-2 text-sm font-medium text-foreground">{script.title}</p><div className="mt-2"><FormatBadge format={script.format} /></div><div className="mt-3 flex items-center justify-between gap-2"><div className="flex min-w-0 gap-1">{script.targetPlatforms.map((item) => <PlatformIcon key={item} platform={item} className="size-3.5 shrink-0 text-secondary-foreground" />)}</div>{script.scheduledAt ? <span className="shrink-0 text-[10px] text-muted-foreground">{formatDate(script.scheduledAt)}</span> : null}</div></button></article>)}</div></section>;
+                  })}
               </div>
             </div>
           )}
@@ -229,7 +500,7 @@ export function ScriptsWorkspace({ initialScripts, connections, contentItems }: 
           {!filteredScripts.length ? <div className="flex min-h-56 flex-col items-center justify-center gap-2 p-8 text-center"><SlidersHorizontal className="size-5 text-muted-foreground" /><p className="text-sm font-medium text-foreground">No hay guiones para estos filtros</p><p className="text-xs text-muted-foreground">Probá ajustar los filtros o crear un nuevo guion.</p></div> : null}
         </div>
       </div>
-      <ScriptDrawer script={selectedScript} connections={connections} contentItems={contentItems} onClose={() => setSelectedScriptId(null)} onSave={saveScript} onDelete={deleteScript} />
+      <ScriptDrawer script={selectedScript} connections={connections} contentItems={contentItems} associatedContentItemIds={scripts.filter((script) => script.id !== selectedScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)} workflowColumns={workflowColumns} onClose={() => setSelectedScriptId(null)} onSave={saveScript} onChangePublishedContent={changePublishedContent} onDelete={deleteScript} />
     </>
   );
 }

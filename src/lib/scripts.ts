@@ -15,15 +15,15 @@ export const SCRIPT_STATUSES = [
 
 export type ScriptStatus = (typeof SCRIPT_STATUSES)[number];
 
-export const SCRIPT_STATUS_LABELS: Record<ScriptStatus, string> = {
-  future: "Futuro",
-  idea: "Idea",
-  drafting: "Redactando",
-  ready: "Listo",
-  created: "Creado",
-  edited: "Editado",
-  scheduled: "Programado",
-  uploaded: "Subido",
+export type ScriptWorkflowColumn = {
+  id: string;
+  name: string;
+  position: number;
+  lifecycle: "active" | "archived";
+  isDefault: boolean;
+  legacyStatus: ScriptStatus | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export const SCRIPT_FORMATS = [
@@ -127,6 +127,7 @@ export type ScriptInput = {
   title?: string;
   document?: ScriptDocument;
   status?: ScriptStatus;
+  workflowColumnId?: string;
   format?: string | null;
   scheduledAt?: string | null;
   sourceContentItemId?: string | null;

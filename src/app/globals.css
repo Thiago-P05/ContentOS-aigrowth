@@ -129,6 +129,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.556 0 0);
   --chart-5: oklch(0.87 0 0);
+  --chart-format-performance: oklch(0.76 0.12 220);
 
   /* Chart chrome */
   --chart-background: oklch(1 0 0);
@@ -262,6 +263,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
+  --chart-format-performance: oklch(0.78 0.12 220);
 
   /* Chart chrome */
   --chart-background: oklch(0.13 0 0);
@@ -492,12 +494,6 @@
     border-radius: var(--r-lg);
     box-shadow: var(--shadow-border), var(--shadow-float);
     transition: box-shadow 0.18s ease, background-color 0.18s ease;
-  }
-
-  .ds-card:hover,
-  .glass-panel:hover {
-    background: var(--surface-elevated);
-    box-shadow: var(--shadow-border), var(--shadow-card-full);
   }
 
   .ds-card-muted,

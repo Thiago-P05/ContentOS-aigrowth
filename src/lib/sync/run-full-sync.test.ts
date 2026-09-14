@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { formatSyncWarning } from "@/lib/sync/run-full-sync";
+import {
+  formatAllConnectionsFailedMessage,
+  formatSyncWarning,
+} from "@/lib/sync/run-full-sync";
 
 vi.mock("server-only", () => ({}));
 
 describe("sync warning formatter", () => {
   it("formats an invalid credentials warning", () => {
     expect(formatSyncWarning("instagram", "account-123", "invalid-credentials")).toBe(
-      "instagram:account-123: credenciales invalidas \u2014 conexion omitida",
+      "instagram:account-123: credenciales invalidas o vencidas \u2014 reconecta la cuenta",
     );
   });
 
@@ -33,5 +36,15 @@ describe("sync warning formatter", () => {
 
     expect(warning).not.toContain(externalError);
     expect(warning).not.toContain("access_token");
+  });
+
+  it("returns safe per-connection context when every sync fails", () => {
+    const message = formatAllConnectionsFailedMessage([
+      formatSyncWarning("youtube", "UC123", "content"),
+    ]);
+
+    expect(message).toBe(
+      "No se pudo actualizar ninguna cuenta. youtube:UC123: contenido no actualizado",
+    );
   });
 });

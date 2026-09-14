@@ -25,6 +25,7 @@ import {
   DASHBOARD_METRIC_KEYS,
 } from "@/lib/dashboard-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
+import { buildContentFormatPerformance } from "@/lib/content-format-performance";
 import { createServerTimer } from "@/lib/perf/server-timing";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import {
@@ -32,6 +33,7 @@ import {
   toAIInsight,
   toContentItem,
   toContentScript,
+  toScriptWorkflowColumn,
   toMetricSnapshot,
   toPlatformComment,
   toPlatformConnection,
@@ -58,7 +60,9 @@ import {
   fetchContentLibraryRows,
   fetchContentRows,
   fetchContentScriptRow,
+  fetchContentScriptFormatRows,
   fetchContentScriptRows,
+  fetchScriptWorkflowColumnRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
   fetchLatestSnapshotRows,
@@ -103,7 +107,7 @@ import type {
   SyncRun,
   TextAsset,
 } from "@/lib/types";
-import type { ScriptStatus } from "@/lib/scripts";
+import { SCRIPT_FORMATS, type ScriptStatus } from "@/lib/scripts";
 import type { SnapshotRow } from "@/lib/supabase/types";
 import type {
   CompetitionAnalysisDetail,
@@ -815,6 +819,7 @@ function emptyOverview(
     },
     platformBreakdown: [],
     performanceSeries: [],
+    contentFormatPerformance: { views: [], comments: [], reach: [] },
     topContent: [],
     recentComments: [],
     lastSyncRuns: [],
@@ -940,6 +945,23 @@ export async function listContentScripts(filters?: {
     if (isRecoverableSetupError(error)) {
       return [];
     }
+    throw error;
+  }
+}
+
+export async function listScriptWorkflowColumns(options?: { includeArchived?: boolean }) {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchScriptWorkflowColumnRows(options);
+    return rows.map(toScriptWorkflowColumn);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+
     throw error;
   }
 }
@@ -1242,6 +1264,18 @@ async function getDashboardOverviewUncached(
     ? null
     : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
   const filteredCatalog = filterCatalogByRange(allCatalog, range, selectedAnchor);
+  let scriptFormatRows = [] as Awaited<ReturnType<typeof fetchContentScriptFormatRows>>;
+
+  try {
+    timer.start("script-formats");
+    scriptFormatRows = await fetchContentScriptFormatRows();
+    timer.end("script-formats", { rows: scriptFormatRows.length });
+  } catch (error) {
+    timer.end("script-formats", { error: true });
+    if (!isRecoverableSetupError(error) && !isTransientSupabaseError(error)) {
+      throw error;
+    }
+  }
 
   const totalViews = filteredCatalog.reduce((sum, item) => {
     return sum + (metricValue(item.latestMetrics, "views", "viewCount", "reach") ?? 0);
@@ -1909,6 +1943,19 @@ async function getDashboardOverviewUncached(
     performanceAvailability,
     platformBreakdown,
     performanceSeries,
+    contentFormatPerformance: buildContentFormatPerformance(
+      filteredCatalog,
+      scriptFormatRows.flatMap((row) => row.source_content_item_id
+        ? [{ contentItemId: row.source_content_item_id, format: row.format }]
+        : []),
+      [...new Set([
+        ...SCRIPT_FORMATS,
+        ...scriptFormatRows.flatMap((row) => {
+          const format = row.format?.trim();
+          return format ? [format] : [];
+        }),
+      ])],
+    ),
     topContent: topContentCatalog,
     recentComments,
     lastSyncRuns: [],
@@ -2181,6 +2228,7 @@ async function listContentLibraryUncached(filters?: ContentCatalogFilters): Prom
       publishedAt: row.published_at,
       title: row.title,
       caption: row.caption,
+      mediaUrl: row.media_url,
       thumbnailUrl: row.thumbnail_url,
       analysisStatus: row.analysis_status,
       analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,

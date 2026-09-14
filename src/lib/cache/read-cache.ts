@@ -40,7 +40,7 @@ export function buildDashboardOverviewCacheKey(params: {
 }) {
   const connection = params.connectionId?.trim() || "all";
   const anchor = params.anchor?.trim() || "latest";
-  return `dashboard:overview:v1:${params.gen}:${params.range}:${params.platform}:${connection}:${anchor}`;
+  return `dashboard:overview:v3:${params.gen}:${params.range}:${params.platform}:${connection}:${anchor}`;
 }
 
 export function buildAudienceOverviewCacheKey(connectionId?: string | null) {

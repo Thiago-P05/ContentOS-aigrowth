@@ -7,6 +7,7 @@ import {
 import type * as React from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { ContentLibraryThumbnail } from "@/components/content-library-thumbnail";
 import { ContentLibraryFilters } from "@/components/content-library-filters";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
@@ -18,7 +19,7 @@ import {
 } from "@/lib/content-library-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/format";
-import { getContentKind } from "@/lib/content-media";
+import { getContentKind, getContentPreviewImageUrls } from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { createServerTimer } from "@/lib/perf/server-timing";
 import { getRangeStart } from "@/lib/dashboard-range";
@@ -238,6 +239,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const ageLabel = getPublishedAgeLabel(item.publishedAt);
               const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, item.hasInsight);
               const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
+              const previewSources = getContentPreviewImageUrls({ ...item, permalink: null });
 
               return (
                 <article
@@ -251,19 +253,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                       item.platform === "youtube" ? "aspect-video" : "aspect-[4/5]"
                     }`}
                   >
-                    {item.thumbnailUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.thumbnailUrl}
-                        alt={title}
-                        loading="lazy"
-                        className="h-full w-full object-cover object-center transition-transform duration-200 group-hover:scale-[1.02]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-caption text-muted-foreground">
-                        Sin preview
-                      </div>
-                    )}
+                    <ContentLibraryThumbnail sources={previewSources} title={title} />
                     {/* Overlays */}
                     <span className="absolute left-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-success">
                       +{(engagement / 2).toFixed(1)}

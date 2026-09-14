@@ -6,6 +6,8 @@ import type {
   ConnectionRow,
   ContentRow,
   ContentScriptRow,
+  ContentScriptFormatRow,
+  ScriptWorkflowColumnRow,
   PlatformCommentRow,
   PlatformDailyInsightRow,
   SnapshotRow,
@@ -70,6 +72,28 @@ export async function fetchContentScriptRow(scriptId: string) {
   return data ? (data as ContentScriptRow) : null;
 }
 
+export async function fetchContentScriptFormatRows() {
+  const { data, error } = await getSupabaseAdmin()
+    .from("content_scripts")
+    .select("source_content_item_id,format");
+
+  assertNoError(error);
+  return (data ?? []) as ContentScriptFormatRow[];
+}
+
+export async function fetchScriptWorkflowColumnRows(options?: { includeArchived?: boolean }) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase.from("script_workflow_columns").select("*");
+
+  if (!options?.includeArchived) {
+    query = query.eq("lifecycle", "active");
+  }
+
+  const { data, error } = await query.order("position", { ascending: true });
+  assertNoError(error);
+  return (data ?? []) as ScriptWorkflowColumnRow[];
+}
+
 export type ContentLibraryRow = Pick<
   ContentRow,
   | "id"
@@ -78,6 +102,7 @@ export type ContentLibraryRow = Pick<
   | "published_at"
   | "title"
   | "caption"
+  | "media_url"
   | "thumbnail_url"
   | "analysis_status"
   | "analysis_processing_started_at"
@@ -165,7 +190,7 @@ export async function fetchContentLibraryRows(filters?: Omit<ContentRowsFilters,
   let query = supabase
     .from("content_items")
     .select(
-      "id,platform,connection_id,published_at,title,caption,thumbnail_url,analysis_status,analysis_processing_started_at,raw_payload",
+      "id,platform,connection_id,published_at,title,caption,media_url,thumbnail_url,analysis_status,analysis_processing_started_at,raw_payload",
     );
 
   if (filters?.platform && filters.platform !== "all") {

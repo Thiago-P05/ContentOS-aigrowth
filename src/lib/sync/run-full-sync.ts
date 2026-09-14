@@ -5,6 +5,7 @@ import { fetchTikTokVideos } from "@/lib/clients/tiktok";
 import { fetchTikTokDailyInsights } from "@/lib/clients/tiktok-daily";
 import { fetchYouTubeVideos } from "@/lib/clients/youtube";
 import { fetchYouTubeDailyInsights } from "@/lib/clients/youtube-daily";
+import { randomUUID } from "node:crypto";
 import {
   createContentAnalysisStats,
   maybeAnalyzeContentItem,
@@ -17,11 +18,13 @@ import {
   INSTAGRAM_ACCOUNT_DAILY_LOOKBACK_DAYS,
 } from "@/lib/constants";
 import {
+  acquireSyncExecutionLock,
   createSyncRun,
   deleteContentItemsByExternalIds,
   finishSyncRun,
   getActivePlatformConnections,
   getPlatformConnectionCredentials,
+  releaseSyncExecutionLock,
   updatePlatformConnectionTokens,
   upsertPlatformComments,
   upsertContentItem,
@@ -73,12 +76,17 @@ export function formatSyncWarning(
   const connection = `${platform}:${accountExternalId}`;
 
   if (kind === "invalid-credentials") {
-    return `${connection}: credenciales invalidas \u2014 conexion omitida`;
+    return `${connection}: credenciales invalidas o vencidas \u2014 reconecta la cuenta`;
   }
 
   return kind === "daily-insights"
     ? `${connection}: datos diarios no actualizados`
     : `${connection}: contenido no actualizado`;
+}
+
+export function formatAllConnectionsFailedMessage(warnings: string[]) {
+  const details = warnings.length > 0 ? ` ${warnings.join(" · ")}` : "";
+  return `No se pudo actualizar ninguna cuenta.${details}`;
 }
 
 function getErrorMessage(error: unknown) {
@@ -309,10 +317,9 @@ async function syncConnection(
   const { items, excludedYouTubeVideoIds = [], youtubeAnalytics = null } = fetchedContent;
   const backfillStart = BACKFILL_START_ISO;
   const isLegacy = connection.id === "legacy-instagram-env";
-  const isLegacyConnection = isLegacy;
-  const syncRun = await createSyncRun(connection.platform, isLegacyConnection ? null : connection.id, {
+  const syncRun = await createSyncRun(connection.platform, isLegacy ? null : connection.id, {
     backfillStart: backfillStart,
-    connectionId: isLegacyConnection ? null : connection.id,
+    connectionId: isLegacy ? null : connection.id,
     accountExternalId: connection.accountExternalId,
     displayName: connection.displayName,
     syncMode: options.mode,
@@ -375,7 +382,7 @@ async function syncConnection(
       metadata: {
         backfillStart: backfillStart,
         syncMode: options.mode,
-        connectionId: isLegacyConnection ? null : connection.id,
+        connectionId: isLegacy ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
         excludedItemsRemoved,
@@ -402,7 +409,7 @@ async function syncConnection(
       metadata: {
         backfillStart: backfillStart,
         syncMode: options.mode,
-        connectionId: isLegacyConnection ? null : connection.id,
+        connectionId: isLegacy ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
         excludedItemsRemoved,
@@ -416,8 +423,11 @@ async function syncConnection(
   }
 }
 
-async function recordConnectionContentFailure(
-  connection: PlatformConnectionCredentials,
+async function recordConnectionFailure(
+  connection: Pick<
+    PlatformConnection,
+    "id" | "platform" | "accountExternalId" | "displayName"
+  >,
   options: SyncExecutionOptions,
   error: unknown,
 ) {
@@ -474,25 +484,40 @@ async function runSync(
   } | undefined,
   options: SyncExecutionOptions,
 ) {
-  return withLangfuseTrace(
-    {
-      name: options.mode === "dashboard" ? "content.dashboard_sync" : "content.full_sync",
-      input: { filters, mode: options.mode },
-      metadata: {
-        agentType: "content_analysis",
-        feature: "content_sync",
-        mode: options.mode,
-        platform: filters?.platform ?? "all",
-        connectionId: filters?.connectionId ?? "all",
+  const lockOwnerId = randomUUID();
+  const acquired = await acquireSyncExecutionLock(lockOwnerId);
+
+  if (!acquired) {
+    throw new SecurityError(409, "Ya hay una sincronizacion en curso. Esperá a que termine.");
+  }
+
+  try {
+    return await withLangfuseTrace(
+      {
+        name: options.mode === "dashboard" ? "content.dashboard_sync" : "content.full_sync",
+        input: { filters, mode: options.mode },
+        metadata: {
+          agentType: "content_analysis",
+          feature: "content_sync",
+          mode: options.mode,
+          platform: filters?.platform ?? "all",
+          connectionId: filters?.connectionId ?? "all",
+        },
+        tags: ["agent:content_analysis", "feature:sync", `mode:${options.mode}`],
+        output: (result) => ({
+          results: result.results.length,
+          filters: result.filters,
+        }),
       },
-      tags: ["agent:content_analysis", "feature:sync", `mode:${options.mode}`],
-      output: (result) => ({
-        results: result.results.length,
-        filters: result.filters,
-      }),
-    },
-    () => runSyncInternal(filters, options),
-  );
+      () => runSyncInternal(filters, options),
+    );
+  } finally {
+    try {
+      await releaseSyncExecutionLock(lockOwnerId);
+    } catch (error) {
+      console.error("No se pudo liberar el lock de sincronizacion.", error);
+    }
+  }
 }
 
 async function runSyncInternal(
@@ -554,6 +579,14 @@ async function runSyncInternal(
       warnings.push(
         formatSyncWarning(connection.platform, connection.accountExternalId, "invalid-credentials"),
       );
+
+      try {
+        await recordConnectionFailure(connection, options, error);
+      } catch (recordError) {
+        console.warn(
+          `No se pudo registrar el fallo de credenciales para ${connection.platform}:${connection.accountExternalId}: ${getErrorMessage(recordError)}`,
+        );
+      }
       continue;
     }
 
@@ -587,7 +620,7 @@ async function runSyncInternal(
       );
 
       try {
-        await recordConnectionContentFailure(hydratedConnection, options, error);
+        await recordConnectionFailure(hydratedConnection, options, error);
       } catch (recordError) {
         console.warn(
           `No se pudo registrar el fallo de sync para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(recordError)}`,
@@ -597,7 +630,7 @@ async function runSyncInternal(
   }
 
   if (results.length === 0 && connectionErrors.length > 0) {
-    throw connectionErrors[0];
+    throw new SecurityError(502, formatAllConnectionsFailedMessage(warnings));
   }
 
   return {
