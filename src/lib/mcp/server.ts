@@ -16,6 +16,7 @@ import {
 } from "@/lib/mcp/content";
 import { createMcpScript, listMcpScripts, updateMcpScript } from "@/lib/mcp/scripts";
 import { SCRIPT_STATUSES } from "@/lib/scripts";
+import { registerProspectsTools } from "@/lib/mcp/prospects";
 
 const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
 const platformFilterSchema = z.union([platformSchema, z.literal("all")]);
@@ -275,5 +276,6 @@ export function createContentMcpServer(auth: McpAuthContext) {
     (input) => runTool(auth, "get_script_context", input.connectionId, () => getMcpScriptContext(input), (value) => value.references.length),
   );
 
+  registerProspectsTools(server, auth);
   return server;
 }
