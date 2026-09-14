@@ -15,15 +15,15 @@ const responseSchema = z.object({
 
 function getConfig(auth: McpAuthContext) {
   const parsed = configSchema.safeParse({
-    url: process.env.PROSPECTSOS_BRIDGE_URL,
-    key: process.env.PROSPECTSOS_BRIDGE_KEY,
-    sourceUserId: process.env.PROSPECTSOS_BRIDGE_SOURCE_USER_ID,
+    url: process.env.CONTENTOS_BRIDGE_URL,
+    key: process.env.CONTENTOS_BRIDGE_KEY,
+    sourceUserId: process.env.CONTENTOS_BRIDGE_SOURCE_USER_ID,
   });
   if (!parsed.success || parsed.data.sourceUserId !== auth.userId ||
       !/^[A-Za-z0-9._:-]{1,200}$/.test(auth.clientId)) return null;
   const url = new URL(parsed.data.url);
   const localDevelopment = process.env.NODE_ENV === "development" &&
-    process.env.PROSPECTSOS_BRIDGE_ALLOW_LOCAL_HTTP === "true" &&
+    process.env.CONTENTOS_BRIDGE_ALLOW_LOCAL_HTTP === "true" &&
     url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if ((!localDevelopment && (url.protocol !== "https:" || url.port)) || url.username || url.password || url.search || url.hash ||
       url.pathname !== "/api/integrations/contentos/tools") return null;

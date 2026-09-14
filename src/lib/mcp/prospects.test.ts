@@ -46,10 +46,10 @@ describe("composed ContentOS MCP", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("NODE_ENV", "test");
-    vi.stubEnv("PROSPECTSOS_BRIDGE_URL", url);
-    vi.stubEnv("PROSPECTSOS_BRIDGE_KEY", key);
-    vi.stubEnv("PROSPECTSOS_BRIDGE_SOURCE_USER_ID", source);
-    vi.stubEnv("PROSPECTSOS_BRIDGE_ALLOW_LOCAL_HTTP", "false");
+    vi.stubEnv("CONTENTOS_BRIDGE_URL", url);
+    vi.stubEnv("CONTENTOS_BRIDGE_KEY", key);
+    vi.stubEnv("CONTENTOS_BRIDGE_SOURCE_USER_ID", source);
+    vi.stubEnv("CONTENTOS_BRIDGE_ALLOW_LOCAL_HTTP", "false");
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockImplementation(async () => Response.json(success));
     mocks.listMcpConnections.mockResolvedValue([]);
@@ -72,7 +72,7 @@ describe("composed ContentOS MCP", () => {
   });
 
   it.each(["URL", "KEY", "SOURCE_USER_ID"])("keeps the original eleven available and disables delegation without %s", async (name) => {
-    vi.stubEnv(`PROSPECTSOS_BRIDGE_${name}`, "");
+    vi.stubEnv(`CONTENTOS_BRIDGE_${name}`, "");
     const payload = await rpc("tools/list", {});
     expect(payload.result.tools.map((tool: { name: string }) => tool.name)).toEqual(originalNames);
     expect((await callProspectsTool(auth, "get_dashboard_overview", {})).isError).toBe(true);
@@ -92,16 +92,16 @@ describe("composed ContentOS MCP", () => {
     `${url}?action=delete`, `${url}#fragment`, `${url}/other`,
     "https://prospects.example.com:8443/api/integrations/contentos/tools",
   ])("fails closed on unsafe backend configuration %s", async (backend) => {
-    vi.stubEnv("PROSPECTSOS_BRIDGE_URL", backend);
+    vi.stubEnv("CONTENTOS_BRIDGE_URL", backend);
     expect((await callProspectsTool(auth, "get_dashboard_overview", {})).isError).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("allows HTTP only for explicitly configured loopback development", async () => {
-    vi.stubEnv("PROSPECTSOS_BRIDGE_URL", "http://localhost:3100/api/integrations/contentos/tools");
+    vi.stubEnv("CONTENTOS_BRIDGE_URL", "http://localhost:3100/api/integrations/contentos/tools");
     expect((await callProspectsTool(auth, "get_dashboard_overview", {})).isError).toBe(true);
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("PROSPECTSOS_BRIDGE_ALLOW_LOCAL_HTTP", "true");
+    vi.stubEnv("CONTENTOS_BRIDGE_ALLOW_LOCAL_HTTP", "true");
     expect((await callProspectsTool(auth, "get_dashboard_overview", {})).isError).toBe(false);
     vi.stubEnv("NODE_ENV", "production");
     expect((await callProspectsTool(auth, "get_dashboard_overview", {})).isError).toBe(true);

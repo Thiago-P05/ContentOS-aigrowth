@@ -8,13 +8,13 @@ The values below are **placeholders, not working credentials or verified identit
 
 | ContentOS variable | Required value |
 |---|---|
-| `PROSPECTSOS_BRIDGE_URL` | `https://<prospects-host>/api/integrations/contentos/tools` |
-| `PROSPECTSOS_BRIDGE_KEY` | `<dedicated-random-32-byte-key-encoded-as-64-lowercase-hex-characters>` |
-| `PROSPECTSOS_BRIDGE_SOURCE_USER_ID` | `<existing-allowed-ContentOS-auth-user-UUID>` |
+| `CONTENTOS_BRIDGE_URL` | `https://<prospects-host>/api/integrations/contentos/tools` |
+| `CONTENTOS_BRIDGE_KEY` | `<dedicated-random-32-byte-key-encoded-as-64-lowercase-hex-characters>` |
+| `CONTENTOS_BRIDGE_SOURCE_USER_ID` | `<existing-allowed-ContentOS-auth-user-UUID>` |
 
 | prospectsOS variable | Required value |
 |---|---|
-| `CONTENTOS_BRIDGE_URL` | The exact same HTTPS URL as `PROSPECTSOS_BRIDGE_URL` |
+| `CONTENTOS_BRIDGE_URL` | The exact same HTTPS URL as the ContentOS value above |
 | `CONTENTOS_BRIDGE_KEY` | The same dedicated bridge key, not an OAuth token or Supabase key |
 | `CONTENTOS_BRIDGE_SOURCE_USER_ID` | The exact same ContentOS user UUID as above |
 | `CONTENTOS_BRIDGE_TARGET_USER_ID` | `<existing-allowlisted-prospectsOS-auth-user-UUID>` |
@@ -29,7 +29,7 @@ No prospectsOS database URL or service-role key is added to ContentOS. Each appl
 2. Generate a fresh, dedicated 32-byte random key using a trusted secret manager and store its lowercase hexadecimal representation in the two server secret settings above. Do not reuse any existing OAuth, webhook, MCP, or Supabase secret. Configure logging/APM to redact the service-key header and avoid logging request bodies or credentials.
 3. Deploy the reviewed `sistema-prospeccion-main-2` backend changes using the project's normal deployment process. Set its four `CONTENTOS_BRIDGE_*` values. The canonical HTTPS request URL must exactly match `CONTENTOS_BRIDGE_URL`, including path and absence of query. The route rejects browser `Origin` headers and does not trust forwarded headers to override its checks. Verify canonical URL handling at the deployment's reverse proxy rather than weakening validation.
 4. Verify the deployed bridge denies missing/wrong service keys and unknown source users. Confirm the original prospectsOS `/api/mcp` still requires its own OAuth audience and rejects a ContentOS token. Do not send real secrets to debugging or request-capture services.
-5. Configure ContentOS's three `PROSPECTSOS_BRIDGE_*` settings and deploy the reviewed `ContentOS-aigrowth` changes through its normal process. Local build commands are `pnpm build`; existing launch command is `pnpm start` when self-hosting. Deployment provider/account selection is intentionally not invented here.
+5. Configure ContentOS's three `CONTENTOS_BRIDGE_*` settings and deploy the reviewed `ContentOS-aigrowth` changes through its normal process. Local build commands are `pnpm build`; existing launch command is `pnpm start` when self-hosting. Deployment provider/account selection is intentionally not invented here.
 6. Reconnect or refresh the existing ContentOS MCP client's tool list. The mapped user should see **18 tools**; without valid bridge configuration or for another user, the eleven original tools remain. Listing tools does not probe backend health, so also call `prospectsos_get_dashboard_overview` to verify end-to-end configuration.
 7. With an explicitly approved test lead, verify create, read, update, and note operations. Use a new UUID per logical write, then repeat that same tool with the same UUID and identical data. Confirm `replayed: true` without duplicate writes and inspect the existing prospectsOS audit records for the mapped local user and originating client attribution. These live write checks have not been run here.
 8. Verify all original ContentOS tools still work with the existing OAuth client. Do not change the authorization server's audience fallback or issue prospectsOS-audience tokens to the ContentOS connection.
@@ -65,7 +65,7 @@ A response deadline does not cancel or roll back an already-started database ope
 
 ## Local development and rollback
 
-HTTP is allowed only when **both** applications run with `NODE_ENV=development`, the corresponding `PROSPECTSOS_BRIDGE_ALLOW_LOCAL_HTTP=true` / `CONTENTOS_BRIDGE_ALLOW_LOCAL_HTTP=true` flags are set, and the configured backend hostname is exactly `localhost`, `127.0.0.1`, or `[::1]`. Use the same URL/path/port in both variables. All other HTTP hosts remain rejected; production ignores these flags. Use synthetic credentials and test identities with a test backend, not copied production environment files.
+HTTP is allowed only when **both** applications run with `NODE_ENV=development` and `CONTENTOS_BRIDGE_ALLOW_LOCAL_HTTP=true` is set in each application, and the configured backend hostname is exactly `localhost`, `127.0.0.1`, or `[::1]`. Use the same URL/path/port in both variables. All other HTTP hosts remain rejected; production ignores this flag. Use synthetic credentials and test identities with a test backend, not copied production environment files.
 
 To disable, remove the bridge key on prospectsOS (route returns 503) and remove the bridge configuration on ContentOS (namespaced tools disappear on the next tool-list session). Rotate by disabling first, replacing the dedicated key on both servers, and rechecking one read. This may cause temporary unavailability rather than accepting two credentials.
 
