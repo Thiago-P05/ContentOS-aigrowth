@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, Expand, LoaderCircle, Minimize2, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, Expand, LoaderCircle, Minimize2, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -23,6 +23,7 @@ export function ScriptDrawer({
   contentItems = [],
   associatedContentItemIds = [],
   workflowColumns,
+  allowImageUploads = true,
   onClose,
   onSave,
   onChangePublishedContent,
@@ -33,13 +34,14 @@ export function ScriptDrawer({
   contentItems?: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
   associatedContentItemIds?: string[];
   workflowColumns: ScriptWorkflowColumn[];
+  allowImageUploads?: boolean;
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
   onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   if (!script) return null;
-  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} associatedContentItemIds={associatedContentItemIds} workflowColumns={workflowColumns} onClose={onClose} onSave={onSave} onChangePublishedContent={onChangePublishedContent} onDelete={onDelete} />;
+  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} associatedContentItemIds={associatedContentItemIds} workflowColumns={workflowColumns} allowImageUploads={allowImageUploads} onClose={onClose} onSave={onSave} onChangePublishedContent={onChangePublishedContent} onDelete={onDelete} />;
 }
 
 function ScriptDrawerContent({
@@ -48,6 +50,7 @@ function ScriptDrawerContent({
   contentItems,
   associatedContentItemIds,
   workflowColumns,
+  allowImageUploads,
   onClose,
   onSave,
   onChangePublishedContent,
@@ -58,6 +61,7 @@ function ScriptDrawerContent({
   contentItems: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
   associatedContentItemIds: string[];
   workflowColumns: ScriptWorkflowColumn[];
+  allowImageUploads: boolean;
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
   onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
@@ -68,6 +72,7 @@ function ScriptDrawerContent({
   const [deleting, setDeleting] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [areDetailsHidden, setAreDetailsHidden] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isChangingPublishedContent, setIsChangingPublishedContent] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -240,11 +245,16 @@ function ScriptDrawerContent({
             <span role={saveState === "error" ? "alert" : "status"}>{saveState === "saving" || isChangingPublishedContent ? "Guardando" : saveState === "error" ? saveError ?? "No se pudo guardar" : saveState === "saved" ? "Guardado" : "Guion"}</span>
           </div>
           <div className="flex items-center gap-1">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setAreDetailsHidden((current) => !current)} aria-pressed={areDetailsHidden} aria-label={areDetailsHidden ? "Mostrar detalles" : "Ocultar detalles"}>
+              <SlidersHorizontal className="size-3.5" />
+              <span className="hidden sm:inline">{areDetailsHidden ? "Mostrar detalles" : "Ocultar detalles"}</span>
+            </Button>
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsExpanded((current) => !current)} aria-label={isExpanded ? "Reducir editor" : "Expandir editor"}>
               {isExpanded ? <Minimize2 /> : <Expand />}
             </Button>
-            <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsDeleteDialogOpen(true)} disabled={deleting} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setIsDeleteDialogOpen(true)} disabled={deleting} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
               <Trash2 className="size-4" />
+              Eliminar
             </Button>
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => void closeAfterSaving()} aria-label="Cerrar editor">
               <X className="size-4" />
@@ -253,7 +263,7 @@ function ScriptDrawerContent({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className={`mx-auto px-5 py-7 sm:px-8 ${isExpanded ? "max-w-6xl" : "max-w-3xl"}`}>
+          <div className={`mx-auto flex min-h-full w-full flex-col px-5 py-7 sm:px-8 ${isExpanded ? "max-w-6xl" : "max-w-3xl"}`}>
             <input
               value={draft.title}
               onChange={(event) => update({ title: event.target.value })}
@@ -262,7 +272,7 @@ function ScriptDrawerContent({
               aria-label="Titulo del guion"
             />
 
-            <div className="mt-7 grid gap-x-5 gap-y-3 border-y border-line py-5 text-sm sm:grid-cols-[128px_1fr]">
+            {!areDetailsHidden ? <div className="mt-7 grid gap-x-5 gap-y-3 border-y border-line py-5 text-sm sm:grid-cols-[128px_1fr]">
               <span className="text-muted-foreground">Estado</span>
               <select value={draft.workflowColumnId} onChange={(event) => update({ workflowColumnId: event.target.value })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
                 {workflowColumns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
@@ -354,10 +364,10 @@ function ScriptDrawerContent({
                 </select>
                 <input value={draft.creatorName ?? ""} onChange={(event) => update({ creatorName: event.target.value || null })} placeholder={draft.creatorKind === "agent" ? "Nombre del agente" : "Nombre"} className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />
               </div>
-            </div>
+            </div> : null}
 
-            <div className="mt-7">
-              <ScriptBlockEditor scriptId={draft.id} value={draft.document} onChange={(document) => update({ document })} />
+            <div className="mt-7 flex min-h-0 flex-1">
+              <ScriptBlockEditor scriptId={draft.id} value={draft.document} onChange={(document) => update({ document })} allowImageUploads={allowImageUploads} />
             </div>
           </div>
         </div>
