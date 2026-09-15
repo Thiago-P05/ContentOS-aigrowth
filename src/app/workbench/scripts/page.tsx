@@ -1,4 +1,4 @@
-import { ScriptsWorkspace } from "@/components/scripts/scripts-workspace";
+import { ScriptsLinearPreview } from "@/components/scripts/scripts-linear-preview";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getActivePlatformConnections, listContentLibrary, listContentScripts, listScriptWorkflowColumns } from "@/lib/supabase/repository";
 
@@ -13,13 +13,5 @@ export default async function ScriptsPage() {
     listScriptWorkflowColumns(),
   ]);
 
-  const scriptContentItems = contentItems.map((item) => ({
-    id: item.id,
-    title: item.title,
-    caption: item.caption,
-    platform: item.platform,
-    publishedAt: item.publishedAt,
-  }));
-
-  return <ScriptsWorkspace initialScripts={scripts} connections={connections} contentItems={scriptContentItems} workflowColumns={workflowColumns} />;
+  return <ScriptsLinearPreview initialScripts={scripts} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} />;
 }
