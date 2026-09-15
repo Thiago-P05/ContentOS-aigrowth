@@ -50,6 +50,7 @@ describe("ContentOS MCP server", () => {
     expect(payload.result.tools.map((tool) => tool.name)).toEqual([
       "list_connections",
       "list_scripts",
+      "list_script_workflow_columns",
       "create_script",
       "update_script",
       "get_business_brief",
@@ -61,6 +62,7 @@ describe("ContentOS MCP server", () => {
       "get_script_context",
     ]);
     expect(payload.result.tools.find((tool) => tool.name === "list_scripts")?.annotations?.readOnlyHint).toBe(true);
+    expect(payload.result.tools.find((tool) => tool.name === "list_script_workflow_columns")?.annotations?.readOnlyHint).toBe(true);
     expect(payload.result.tools.find((tool) => tool.name === "create_script")?.annotations?.readOnlyHint).toBe(false);
     expect(payload.result.tools.find((tool) => tool.name === "update_script")?.annotations?.readOnlyHint).toBe(false);
   });

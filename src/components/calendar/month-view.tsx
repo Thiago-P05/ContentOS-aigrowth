@@ -10,12 +10,13 @@ import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import type { PlatformConnection, ContentListItem, ContentScript } from "@/lib/types";
+import type { ScriptWorkflowColumn } from "@/lib/scripts";
 
 function scheduledAtForDay(day: Date) {
   return `${format(day, "yyyy-MM-dd")}T12:00:00.000Z`;
 }
 
-export function MonthView({ connections, items = [], scripts = [] }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[] }) {
+export function MonthView({ connections, items = [], scripts = [], workflowColumns }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[], workflowColumns: ScriptWorkflowColumn[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -49,10 +50,9 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
       body: JSON.stringify({
         title: script.title,
         document: script.document,
-        status: script.status,
+        workflowColumnId: script.workflowColumnId,
         format: script.format,
         scheduledAt: script.scheduledAt,
-        sourceContentItemId: script.sourceContentItemId,
         targetPlatforms: script.targetPlatforms,
         targetConnectionIds: script.targetConnectionIds,
         creatorKind: script.creatorKind,
@@ -72,6 +72,34 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
       setScriptItems((current) => current.filter((item) => item.id !== scriptId));
       setSelectedScriptId(null);
     });
+  };
+
+  const changePublishedContent = async (scriptId: string, nextContentItemId: string | null) => {
+    const script = scriptItems.find((item) => item.id === scriptId);
+    if (!script) throw new Error("No se encontró el guion.");
+    if (script.sourceContentItemId === nextContentItemId) return script;
+
+    const contentItemId = nextContentItemId ?? script.sourceContentItemId;
+    if (!contentItemId) return script;
+    const expectedCurrentScriptId = scriptItems.find((item) => item.sourceContentItemId === contentItemId)?.id ?? null;
+    const response = await fetch(`/api/content/${contentItemId}/script-association`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scriptId: nextContentItemId ? scriptId : null,
+        expectedCurrentScriptId,
+      }),
+    });
+    const payload = await response.json().catch(() => null) as { error?: string; scripts?: ContentScript[] } | null;
+    if (!response.ok || !payload?.scripts) {
+      throw new Error(payload?.error ?? "No se pudo actualizar la pieza publicada del guion.");
+    }
+    const changedScripts = new Map(payload.scripts.map((item) => [item.id, item]));
+    const saved = changedScripts.get(scriptId);
+    if (!saved) throw new Error("No se pudo actualizar la pieza publicada del guion.");
+
+    startTransition(() => setScriptItems((current) => current.map((item) => changedScripts.get(item.id) ?? item)));
+    return saved;
   };
 
   const moveScript = async (scriptId: string, day: Date) => {
@@ -240,8 +268,11 @@ export function MonthView({ connections, items = [], scripts = [] }: { connectio
         script={scriptItems.find((script) => script.id === selectedScriptId) ?? null}
         connections={connections}
         contentItems={items}
+        workflowColumns={workflowColumns}
+        associatedContentItemIds={scriptItems.filter((script) => script.id !== selectedScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)}
         onClose={() => setSelectedScriptId(null)}
         onSave={saveScript}
+        onChangePublishedContent={changePublishedContent}
         onDelete={deleteScript}
       />
     </div>

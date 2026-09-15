@@ -7,6 +7,7 @@ import {
   getContentDetail,
   getContentScript,
   listContentScripts,
+  listScriptWorkflowColumns,
   updateContentScript,
 } from "@/lib/supabase/repository";
 import type { ContentScript } from "@/lib/types";
@@ -19,6 +20,7 @@ function toMcpScript(script: ContentScript, includeContent = true) {
       ? script.document.blocks.map((block) => block.content).filter(Boolean).join("\n\n")
       : script.document.blocks.map((block) => block.content).filter(Boolean).join("\n\n").slice(0, 300),
     status: script.status,
+    workflowColumnId: script.workflowColumnId,
     format: script.format,
     scheduledDate: script.scheduledAt?.slice(0, 10) ?? null,
     targetPlatforms: script.targetPlatforms,
@@ -75,6 +77,7 @@ type McpScriptWriteInput = {
   title?: string;
   content?: string;
   status?: ScriptStatus;
+  workflowColumnId?: string;
   format?: string | null;
   scheduledDate?: string | null;
   targetPlatforms?: ScriptTargetPlatform[];
@@ -88,6 +91,7 @@ function toWriteInput(input: McpScriptWriteInput, targetPlatforms: ScriptTargetP
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.content !== undefined ? { document: toScriptDocument(input.content) } : {}),
     ...(input.status !== undefined ? { status: input.status } : {}),
+    ...(input.workflowColumnId !== undefined ? { workflowColumnId: input.workflowColumnId } : {}),
     ...(input.format !== undefined ? { format: input.format } : {}),
     ...(input.scheduledDate !== undefined ? { scheduledAt: toScheduledAt(input.scheduledDate) } : {}),
     ...(targetPlatforms !== undefined ? { targetPlatforms } : {}),
@@ -99,9 +103,22 @@ function toWriteInput(input: McpScriptWriteInput, targetPlatforms: ScriptTargetP
   };
 }
 
-export async function listMcpScripts(input: { status?: ScriptStatus; limit: number }) {
+export async function listMcpScripts(input: { status?: ScriptStatus; workflowColumnId?: string; limit: number }) {
   const scripts = await listContentScripts({ status: input.status });
-  return scripts.slice(0, input.limit).map((script) => toMcpScript(script, false));
+  return scripts
+    .filter((script) => !input.workflowColumnId || script.workflowColumnId === input.workflowColumnId)
+    .slice(0, input.limit)
+    .map((script) => toMcpScript(script, false));
+}
+
+export async function listMcpScriptWorkflowColumns() {
+  const columns = await listScriptWorkflowColumns();
+  return columns.map((column) => ({
+    id: column.id,
+    name: column.name,
+    position: column.position,
+    isDefault: column.isDefault,
+  }));
 }
 
 export async function createMcpScript(input: McpScriptWriteInput & { agentName: string }) {
@@ -111,6 +128,7 @@ export async function createMcpScript(input: McpScriptWriteInput & { agentName: 
     title: input.title,
     document: toScriptDocument(input.content) ?? emptyScriptDocument(),
     status: input.status,
+    workflowColumnId: input.workflowColumnId,
     format: input.format,
     scheduledAt: toScheduledAt(input.scheduledDate),
     targetPlatforms,

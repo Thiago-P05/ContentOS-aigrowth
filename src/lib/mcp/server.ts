@@ -14,7 +14,7 @@ import {
   listMcpConnections,
   searchMcpContent,
 } from "@/lib/mcp/content";
-import { createMcpScript, listMcpScripts, updateMcpScript } from "@/lib/mcp/scripts";
+import { createMcpScript, listMcpScripts, listMcpScriptWorkflowColumns, updateMcpScript } from "@/lib/mcp/scripts";
 import { SCRIPT_STATUSES } from "@/lib/scripts";
 
 const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
@@ -124,9 +124,10 @@ export function createContentMcpServer(auth: McpAuthContext) {
     "list_scripts",
     {
       title: "List scripts",
-      description: "Lista guiones existentes para que un agente pueda identificar cual editar.",
+      description: "Lista guiones existentes para que un agente pueda identificar cuál editar.",
       inputSchema: {
         status: scriptStatusSchema.optional(),
+        workflowColumnId: z.string().uuid().optional(),
         limit: z.number().int().min(1).max(50).optional().default(20),
       },
       annotations: { readOnlyHint: true },
@@ -135,15 +136,27 @@ export function createContentMcpServer(auth: McpAuthContext) {
   );
 
   server.registerTool(
+    "list_script_workflow_columns",
+    {
+      title: "List script workflow columns",
+      description: "Lista las columnas activas del workflow de guiones para poder asignarlas por ID.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => runTool(auth, "list_script_workflow_columns", undefined, listMcpScriptWorkflowColumns, (value) => value.length),
+  );
+
+  server.registerTool(
     "create_script",
     {
       title: "Create script",
-      description: "Crea un guion editable y lo atribuye al agente que lo genero. Puede incluir destinos, cuentas, fecha, formato y pieza publicada asociada.",
+      description: "Crea un guion editable y lo atribuye al agente que lo generó. Puede incluir destinos, cuentas, fecha, formato, columna de workflow y pieza publicada asociada.",
       inputSchema: {
         agentName: z.string().trim().min(2).max(120),
         title: z.string().trim().min(1).max(250).optional(),
         content: z.string().max(20_000).optional(),
         status: scriptStatusSchema.optional(),
+        workflowColumnId: z.string().uuid().optional(),
         format: z.string().trim().max(100).nullable().optional(),
         scheduledDate: scriptDateSchema.nullable().optional(),
         targetPlatforms: z.array(scriptTargetPlatformSchema).max(4).optional(),
@@ -166,6 +179,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
         title: z.string().trim().min(1).max(250).optional(),
         content: z.string().max(20_000).optional(),
         status: scriptStatusSchema.optional(),
+        workflowColumnId: z.string().uuid().optional(),
         format: z.string().trim().max(100).nullable().optional(),
         scheduledDate: scriptDateSchema.nullable().optional(),
         targetPlatforms: z.array(scriptTargetPlatformSchema).max(4).optional(),

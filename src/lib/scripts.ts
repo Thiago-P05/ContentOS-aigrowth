@@ -26,6 +26,17 @@ export const SCRIPT_STATUS_LABELS: Record<ScriptStatus, string> = {
   uploaded: "Subido",
 };
 
+export type ScriptWorkflowColumn = {
+  id: string;
+  name: string;
+  position: number;
+  lifecycle: "active" | "archived";
+  isDefault: boolean;
+  legacyStatus: ScriptStatus | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export const SCRIPT_FORMATS = [
   "Reel",
   "Carrusel",
@@ -127,6 +138,7 @@ export type ScriptInput = {
   title?: string;
   document?: ScriptDocument;
   status?: ScriptStatus;
+  workflowColumnId?: string;
   format?: string | null;
   scheduledAt?: string | null;
   sourceContentItemId?: string | null;

@@ -6,6 +6,7 @@ import type {
   ConnectionRow,
   ContentRow,
   ContentScriptRow,
+  ScriptWorkflowColumnRow,
   PlatformCommentRow,
   PlatformDailyInsightRow,
   SnapshotRow,
@@ -68,6 +69,19 @@ export async function fetchContentScriptRow(scriptId: string) {
 
   assertNoError(error);
   return data ? (data as ContentScriptRow) : null;
+}
+
+export async function fetchScriptWorkflowColumnRows(options?: { includeArchived?: boolean }) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase.from("script_workflow_columns").select("*");
+
+  if (!options?.includeArchived) {
+    query = query.eq("lifecycle", "active");
+  }
+
+  const { data, error } = await query.order("position", { ascending: true });
+  assertNoError(error);
+  return (data ?? []) as ScriptWorkflowColumnRow[];
 }
 
 export type ContentLibraryRow = Pick<

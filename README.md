@@ -144,8 +144,7 @@ La arquitectura tiene cinco capas prácticas:
 │   ├── lib/                # Lógica de dominio e infraestructura
 │   └── instrumentation.ts  # Instrumentación del runtime
 ├── supabase/
-│   ├── migrations/         # Migraciones SQL versionadas
-│   └── run_all_migrations.sql
+│   └── migrations/         # Migraciones SQL versionadas
 ├── next.config.ts
 ├── package.json
 └── README.md

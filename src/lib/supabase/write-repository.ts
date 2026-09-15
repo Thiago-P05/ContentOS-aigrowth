@@ -1,4 +1,5 @@
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
+import { bumpDashboardCacheGeneration } from "@/lib/cache/read-cache";
 import { env } from "@/lib/env";
 import type { NormalizedCompetitorPostInput, NormalizedCompetitorProfileInput } from "@/lib/competition/types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -11,6 +12,7 @@ import {
   toCompetitorProfile,
   toContentItem,
   toContentScript,
+  toScriptWorkflowColumn,
   toPlatformConnection,
   toPlatformConnectionBrief,
   toSyncRun,
@@ -20,6 +22,7 @@ import type {
   ConnectionRow,
   ContentRow,
   ContentScriptRow,
+  ScriptWorkflowColumnRow,
   SyncRunRow,
   AutomationOutputRow,
   AutomationRunRow,
@@ -42,26 +45,68 @@ import type {
   PlatformConnectionBriefFields,
   NormalizedContentInput,
   Platform,
+  ScriptWorkflowColumn,
   TranscriptionStatus,
   TextSourceType,
   ContentScript,
 } from "@/lib/types";
 import { emptyScriptDocument, type ScriptInput } from "@/lib/scripts";
+import { SecurityError } from "@/lib/security-error";
 
-function toContentScriptPayload(input: ScriptInput) {
+function toContentScriptPayload(input: ScriptInput, workflowColumnId?: string | null) {
   return {
     ...(input.title !== undefined ? { title: input.title.trim() || "Sin titulo" } : {}),
     ...(input.document !== undefined ? { document: input.document } : {}),
     ...(input.status !== undefined ? { status: input.status } : {}),
+    ...(workflowColumnId ? { workflow_column_id: workflowColumnId } : {}),
     ...(input.format !== undefined ? { format: input.format?.trim() || null } : {}),
     ...(input.scheduledAt !== undefined ? { scheduled_at: input.scheduledAt } : {}),
-    ...(input.sourceContentItemId !== undefined ? { source_content_item_id: input.sourceContentItemId } : {}),
     ...(input.targetPlatforms !== undefined ? { target_platforms: input.targetPlatforms } : {}),
     ...(input.targetConnectionIds !== undefined ? { target_connection_ids: input.targetConnectionIds } : {}),
     ...(input.creatorKind !== undefined ? { creator_kind: input.creatorKind } : {}),
     ...(input.creatorName !== undefined ? { creator_name: input.creatorName?.trim() || null } : {}),
     ...(input.creatorAgentId !== undefined ? { creator_agent_id: input.creatorAgentId } : {}),
   } as never;
+}
+
+async function resolveScriptWorkflowColumnId(input: ScriptInput, useDefault: boolean) {
+  if (!input.workflowColumnId && !input.status && !useDefault) {
+    return null;
+  }
+
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("script_workflow_columns")
+    .select("id")
+    .eq("lifecycle", "active");
+
+  if (input.workflowColumnId) {
+    query = query.eq("id", input.workflowColumnId);
+  } else if (input.status) {
+    query = query.eq("legacy_status", input.status);
+  } else {
+    query = query.eq("is_default", true);
+  }
+
+  const { data, error } = await query.maybeSingle();
+  assertNoError(error);
+  const column = data as { id?: string } | null;
+
+  if (!column?.id) {
+    throw new SecurityError(400, "La columna del guion no esta disponible.");
+  }
+
+  return column.id;
+}
+
+function throwScriptAssociationConflict(error: { code?: string | null; message?: string | null }) {
+  if (error.code === "23505" && error.message?.includes("content_scripts_source_content_item_unique_idx")) {
+    throw new SecurityError(409, "Esta pieza publicada ya está asociada a otro guion.");
+  }
+
+  if (error.code === "P0001") {
+    throw new SecurityError(409, "La asociación cambió antes de poder guardarla. Actualizá la página e intentá de nuevo.");
+  }
 }
 
 function toConnectionBriefPayload(connectionId: string, brief: PlatformConnectionBriefFields) {
@@ -103,22 +148,33 @@ function sanitizeConnectionRawProfile(value: Record<string, unknown>) {
 
 export async function createContentScript(input: ScriptInput = {}): Promise<ContentScript> {
   const supabase = getSupabaseAdmin();
+  const workflowColumnId = await resolveScriptWorkflowColumnId(input, true);
+  const { sourceContentItemId, ...scriptInput } = input;
   const payload = {
-    title: input.title?.trim() || "Sin titulo",
-    document: input.document ?? emptyScriptDocument(),
-    status: input.status ?? "idea",
-    format: input.format?.trim() || null,
-    scheduled_at: input.scheduledAt ?? null,
-    source_content_item_id: input.sourceContentItemId ?? null,
-    target_platforms: input.targetPlatforms ?? [],
-    target_connection_ids: input.targetConnectionIds ?? [],
-    creator_kind: input.creatorKind ?? "manual",
-    creator_name: input.creatorName?.trim() || null,
-    creator_agent_id: input.creatorAgentId ?? null,
+    title: scriptInput.title?.trim() || "Sin titulo",
+    document: scriptInput.document ?? emptyScriptDocument(),
+    status: scriptInput.status ?? "idea",
+    workflow_column_id: workflowColumnId,
+    format: scriptInput.format?.trim() || null,
+    scheduled_at: scriptInput.scheduledAt ?? null,
+    source_content_item_id: null,
+    target_platforms: scriptInput.targetPlatforms ?? [],
+    target_connection_ids: scriptInput.targetConnectionIds ?? [],
+    creator_kind: scriptInput.creatorKind ?? "manual",
+    creator_name: scriptInput.creatorName?.trim() || null,
+    creator_agent_id: scriptInput.creatorAgentId ?? null,
   } as never;
   const { data, error } = await supabase.from("content_scripts").insert(payload).select("*").single();
+  throwScriptAssociationConflict(error ?? {});
   assertNoError(error);
-  return toContentScript(data as unknown as ContentScriptRow);
+
+  const created = toContentScript(data as unknown as ContentScriptRow);
+  if (sourceContentItemId) {
+    return replaceScriptSourceContentAssociation(created, sourceContentItemId);
+  }
+
+  await bumpDashboardCacheGeneration();
+  return created;
 }
 
 export async function updateContentItemFormat(contentItemId: string, contentFormat: string | null) {
@@ -135,21 +191,160 @@ export async function updateContentItemFormat(contentItemId: string, contentForm
 
 export async function updateContentScript(scriptId: string, input: ScriptInput): Promise<ContentScript | null> {
   const supabase = getSupabaseAdmin();
+  const workflowColumnId = await resolveScriptWorkflowColumnId(input, false);
+  const { sourceContentItemId, ...scriptInput } = input;
+  let existing: ContentScript | null = null;
+
+  if (sourceContentItemId !== undefined) {
+    const { data, error } = await supabase
+      .from("content_scripts")
+      .select("*")
+      .eq("id", scriptId)
+      .maybeSingle();
+    assertNoError(error);
+    existing = data ? toContentScript(data as unknown as ContentScriptRow) : null;
+    if (!existing) return null;
+  }
+
+  const payload = toContentScriptPayload(scriptInput, workflowColumnId);
+  const hasScriptUpdates = Object.keys(payload as object).length > 0;
+  let updated = existing;
+
+  if (hasScriptUpdates) {
+    const { data, error } = await supabase
+      .from("content_scripts")
+      .update(payload)
+      .eq("id", scriptId)
+      .select("*")
+      .maybeSingle();
+    throwScriptAssociationConflict(error ?? {});
+    assertNoError(error);
+    updated = data ? toContentScript(data as unknown as ContentScriptRow) : null;
+  }
+
+  if (!updated) return null;
+  if (sourceContentItemId !== undefined && sourceContentItemId !== updated.sourceContentItemId) {
+    return replaceScriptSourceContentAssociation(updated, sourceContentItemId);
+  }
+
+  if (hasScriptUpdates) {
+    await bumpDashboardCacheGeneration();
+  }
+  return updated;
+}
+
+function normalizeWorkflowColumnName(name: string) {
+  const normalizedName = name.trim();
+  if (!normalizedName || normalizedName.length > 80) {
+    throw new SecurityError(400, "El nombre de la columna debe tener entre 1 y 80 caracteres.");
+  }
+  return normalizedName;
+}
+
+export async function createScriptWorkflowColumn(name: string): Promise<ScriptWorkflowColumn> {
+  const supabase = getSupabaseAdmin();
+  const normalizedName = normalizeWorkflowColumnName(name);
+  const { data: lastColumn, error: lastColumnError } = await supabase
+    .from("script_workflow_columns")
+    .select("position")
+    .eq("lifecycle", "active")
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  assertNoError(lastColumnError);
+  const lastPosition = (lastColumn as { position?: number } | null)?.position;
+
   const { data, error } = await supabase
-    .from("content_scripts")
-    .update(toContentScriptPayload(input))
-    .eq("id", scriptId)
+    .from("script_workflow_columns")
+    .insert({
+      name: normalizedName,
+      position: (typeof lastPosition === "number" ? lastPosition : 0) + 100,
+    } as never)
+    .select("*")
+    .single();
+  assertNoError(error);
+
+  return toScriptWorkflowColumn(data as unknown as ScriptWorkflowColumnRow);
+}
+
+export async function renameScriptWorkflowColumn(columnId: string, name: string): Promise<ScriptWorkflowColumn | null> {
+  const normalizedName = normalizeWorkflowColumnName(name);
+  const { data, error } = await getSupabaseAdmin()
+    .from("script_workflow_columns")
+    .update({ name: normalizedName } as never)
+    .eq("id", columnId)
+    .eq("lifecycle", "active")
     .select("*")
     .maybeSingle();
   assertNoError(error);
-  return data ? toContentScript(data as unknown as ContentScriptRow) : null;
+
+  if (!data) return null;
+  return toScriptWorkflowColumn(data as unknown as ScriptWorkflowColumnRow);
 }
 
 export async function deleteContentScript(scriptId: string) {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase.from("content_scripts").delete().eq("id", scriptId).select("id");
   assertNoError(error);
-  return (data ?? []).length > 0;
+  const deleted = (data ?? []).length > 0;
+  if (deleted) {
+    await bumpDashboardCacheGeneration();
+  }
+  return deleted;
+}
+
+export async function replaceContentItemScriptAssociation(input: {
+  contentItemId: string;
+  scriptId: string | null;
+  expectedCurrentScriptId: string | null;
+}) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.rpc("replace_content_script_association", {
+    p_content_item_id: input.contentItemId,
+    p_script_id: input.scriptId,
+    p_expected_current_script_id: input.expectedCurrentScriptId,
+  } as never);
+  throwScriptAssociationConflict(error ?? {});
+  assertNoError(error);
+
+  const changedScriptIds = [...new Set(
+    ((data ?? []) as Array<{ previous_script_id: string | null; script_id: string | null }>)
+      .flatMap((row) => [row.previous_script_id, row.script_id])
+      .filter((id): id is string => Boolean(id)),
+  )];
+
+  if (changedScriptIds.length === 0) return [];
+
+  const { data: scripts, error: scriptsError } = await supabase
+    .from("content_scripts")
+    .select("*")
+    .in("id", changedScriptIds);
+  assertNoError(scriptsError);
+  await bumpDashboardCacheGeneration();
+  return (scripts ?? []).map((script) => toContentScript(script as ContentScriptRow));
+}
+
+async function replaceScriptSourceContentAssociation(script: ContentScript, nextContentItemId: string | null) {
+  const contentItemId = nextContentItemId ?? script.sourceContentItemId;
+  if (!contentItemId) return script;
+
+  const { data, error } = await getSupabaseAdmin()
+    .from("content_scripts")
+    .select("id")
+    .eq("source_content_item_id", contentItemId)
+    .maybeSingle();
+  assertNoError(error);
+  const expectedCurrentScriptId = (data as { id?: string } | null)?.id ?? null;
+  const scripts = await replaceContentItemScriptAssociation({
+    contentItemId,
+    scriptId: nextContentItemId ? script.id : null,
+    expectedCurrentScriptId,
+  });
+  const updated = scripts.find((item) => item.id === script.id);
+  if (!updated) {
+    throw new SecurityError(409, "No se pudo actualizar la asociación de la pieza publicada.");
+  }
+  return updated;
 }
 
 export async function upsertPlatformConnection(input: {
@@ -395,6 +590,33 @@ export async function createSyncRun(
 
   assertNoError(error);
   return toSyncRun(data as unknown as SyncRunRow);
+}
+
+type SyncExecutionLockRpc = {
+  rpc: (
+    functionName: "acquire_sync_execution_lock" | "release_sync_execution_lock",
+    parameters: Record<string, unknown>,
+  ) => Promise<{ data: unknown; error: unknown }>;
+};
+
+export async function acquireSyncExecutionLock(ownerId: string) {
+  const supabase = getSupabaseAdmin() as unknown as SyncExecutionLockRpc;
+  const { data, error } = await supabase.rpc("acquire_sync_execution_lock", {
+    p_owner_id: ownerId,
+    p_lease_seconds: 900,
+  });
+
+  assertNoError(error as never);
+  return data === true;
+}
+
+export async function releaseSyncExecutionLock(ownerId: string) {
+  const supabase = getSupabaseAdmin() as unknown as SyncExecutionLockRpc;
+  const { error } = await supabase.rpc("release_sync_execution_lock", {
+    p_owner_id: ownerId,
+  });
+
+  assertNoError(error as never);
 }
 
 export async function finishSyncRun(

@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { after } from "next/server";
+import { z } from "zod";
 import {
   buildContentCatalogCacheKey,
   buildContentLibraryCacheKey,
@@ -32,6 +33,7 @@ import {
   toAIInsight,
   toContentItem,
   toContentScript,
+  toScriptWorkflowColumn,
   toMetricSnapshot,
   toPlatformComment,
   toPlatformConnection,
@@ -59,6 +61,7 @@ import {
   fetchContentRows,
   fetchContentScriptRow,
   fetchContentScriptRows,
+  fetchScriptWorkflowColumnRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
   fetchLatestSnapshotRows,
@@ -944,6 +947,22 @@ export async function listContentScripts(filters?: {
   }
 }
 
+export async function listScriptWorkflowColumns(options?: { includeArchived?: boolean }) {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchScriptWorkflowColumnRows(options);
+    return rows.map(toScriptWorkflowColumn);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
 export async function getContentScript(scriptId: string): Promise<ContentScript | null> {
   if (!hasSupabaseConfig()) {
     return null;
@@ -1078,6 +1097,10 @@ export async function getContentTextAssetsByItemIds(
 }
 
 export async function getContentDetail(contentItemId: string): Promise<ContentDetail | null> {
+  if (!z.uuid().safeParse(contentItemId).success) {
+    return null;
+  }
+
   if (!hasSupabaseConfig()) {
     return null;
   }
