@@ -3,6 +3,7 @@
 import { Filter } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { buildContentLibraryFilterUrl } from "@/lib/content-library-pagination";
 
 type LibraryRange = "all" | "last30" | "last60" | "last90";
 type ContentSection = "all" | "reels" | "videos" | "stories" | "carousel";
@@ -35,7 +36,6 @@ type Props = {
   connectionId: string;
   connections: Array<{ id: string; label: string; platform: PlatformFilter }>;
   query: string;
-  sort: "recent" | "top";
 };
 
 function LibraryFilterSelect({ value, onValueChange, options }: { value: string; onValueChange: (value: string) => void; options: Array<{ value: string; label: string }> }) {
@@ -47,21 +47,13 @@ function LibraryFilterSelect({ value, onValueChange, options }: { value: string;
   );
 }
 
-export function ContentLibraryFilters({ range, section, platform, connectionId, connections, query, sort }: Props) {
+export function ContentLibraryFilters({ range, section, platform, connectionId, connections, query }: Props) {
   const router = useRouter();
   const accountOptions = connections.filter((connection) => platform === "all" || connection.platform === platform);
 
   const navigate = (patch: Partial<Pick<Props, "range" | "section" | "platform" | "connectionId">>) => {
     const next = { range, section, platform, connectionId, ...patch };
-    const params = new URLSearchParams();
-    if (next.range !== "all") params.set("range", next.range);
-    if (next.section !== "all") params.set("section", next.section);
-    if (next.platform !== "all") params.set("platform", next.platform);
-    if (next.connectionId !== "all") params.set("connection", next.connectionId);
-    if (query) params.set("q", query);
-    if (sort !== "recent") params.set("sort", sort);
-    const search = params.toString();
-    router.push(search ? `/content?${search}` : "/content");
+    router.push(buildContentLibraryFilterUrl({ range, section, platform, connectionId, query }, next));
   };
 
   return (

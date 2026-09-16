@@ -35,6 +35,13 @@ export type ContentRowsFilters = {
   publishedAfter?: string;
 };
 
+export type ContentLibraryRowsFilters = Omit<ContentRowsFilters, "contentItemIds"> & {
+  after?: {
+    publishedAt: string;
+    id: string;
+  } | null;
+};
+
 export type ContentScriptRowsFilters = {
   status?: ScriptStatus;
   scheduledAfter?: string;
@@ -185,7 +192,7 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
   return (data ?? []) as ContentRow[];
 }
 
-export async function fetchContentLibraryRows(filters?: Omit<ContentRowsFilters, "contentItemIds">) {
+export async function fetchContentLibraryRows(filters?: ContentLibraryRowsFilters) {
   const supabase = getSupabaseAdmin();
   let query = supabase
     .from("content_items")
@@ -218,7 +225,17 @@ export async function fetchContentLibraryRows(filters?: Omit<ContentRowsFilters,
     query = query.gte("published_at", filters.publishedAfter);
   }
 
+  if (filters?.after) {
+    query = query.or(
+      [
+        `published_at.lt.${filters.after.publishedAt}`,
+        `and(published_at.eq.${filters.after.publishedAt},id.lt.${filters.after.id})`,
+      ].join(","),
+    );
+  }
+
   query = query.order("published_at", { ascending: false });
+  query = query.order("id", { ascending: false });
 
   const normalizedLimit =
     typeof filters?.limit === "number" && Number.isFinite(filters.limit)

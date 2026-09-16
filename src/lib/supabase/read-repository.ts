@@ -19,6 +19,17 @@ import {
 import { buildDashboardPerformanceFromDailyInsights, type DailyPerformanceInput } from "@/lib/daily-dashboard-performance";
 import { getDashboardPreviousAnchor, getDashboardRangeBounds } from "@/lib/dashboard-range";
 import {
+  CONTENT_LIBRARY_PAGE_SIZE,
+  CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
+  CONTENT_LIBRARY_SCAN_MAX_CHUNKS,
+  encodeContentLibraryCursor,
+  matchesContentLibrarySection,
+  scanContentLibraryCandidates,
+  type ContentLibraryCursor,
+  type ContentLibraryCursorCandidate,
+  type ContentLibrarySection,
+} from "@/lib/content-library-pagination";
+import {
   computeDerivedMetrics,
   createDashboardMetricRecord,
   createNullableDashboardMetricRecord,
@@ -83,6 +94,7 @@ import {
   fetchCompetitorContentSnapshotRows,
   fetchCompetitorProfileById,
   fetchCompetitorProfileRows,
+  type ContentLibraryRow,
 } from "@/lib/supabase/queries";
 import {
   DATABASE_SETUP_ISSUE,
@@ -1012,6 +1024,21 @@ type ContentCatalogFilters = {
   limit?: number;
   offset?: number;
   publishedAfter?: string;
+};
+
+type ContentLibraryPageFilters = Omit<ContentCatalogFilters, "limit" | "offset"> & {
+  section: ContentLibrarySection;
+  cursor: ContentLibraryCursor | null;
+  cursorFingerprint: string;
+};
+
+type ContentLibraryPage = {
+  items: ContentLibraryItem[];
+  nextCursor: string | null;
+};
+
+type ContentLibraryCandidate = ContentLibraryCursorCandidate & {
+  row: ContentLibraryRow;
 };
 
 async function listContentCatalogUncached(filters?: ContentCatalogFilters) {
@@ -2200,45 +2227,149 @@ export async function getCompetitorAnalysisDetail(runId: string): Promise<Compet
   }
 }
 
+async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promise<ContentLibraryItem[]> {
+  if (itemRows.length === 0) {
+    return [];
+  }
+
+  const contentItemIds = itemRows.map((row) => row.id);
+  const [snapshotRows, insightRows] = await Promise.all([
+    fetchLatestContentLibrarySnapshotRows(contentItemIds),
+    fetchContentLibraryInsightIds(contentItemIds),
+  ]);
+  const metricsByContentId = new Map(
+    snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
+  );
+  const insightIds = new Set(insightRows.map((row) => row.content_item_id));
+
+  return itemRows.map((row) => ({
+    id: row.id,
+    platform: row.platform,
+    connectionId: row.connection_id,
+    publishedAt: row.published_at,
+    title: row.title,
+    caption: row.caption,
+    mediaUrl: row.media_url,
+    thumbnailUrl: row.thumbnail_url,
+    analysisStatus: row.analysis_status,
+    analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
+    rawPayload: row.raw_payload ?? {},
+    latestMetrics: metricsByContentId.get(row.id) ?? {},
+    hasInsight: insightIds.has(row.id),
+  }));
+}
+
+function toContentLibraryCandidate(row: ContentLibraryRow): ContentLibraryCandidate {
+  return {
+    row,
+    id: row.id,
+    publishedAt: row.published_at,
+  };
+}
+
+function createContentLibraryPageCursor(
+  candidate: ContentLibraryCursorCandidate | null,
+  fingerprint: string,
+) {
+  return candidate
+    ? encodeContentLibraryCursor({
+        v: 1,
+        fingerprint,
+        publishedAt: candidate.publishedAt,
+        id: candidate.id,
+      })
+    : null;
+}
+
 async function listContentLibraryUncached(filters?: ContentCatalogFilters): Promise<ContentLibraryItem[]> {
   if (!hasSupabaseConfig()) {
     return [];
   }
 
   try {
-    const itemRows = await fetchContentLibraryRows(filters);
-    if (itemRows.length === 0) {
-      return [];
-    }
-
-    const contentItemIds = itemRows.map((row) => row.id);
-    const [snapshotRows, insightRows] = await Promise.all([
-      fetchLatestContentLibrarySnapshotRows(contentItemIds),
-      fetchContentLibraryInsightIds(contentItemIds),
-    ]);
-    const metricsByContentId = new Map(
-      snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
-    );
-    const insightIds = new Set(insightRows.map((row) => row.content_item_id));
-
-    return itemRows.map((row) => ({
-      id: row.id,
-      platform: row.platform,
-      connectionId: row.connection_id,
-      publishedAt: row.published_at,
-      title: row.title,
-      caption: row.caption,
-      mediaUrl: row.media_url,
-      thumbnailUrl: row.thumbnail_url,
-      analysisStatus: row.analysis_status,
-      analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
-      rawPayload: row.raw_payload ?? {},
-      latestMetrics: metricsByContentId.get(row.id) ?? {},
-      hasInsight: insightIds.has(row.id),
-    }));
+    return hydrateContentLibraryItems(await fetchContentLibraryRows(filters));
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];
+    }
+    throw error;
+  }
+}
+
+async function listContentLibraryPageUncached(
+  filters: ContentLibraryPageFilters,
+): Promise<ContentLibraryPage> {
+  if (!hasSupabaseConfig()) {
+    return { items: [], nextCursor: null };
+  }
+
+  const after = filters.cursor
+    ? { publishedAt: filters.cursor.publishedAt, id: filters.cursor.id }
+    : null;
+  const baseFilters = {
+    platform: filters.platform,
+    connectionId: filters.connectionId,
+    query: filters.query,
+    publishedAfter: filters.publishedAfter,
+  };
+
+  try {
+    if (filters.section === "all") {
+      const rows = await fetchContentLibraryRows({
+        ...baseFilters,
+        after,
+        limit: CONTENT_LIBRARY_PAGE_SIZE + 1,
+      });
+      const pageRows = rows.slice(0, CONTENT_LIBRARY_PAGE_SIZE);
+      const nextCandidate =
+        rows.length > CONTENT_LIBRARY_PAGE_SIZE
+          ? toContentLibraryCandidate(pageRows.at(-1)!)
+          : null;
+
+      return {
+        items: await hydrateContentLibraryItems(pageRows),
+        nextCursor: createContentLibraryPageCursor(nextCandidate, filters.cursorFingerprint),
+      };
+    }
+
+    const candidates: ContentLibraryCandidate[] = [];
+    let chunkAfter = after;
+
+    for (let chunk = 0; chunk < CONTENT_LIBRARY_SCAN_MAX_CHUNKS; chunk += 1) {
+      const rows = await fetchContentLibraryRows({
+        ...baseFilters,
+        after: chunkAfter,
+        limit: CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
+      });
+      candidates.push(...rows.map(toContentLibraryCandidate));
+
+      const page = scanContentLibraryCandidates(
+        candidates,
+        (candidate) =>
+          matchesContentLibrarySection(filters.section, {
+            platform: candidate.row.platform,
+            rawPayload: candidate.row.raw_payload ?? {},
+          }),
+        {
+          exhausted: rows.length < CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
+          scanBudgetReached: chunk === CONTENT_LIBRARY_SCAN_MAX_CHUNKS - 1,
+        },
+      );
+
+      if (!page.shouldContinueScanning) {
+        return {
+          items: await hydrateContentLibraryItems(page.items.map((candidate) => candidate.row)),
+          nextCursor: createContentLibraryPageCursor(page.nextCandidate, filters.cursorFingerprint),
+        };
+      }
+
+      chunkAfter = candidates.at(-1) ?? null;
+    }
+
+    throw new Error("Content library section scan ended without a continuation decision.");
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return { items: [], nextCursor: null };
     }
     throw error;
   }
@@ -2273,3 +2404,4 @@ async function listContentLibraryCached(filters?: ContentCatalogFilters) {
 }
 
 export const listContentLibrary = cache(listContentLibraryCached);
+export const listContentLibraryPage = cache(listContentLibraryPageUncached);
