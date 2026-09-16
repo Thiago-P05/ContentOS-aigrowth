@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useState, type DragEvent } from "react";
+import { startTransition, useMemo, useState, type DragEvent } from "react";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, startOfWeek, endOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -9,6 +9,7 @@ import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import type { PlatformConnection, ContentListItem, ContentScript, ScriptWorkflowColumn } from "@/lib/types";
+import { indexByCalendarDay } from "./calendar-day-index";
 
 function scheduledAtForDay(day: Date) {
   return `${format(day, "yyyy-MM-dd")}T12:00:00.000Z`;
@@ -21,6 +22,14 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
   const [draggedScriptId, setDraggedScriptId] = useState<string | null>(null);
   const [dropDateKey, setDropDateKey] = useState<string | null>(null);
   const [movingScriptId, setMovingScriptId] = useState<string | null>(null);
+  const scriptsByDay = useMemo(
+    () => indexByCalendarDay(scriptItems, (script) => script.scheduledAt),
+    [scriptItems]
+  );
+  const contentByDay = useMemo(
+    () => indexByCalendarDay(items, (item) => item.publishedAt),
+    [items]
+  );
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
@@ -154,6 +163,8 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
           const isCurrentDay = isToday(day);
           const dateKey = format(day, "yyyy-MM-dd");
           const isDropTarget = draggedScriptId !== null && dropDateKey === dateKey;
+          const scriptsForDay = scriptsByDay.get(dateKey) ?? [];
+          const contentForDay = contentByDay.get(dateKey) ?? [];
 
           return (
             <div
@@ -194,9 +205,8 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
               </div>
               
                <div className="flex-1 mt-2 space-y-1.5 overflow-y-auto no-scrollbar pb-1">
-                 {scriptItems
-                   .filter((script) => script.scheduledAt && new Date(script.scheduledAt).toDateString() === day.toDateString())
-                   .map((script) => (
+                 {scriptsForDay
+                    .map((script) => (
                      <button
                         key={script.id}
                         type="button"
@@ -212,9 +222,8 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
                        <span className="truncate">{script.title}</span>
                      </button>
                    ))}
-                 {items
-                  .filter((item) => new Date(item.publishedAt).toDateString() === day.toDateString())
-                  .map((item) => (
+                  {contentForDay
+                   .map((item) => (
                     <a 
                       key={item.id}
                       href={item.permalink ?? "#"}
