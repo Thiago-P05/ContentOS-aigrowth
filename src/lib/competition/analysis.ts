@@ -13,15 +13,23 @@ const looseReportSchema = z.object({}).passthrough();
 
 let competitionClient: OpenAI | null = null;
 
-function getCompetitionClient() {
+export function resolveCompetitionOpenRouterApiKey(credentials: {
+  OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA?: string;
+  OPENROUTER_API_KEY_ANALYSIS?: string;
+  OPENROUTER_API_KEY?: string;
+}) {
   const apiKey =
-    env.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA ??
-    env.OPENROUTER_API_KEY_ANALYSIS ??
-    env.OPENROUTER_API_KEY;
+    credentials.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA ?? credentials.OPENROUTER_API_KEY;
 
   if (!apiKey) {
     throw new Error("OpenRouter no está configurado para análisis de competencia.");
   }
+
+  return apiKey;
+}
+
+function getCompetitionClient() {
+  const apiKey = resolveCompetitionOpenRouterApiKey(env);
 
   competitionClient ??= new OpenAI({
     apiKey,
