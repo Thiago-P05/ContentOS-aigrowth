@@ -69,6 +69,7 @@ import {
   fetchContentRowById,
   fetchContentLibraryInsightIds,
   fetchContentLibraryRows,
+  fetchContentItemCount,
   fetchContentRows,
   fetchContentScriptRow,
   fetchContentScriptFormatRows,
@@ -76,6 +77,8 @@ import {
   fetchScriptWorkflowColumnRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
+  fetchLatestContentPublishedAt,
+  fetchLatestDailyInsightDate,
   fetchLatestSnapshotRows,
   fetchLatestContentLibrarySnapshotRows,
   fetchSnapshotRows,
@@ -305,6 +308,60 @@ function resolveSelectedDashboardAnchor(
   }
 
   return normalizedRequestedAnchor ?? latestDataAnchor;
+}
+
+function toIsoDateBound(value: Date) {
+  return value.toISOString().slice(0, 10);
+}
+
+function addIsoUtcDays(dateIso: string, days: number) {
+  const date = new Date(`${dateIso}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return toIsoDateBound(date);
+}
+
+function toTimestampQueryStart(dateIso: string) {
+  return `${dateIso}T00:00:00.000Z`;
+}
+
+function toTimestampQueryEnd(dateIso: string) {
+  // Fetch through the next UTC day so a late-evening ART timestamp on `dateIso`
+  // (stored as the following UTC morning) is not dropped. In-memory range
+  // filters remain the source of truth.
+  return `${addIsoUtcDays(dateIso, 1)}T23:59:59.999Z`;
+}
+
+export function buildDashboardQueryEnvelope(
+  range: DashboardRange,
+  selectedAnchor: string | null | undefined,
+  now = new Date(),
+) {
+  if (range === "all") {
+    return { start: null, end: null };
+  }
+
+  const windows = [
+    getDashboardRangeBounds(range, selectedAnchor, now),
+    getDashboardRangeBounds(range, getDashboardPreviousAnchor(range, selectedAnchor, now), now),
+    getDashboardRangeBounds("month", selectedAnchor, now),
+    getDashboardRangeBounds("month", getDashboardPreviousAnchor("month", selectedAnchor, now), now),
+  ];
+
+  const starts = windows
+    .map((bounds) => bounds.start)
+    .filter((value): value is Date => value instanceof Date);
+  const ends = windows
+    .map((bounds) => bounds.end)
+    .filter((value): value is Date => value instanceof Date);
+
+  if (starts.length === 0 || ends.length === 0) {
+    return { start: null, end: null };
+  }
+
+  return {
+    start: toIsoDateBound(new Date(Math.min(...starts.map((value) => value.getTime())))),
+    end: toIsoDateBound(new Date(Math.max(...ends.map((value) => value.getTime())))),
+  };
 }
 
 function filterDailyInsightRowsByRange(
@@ -1210,13 +1267,62 @@ async function getDashboardOverviewUncached(
 
   let catalog: ContentListItem[] = [];
   let tiktokSnapshotRows: SnapshotRow[] = [];
+  let fetchedCatalogRows = 0;
+  let allTimePublishedItems = 0;
+  let latestDataAnchor: string | null = null;
+  const isRollingRange = range === "last30" || range === "last60" || range === "last90";
+  // For rolling ranges without an explicit URL anchor, always use today-2 as the end date.
+  // Using latestDataAnchor would shift the period backwards when a newly-added account
+  // has older data (e.g. a second account with posts from April would move 30-day window to March-April).
+  let selectedAnchor: string | null = null;
+  let queryEnvelope = buildDashboardQueryEnvelope("all", null);
+
+  if (range !== "all") {
+    try {
+      timer.start("anchors");
+      const [latestContentAnchor, latestInsightAnchor, publishedCount] = await Promise.all([
+        fetchLatestContentPublishedAt({ platform, connectionId: selectedConnectionId }),
+        fetchLatestDailyInsightDate({ platform, connectionId: selectedConnectionId }),
+        fetchContentItemCount({ platform, connectionId: selectedConnectionId }),
+      ]);
+      latestDataAnchor = [latestContentAnchor, latestInsightAnchor]
+        .map((value) => toAnchorDate(value))
+        .reduce<string | null>((latest, current) => {
+          if (!current) {
+            return latest;
+          }
+          return !latest || current > latest ? current : latest;
+        }, null);
+      allTimePublishedItems = publishedCount;
+      selectedAnchor =
+        isRollingRange && !anchor ? null : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
+      queryEnvelope = buildDashboardQueryEnvelope(range, selectedAnchor);
+      timer.end("anchors", {
+        latestDataAnchor,
+        envelopeStart: queryEnvelope.start,
+        envelopeEnd: queryEnvelope.end,
+        allTimePublishedItems,
+      });
+    } catch (error) {
+      timer.end("anchors", { error: true });
+      if (isRecoverableSetupError(error)) {
+        appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
+      } else {
+        timer.finish({ error: true });
+        throw error;
+      }
+    }
+  }
 
   try {
     timer.start("catalog");
     const itemRows = await fetchContentRows({
       platform,
       connectionId: selectedConnectionId,
+      publishedAfter: queryEnvelope.start ? toTimestampQueryStart(queryEnvelope.start) : undefined,
+      publishedBefore: queryEnvelope.end ? toTimestampQueryEnd(queryEnvelope.end) : undefined,
     });
+    fetchedCatalogRows = itemRows.length;
 
     if (itemRows.length > 0) {
       const contentItemIds = itemRows.map((row) => row.id);
@@ -1224,14 +1330,20 @@ async function getDashboardOverviewUncached(
         fetchLatestSnapshotRows(contentItemIds),
         fetchInsightRowsOrEmpty(contentItemIds),
         platform === "tiktok" || platform === "all"
-          ? fetchSnapshotRows({ contentItemIds })
+          ? fetchSnapshotRows({
+              contentItemIds,
+              capturedBefore: queryEnvelope.end ? toTimestampQueryEnd(queryEnvelope.end) : undefined,
+            })
           : Promise.resolve([] as SnapshotRow[]),
       ]);
 
       catalog = buildCatalog(itemRows, latestSnapshotRows, insightRows);
       tiktokSnapshotRows = snapshots;
     }
-    timer.end("catalog", { itemRows: itemRows.length, catalogRows: catalog.length });
+    timer.end("catalog", {
+      fetchedRows: fetchedCatalogRows,
+      catalogRows: catalog.length,
+    });
   } catch (error) {
     timer.end("catalog", { error: true });
     if (isRecoverableSetupError(error)) {
@@ -1255,16 +1367,27 @@ async function getDashboardOverviewUncached(
     try {
       timer.start("daily");
       const [filtered, allConns] = await Promise.all([
-        fetchPlatformDailyInsightRows({ platform, connectionId: selectedConnectionId }),
+        fetchPlatformDailyInsightRows({
+          platform,
+          connectionId: selectedConnectionId,
+          since: queryEnvelope.start,
+          until: queryEnvelope.end,
+        }),
         selectedConnectionId !== null && selectedConnectionId !== "all"
-          ? fetchPlatformDailyInsightRows({ platform, connectionId: null })
+          ? fetchPlatformDailyInsightRows({
+              platform,
+              connectionId: null,
+              since: queryEnvelope.start,
+              until: queryEnvelope.end,
+            })
           : Promise.resolve([] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>),
       ]);
       allDailyInsightRows = filtered;
       allConnectionsDailyRows =
         selectedConnectionId !== null && selectedConnectionId !== "all" ? allConns : filtered;
       timer.end("daily", {
-        filteredRows: allDailyInsightRows.length,
+        fetchedRows: allDailyInsightRows.length,
+        displayedRows: allDailyInsightRows.length,
         allConnectionsRows: allConnectionsDailyRows.length,
       });
     } catch (error) {
@@ -1278,18 +1401,13 @@ async function getDashboardOverviewUncached(
     }
   } else {
     // No bulk daily fetch for range=all; comments phase may load a windowed set.
+    allTimePublishedItems = allCatalog.length;
+    latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
+    selectedAnchor = resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
     timer.start("daily");
     timer.end("daily", { skipped: true, reason: "range-all" });
   }
 
-  const latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
-  const isRollingRange = range === "last30" || range === "last60" || range === "last90";
-  // For rolling ranges without an explicit URL anchor, always use today-2 as the end date.
-  // Using latestDataAnchor would shift the period backwards when a newly-added account
-  // has older data (e.g. a second account with posts from April would move 30-day window to March-April).
-  const selectedAnchor = isRollingRange && !anchor
-    ? null
-    : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
   const filteredCatalog = filterCatalogByRange(allCatalog, range, selectedAnchor);
   let scriptFormatRows = [] as Awaited<ReturnType<typeof fetchContentScriptFormatRows>>;
 
@@ -1931,9 +2049,10 @@ async function getDashboardOverviewUncached(
     range,
     platform,
     connections: activeConnections.length,
-    catalogRows: allCatalog.length,
-    filteredCatalogRows: filteredCatalog.length,
-    dailyRows: allDailyInsightRows.length,
+    fetchedCatalogRows,
+    displayedCatalogRows: filteredCatalog.length,
+    fetchedDailyRows: allDailyInsightRows.length,
+    displayedDailyRows: dailyInsightRows.length,
     commentRows: commentRows.length,
     seriesPoints: performanceSeries.length,
   });
@@ -1952,7 +2071,7 @@ async function getDashboardOverviewUncached(
     selectedAnchor,
     latestDataAnchor,
     availableConnections,
-    allTimePublishedItems: allCatalog.length,
+    allTimePublishedItems,
     totals: {
       publishedItems: breakdownCatalog.length,
       analyzedItems: breakdownCatalog.filter(

@@ -33,6 +33,7 @@ export type ContentRowsFilters = {
   limit?: number;
   offset?: number;
   publishedAfter?: string;
+  publishedBefore?: string;
 };
 
 export type ContentLibraryRowsFilters = Omit<ContentRowsFilters, "contentItemIds"> & {
@@ -171,6 +172,10 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
     query = query.gte("published_at", filters.publishedAfter);
   }
 
+  if (filters?.publishedBefore) {
+    query = query.lte("published_at", filters.publishedBefore);
+  }
+
   query = query.order("published_at", { ascending: false });
 
   const normalizedLimit =
@@ -190,6 +195,76 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
 
   assertNoError(error);
   return (data ?? []) as ContentRow[];
+}
+
+export async function fetchContentItemCount(filters?: {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+}) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase.from("content_items").select("id", { count: "exact", head: true });
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId && filters.connectionId !== "all") {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  const { count, error } = await query;
+
+  assertNoError(error);
+  return count ?? 0;
+}
+
+export async function fetchLatestContentPublishedAt(filters?: {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+}) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase.from("content_items").select("published_at");
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId && filters.connectionId !== "all") {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  const { data, error } = await query.order("published_at", { ascending: false }).limit(1).maybeSingle();
+
+  assertNoError(error);
+  const publishedAt = (data as { published_at?: string } | null)?.published_at;
+  return publishedAt ? publishedAt.slice(0, 10) : null;
+}
+
+export async function fetchLatestDailyInsightDate(filters?: {
+  platform?: PlatformFilter;
+  connectionId?: string | null;
+}) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase.from("platform_daily_insights").select("insight_date");
+
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  } else {
+    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+  }
+
+  if (filters?.connectionId && filters.connectionId !== "all") {
+    query = query.eq("connection_id", filters.connectionId);
+  }
+
+  const { data, error } = await query.order("insight_date", { ascending: false }).limit(1).maybeSingle();
+
+  assertNoError(error);
+  return (data as { insight_date?: string } | null)?.insight_date ?? null;
 }
 
 export async function fetchContentLibraryRows(filters?: ContentLibraryRowsFilters) {
@@ -223,6 +298,10 @@ export async function fetchContentLibraryRows(filters?: ContentLibraryRowsFilter
 
   if (filters?.publishedAfter) {
     query = query.gte("published_at", filters.publishedAfter);
+  }
+
+  if (filters?.publishedBefore) {
+    query = query.lte("published_at", filters.publishedBefore);
   }
 
   if (filters?.after) {
@@ -307,6 +386,8 @@ export async function fetchContentLibraryInsightIds(contentItemIds: string[]) {
 
 export async function fetchSnapshotRows(filters?: {
   contentItemIds?: string[];
+  capturedAfter?: string;
+  capturedBefore?: string;
 }) {
   const supabase = getSupabaseAdmin();
 
@@ -318,6 +399,14 @@ export async function fetchSnapshotRows(filters?: {
 
   if (filters?.contentItemIds) {
     query = query.in("content_item_id", filters.contentItemIds);
+  }
+
+  if (filters?.capturedAfter) {
+    query = query.gte("captured_at", filters.capturedAfter);
+  }
+
+  if (filters?.capturedBefore) {
+    query = query.lte("captured_at", filters.capturedBefore);
   }
 
   const { data, error } = await query.order("captured_at", { ascending: false });
