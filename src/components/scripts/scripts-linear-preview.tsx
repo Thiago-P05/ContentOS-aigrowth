@@ -266,9 +266,16 @@ export function ScriptsLinearPreview({
   const tableWidth = 44 + Object.values(columnWidths).reduce((total, width) => total + width, 0);
 
   const request = async <T,>(url: string, options?: RequestInit) => {
+    const method = (options?.method ?? "GET").toUpperCase();
+    const headers = new Headers(options?.headers);
+    if (method !== "GET" && method !== "HEAD" && !headers.has("Content-Type") && !(options?.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
+    }
     const response = await fetch(url, {
+      cache: "no-store",
+      credentials: "same-origin",
       ...options,
-      headers: { "Content-Type": "application/json", ...options?.headers },
+      headers,
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { error?: string } | null;
@@ -321,14 +328,11 @@ export function ScriptsLinearPreview({
     rememberScript(await persistScript(script));
   };
 
-  const openScript = (scriptId: string) => {
-    setEditingScriptId(scriptId);
-    if (scriptDetails.has(scriptId)) {
-      setEditorLoadState("idle");
-      return;
-    }
+  const loadScriptDetail = (scriptId: string) => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
     setEditorLoadState("loading");
-    void request<ContentScript>(`/api/scripts/${scriptId}`)
+    void request<ContentScript>(`/api/scripts/${scriptId}`, { signal: controller.signal })
       .then((script) => {
         setScriptDetails((current) => new Map(current).set(script.id, script));
         setAllScripts((current) => current.map((item) => (
@@ -336,7 +340,17 @@ export function ScriptsLinearPreview({
         )));
         setEditorLoadState("idle");
       })
-      .catch(() => setEditorLoadState("error"));
+      .catch(() => setEditorLoadState("error"))
+      .finally(() => window.clearTimeout(timeoutId));
+  };
+
+  const openScript = (scriptId: string) => {
+    setEditingScriptId(scriptId);
+    if (scriptDetails.has(scriptId)) {
+      setEditorLoadState("idle");
+      return;
+    }
+    loadScriptDetail(scriptId);
   };
 
   const createScript = async () => {
@@ -724,8 +738,14 @@ export function ScriptsLinearPreview({
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
       </footer>
       {editorLoadState === "loading" && editingScriptId ? (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm" role="status" aria-live="polite">
-          <p className="rounded-md border border-line bg-background px-4 py-3 text-sm text-foreground">Cargando guion...</p>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm">
+          <section role="status" aria-live="polite" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl">
+            <p className="text-sm font-medium text-foreground">Cargando guion...</p>
+            <p className="mt-2 text-xs text-muted-foreground">Si tarda demasiado, cancelá e intentá de nuevo.</p>
+            <div className="mt-6 flex justify-end">
+              <button type="button" onClick={() => { setEditingScriptId(null); setEditorLoadState("idle"); }} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm">Cancelar</button>
+            </div>
+          </section>
         </div>
       ) : null}
       {editorLoadState === "error" && editingScriptId ? (
@@ -741,12 +761,7 @@ export function ScriptsLinearPreview({
                   next.delete(editingScriptId);
                   return next;
                 });
-                setEditorLoadState("loading");
-                void request<ContentScript>(`/api/scripts/${editingScriptId}`).then((script) => {
-                  setScriptDetails((current) => new Map(current).set(script.id, script));
-                  setAllScripts((current) => current.map((item) => item.id === script.id ? toScriptSummary(script) : item));
-                  setEditorLoadState("idle");
-                }).catch(() => setEditorLoadState("error"));
+                loadScriptDetail(editingScriptId);
               }} className="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-sm text-background">Reintentar</button>
             </div>
           </section>
