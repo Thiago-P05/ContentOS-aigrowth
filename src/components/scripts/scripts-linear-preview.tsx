@@ -2,36 +2,15 @@
 
 import { CalendarDays, ChevronDown, CirclePlus, Columns3, Eye, EyeOff, LayoutList, Search, Trash2, X } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, startTransition, useDeferredValue, useState } from "react";
-import dynamic from "next/dynamic";
 import { format as formatCalendarDate } from "date-fns";
 import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
+import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import { WorkflowColumnManager } from "@/components/scripts/workflow-column-manager";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SCRIPT_STATUSES, type ScriptStatus, type ScriptWorkflowColumn } from "@/lib/scripts";
 import type { ContentLibraryItem, ContentScript, ContentScriptSummary, PlatformConnection } from "@/lib/types";
-
-function toScriptSummary(script: ContentScript): ContentScriptSummary {
-  return {
-    id: script.id,
-    title: script.title,
-    status: script.status,
-    workflowColumnId: script.workflowColumnId,
-    format: script.format,
-    scheduledAt: script.scheduledAt,
-    sourceContentItemId: script.sourceContentItemId,
-    targetPlatforms: script.targetPlatforms,
-    targetConnectionIds: script.targetConnectionIds,
-    creatorKind: script.creatorKind,
-    creatorName: script.creatorName,
-    creatorAgentId: script.creatorAgentId,
-    createdAt: script.createdAt,
-    updatedAt: script.updatedAt,
-  };
-}
-
-const ScriptDrawer = dynamic(() => import("@/components/scripts/script-drawer").then((mod) => ({ default: mod.ScriptDrawer })));
 
 type ScriptView = "table" | "kanban";
 type TableColumn = "title" | "status" | "format" | "platforms" | "accounts" | "creator" | "scheduled" | "updated";
@@ -196,14 +175,12 @@ export function ScriptsLinearPreview({
   contentItems,
   workflowColumns: initialWorkflowColumns,
 }: {
-  initialScripts: ContentScriptSummary[];
+  initialScripts: ContentScript[];
   connections: PlatformConnection[];
   contentItems: ContentLibraryItem[];
   workflowColumns: ScriptWorkflowColumn[];
 }) {
   const [allScripts, setAllScripts] = useState(initialScripts);
-  const [scriptDetails, setScriptDetails] = useState<Map<string, ContentScript>>(() => new Map());
-  const [editorLoadState, setEditorLoadState] = useState<"idle" | "loading" | "error">("idle");
   const [workflowColumns, setWorkflowColumns] = useState(initialWorkflowColumns);
   const [query, setQuery] = useState("");
   const [workflowColumnId, setWorkflowColumnId] = useState("all");
@@ -260,7 +237,7 @@ export function ScriptsLinearPreview({
       const rightValue = sort === "updated" ? right.updatedAt : right.scheduledAt ?? "9999-12-31";
       return sort === "updated" ? rightValue.localeCompare(leftValue) : leftValue.localeCompare(rightValue);
     });
-  const editingScript = editingScriptId ? scriptDetails.get(editingScriptId) ?? null : null;
+  const editingScript = allScripts.find((script) => script.id === editingScriptId) ?? null;
   const allVisibleSelected = scripts.length > 0 && scripts.every((script) => selectedIds.has(script.id));
   const selectedScripts = allScripts.filter((script) => selectedIds.has(script.id));
   const tableWidth = 44 + Object.values(columnWidths).reduce((total, width) => total + width, 0);
@@ -285,10 +262,8 @@ export function ScriptsLinearPreview({
   };
 
   const rememberScript = (script: ContentScript) => {
-    const summary = toScriptSummary(script);
-    setScriptDetails((current) => new Map(current).set(script.id, script));
-    setAllScripts((current) => current.map((item) => item.id === summary.id ? summary : item));
-    return summary;
+    setAllScripts((current) => current.map((item) => item.id === script.id ? script : item));
+    return script;
   };
 
   const persistScript = async (script: ContentScript) => request<ContentScript>(`/api/scripts/${script.id}`, {
@@ -308,49 +283,12 @@ export function ScriptsLinearPreview({
       }),
     });
 
-  const persistSummary = async (script: ContentScriptSummary) => request<ContentScript>(`/api/scripts/${script.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        title: script.title,
-        status: script.status,
-        workflowColumnId: script.workflowColumnId,
-        format: script.format,
-        scheduledAt: script.scheduledAt,
-        targetPlatforms: script.targetPlatforms,
-        targetConnectionIds: script.targetConnectionIds,
-        creatorKind: script.creatorKind,
-        creatorName: script.creatorName,
-        creatorAgentId: script.creatorAgentId,
-      }),
-    });
-
   const saveScript = async (script: ContentScript) => {
     rememberScript(await persistScript(script));
   };
 
-  const loadScriptDetail = (scriptId: string) => {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
-    setEditorLoadState("loading");
-    void request<ContentScript>(`/api/scripts/${scriptId}`, { signal: controller.signal })
-      .then((script) => {
-        setScriptDetails((current) => new Map(current).set(script.id, script));
-        setAllScripts((current) => current.map((item) => (
-          item.id === script.id ? toScriptSummary(script) : item
-        )));
-        setEditorLoadState("idle");
-      })
-      .catch(() => setEditorLoadState("error"))
-      .finally(() => window.clearTimeout(timeoutId));
-  };
-
   const openScript = (scriptId: string) => {
     setEditingScriptId(scriptId);
-    if (scriptDetails.has(scriptId)) {
-      setEditorLoadState("idle");
-      return;
-    }
-    loadScriptDetail(scriptId);
   };
 
   const createScript = async () => {
@@ -367,9 +305,7 @@ export function ScriptsLinearPreview({
         body: JSON.stringify({ workflowColumnId: defaultColumn.id }),
       });
       startTransition(() => {
-        setScriptDetails((current) => new Map(current).set(created.id, created));
-        setAllScripts((current) => [toScriptSummary(created), ...current]);
-        setEditorLoadState("idle");
+        setAllScripts((current) => [created, ...current]);
         setEditingScriptId(created.id);
       });
     } catch {
@@ -396,12 +332,10 @@ export function ScriptsLinearPreview({
     startTransition(() => {
       setAllScripts((current) => current
         .filter((script) => !removedIds.has(script.id))
-        .map((script) => updated.find((result) => result.id === script.id)?.script ?? script));
-      setScriptDetails((current) => {
-        const next = new Map(current);
-        for (const id of removedIds) next.delete(id);
-        return next;
-      });
+        .map((script) => {
+          const next = updated.find((result) => result.id === script.id)?.script;
+          return next ? { ...script, ...next } : script;
+        }));
       setSelectedIds(failedCount > 0 ? failedIds : new Set<string>());
     });
     setBulkState(failedCount > 0 ? "error" : "idle");
@@ -429,11 +363,6 @@ export function ScriptsLinearPreview({
   const deleteScript = async (scriptId: string) => {
     await request<void>(`/api/scripts/${scriptId}`, { method: "DELETE" });
     startTransition(() => {
-      setScriptDetails((current) => {
-        const next = new Map(current);
-        next.delete(scriptId);
-        return next;
-      });
       setAllScripts((current) => current.filter((item) => item.id !== scriptId));
       setSelectedIds((current) => {
         const next = new Set(current);
@@ -447,17 +376,10 @@ export function ScriptsLinearPreview({
   const changePublishedContent = async (scriptId: string, nextContentItemId: string | null) => {
     const script = allScripts.find((item) => item.id === scriptId);
     if (!script) throw new Error("No se encontró el guion.");
-    const currentDetail = scriptDetails.get(scriptId);
-    if (script.sourceContentItemId === nextContentItemId) {
-      if (currentDetail) return currentDetail;
-      throw new Error("El editor todavía no cargó el guion.");
-    }
+    if (script.sourceContentItemId === nextContentItemId) return script;
 
     const contentItemId = nextContentItemId ?? script.sourceContentItemId;
-    if (!contentItemId) {
-      if (currentDetail) return currentDetail;
-      throw new Error("El editor todavía no cargó el guion.");
-    }
+    if (!contentItemId) return script;
     const expectedCurrentScriptId = allScripts.find((item) => item.sourceContentItemId === contentItemId)?.id ?? null;
     const payload = await request<{ scripts: ContentScript[] }>(`/api/content/${contentItemId}/script-association`, {
       method: "PUT",
@@ -471,15 +393,7 @@ export function ScriptsLinearPreview({
     if (!saved) throw new Error("No se pudo actualizar la pieza publicada del guion.");
 
     startTransition(() => {
-      setScriptDetails((current) => {
-        const next = new Map(current);
-        for (const item of payload.scripts) next.set(item.id, item);
-        return next;
-      });
-      setAllScripts((current) => current.map((item) => {
-        const changed = changedScripts.get(item.id);
-        return changed ? toScriptSummary(changed) : item;
-      }));
+      setAllScripts((current) => current.map((item) => changedScripts.get(item.id) ?? item));
     });
     return saved;
   };
@@ -504,7 +418,7 @@ export function ScriptsLinearPreview({
     });
 
     try {
-      const saved = await persistSummary(updatedScript);
+      const saved = await persistScript(updatedScript);
       startTransition(() => {
         rememberScript(saved);
       });
@@ -737,36 +651,6 @@ export function ScriptsLinearPreview({
           </>
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
       </footer>
-      {editorLoadState === "loading" && editingScriptId ? (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm">
-          <section role="status" aria-live="polite" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl">
-            <p className="text-sm font-medium text-foreground">Cargando guion...</p>
-            <p className="mt-2 text-xs text-muted-foreground">Si tarda demasiado, cancelá e intentá de nuevo.</p>
-            <div className="mt-6 flex justify-end">
-              <button type="button" onClick={() => { setEditingScriptId(null); setEditorLoadState("idle"); }} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm">Cancelar</button>
-            </div>
-          </section>
-        </div>
-      ) : null}
-      {editorLoadState === "error" && editingScriptId ? (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm">
-          <section role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl">
-            <h2 className="text-lg font-semibold text-foreground">No se pudo abrir el guion</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Intentá cargarlo de nuevo. El documento no se abre vacío.</p>
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={() => setEditingScriptId(null)} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm">Cerrar</button>
-              <button type="button" onClick={() => {
-                setScriptDetails((current) => {
-                  const next = new Map(current);
-                  next.delete(editingScriptId);
-                  return next;
-                });
-                loadScriptDetail(editingScriptId);
-              }} className="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-sm text-background">Reintentar</button>
-            </div>
-          </section>
-        </div>
-      ) : null}
       {editingScript ? <ScriptDrawer script={editingScript} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} associatedContentItemIds={allScripts.filter((script) => script.id !== editingScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onChangePublishedContent={changePublishedContent} onDelete={deleteScript} /> : null}
       {isBulkDeleteDialogOpen ? <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm"><section role="alertdialog" aria-modal="true" aria-labelledby="bulk-delete-title" aria-describedby="bulk-delete-description" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl"><p className="ds-label text-destructive">Acción irreversible</p><h2 id="bulk-delete-title" className="mt-2 text-xl font-semibold tracking-[-0.03em] text-foreground">¿Eliminar {selectedScripts.length} guiones?</h2><p id="bulk-delete-description" className="mt-2 text-sm leading-6 text-muted-foreground">Los guiones seleccionados y sus datos se eliminarán de forma permanente.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setIsBulkDeleteDialogOpen(false)} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm font-medium text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50">Cancelar</button><button type="button" onClick={() => void deleteSelectedScripts()} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-[background-color,transform] duration-150 hover:bg-destructive/80 active:scale-[0.96] disabled:opacity-50">{bulkState === "saving" ? "Eliminando..." : "Eliminar"}</button></div></section></div> : null}
     </div>
