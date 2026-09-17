@@ -85,6 +85,8 @@ import {
   fetchPlatformCommentRows,
   fetchPlatformDailyInsightRows,
   fetchSnapshotRowsByContentItem,
+  fetchLatestSnapshotRowByContentItem,
+  fetchTranscriptTextAssetRowByContentItem,
   fetchAutomationOutputRows,
   fetchAutomationRunItemRows,
   fetchAutomationRunRow,
@@ -1204,6 +1206,38 @@ export async function getContentDetail(contentItemId: string): Promise<ContentDe
       item: toContentItem(itemRow),
       snapshots: snapshotRows.map(toMetricSnapshot),
       textAssets: textRows.map(toTextAsset),
+      insight: insightRow ? toAIInsight(insightRow) : null,
+    };
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+export async function getContentPageDetail(contentItemId: string): Promise<ContentDetail | null> {
+  if (!hasSupabaseConfig()) {
+    return null;
+  }
+
+  try {
+    const [itemRow, latestSnapshotRow, transcriptRow, insightRow] = await Promise.all([
+      fetchContentRowById(contentItemId),
+      fetchLatestSnapshotRowByContentItem(contentItemId),
+      fetchTranscriptTextAssetRowByContentItem(contentItemId),
+      fetchInsightRowOrNull(contentItemId),
+    ]);
+
+    if (!itemRow) {
+      return null;
+    }
+
+    return {
+      item: toContentItem(itemRow),
+      snapshots: latestSnapshotRow ? [toMetricSnapshot(latestSnapshotRow)] : [],
+      textAssets: transcriptRow ? [toTextAsset(transcriptRow)] : [],
       insight: insightRow ? toAIInsight(insightRow) : null,
     };
   } catch (error) {

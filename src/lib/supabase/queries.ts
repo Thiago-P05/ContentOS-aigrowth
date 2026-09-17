@@ -639,6 +639,33 @@ export async function fetchSnapshotRowsByContentItem(contentItemId: string) {
   return (data ?? []) as SnapshotRow[];
 }
 
+export async function fetchLatestSnapshotRowByContentItem(contentItemId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_metric_snapshots")
+    .select("*")
+    .eq("content_item_id", contentItemId)
+    .order("captured_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as SnapshotRow) : null;
+}
+
+export async function fetchTranscriptTextAssetRowByContentItem(contentItemId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_text_assets")
+    .select("*")
+    .eq("content_item_id", contentItemId)
+    .eq("source_type", "transcript")
+    .maybeSingle();
+
+  assertNoError(error);
+  return data ? (data as TextAssetRow) : null;
+}
+
 export async function fetchTextAssetRowsByContentItem(contentItemId: string) {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase

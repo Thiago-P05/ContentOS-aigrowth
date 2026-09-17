@@ -5,6 +5,7 @@ export {
   getCompetitorAnalysisDetail,
   getActivePlatformConnections,
   getContentDetail,
+  getContentPageDetail,
   getContentScript,
   getContentTextAssets,
   getContentTextAssetsByItemIds,
