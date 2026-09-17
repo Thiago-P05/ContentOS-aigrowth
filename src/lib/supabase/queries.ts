@@ -6,6 +6,7 @@ import type {
   ConnectionRow,
   ContentRow,
   ContentScriptRow,
+  ContentScriptSummaryRow,
   ContentScriptFormatRow,
   ScriptWorkflowColumnRow,
   PlatformCommentRow,
@@ -49,6 +50,9 @@ export type ContentScriptRowsFilters = {
   scheduledBefore?: string;
 };
 
+const CONTENT_SCRIPT_SUMMARY_COLUMNS =
+  "id,title,status,workflow_column_id,format,scheduled_at,source_content_item_id,target_platforms,target_connection_ids,creator_kind,creator_name,creator_agent_id,created_at,updated_at";
+
 export async function fetchContentScriptRows(filters?: ContentScriptRowsFilters) {
   const supabase = getSupabaseAdmin();
   let query = supabase.from("content_scripts").select("*");
@@ -66,6 +70,25 @@ export async function fetchContentScriptRows(filters?: ContentScriptRowsFilters)
   const { data, error } = await query.order("updated_at", { ascending: false });
   assertNoError(error);
   return (data ?? []) as ContentScriptRow[];
+}
+
+export async function fetchContentScriptSummaryRows(filters?: ContentScriptRowsFilters) {
+  const supabase = getSupabaseAdmin();
+  let query = supabase.from("content_scripts").select(CONTENT_SCRIPT_SUMMARY_COLUMNS);
+
+  if (filters?.status) {
+    query = query.eq("status", filters.status);
+  }
+  if (filters?.scheduledAfter) {
+    query = query.gte("scheduled_at", filters.scheduledAfter);
+  }
+  if (filters?.scheduledBefore) {
+    query = query.lte("scheduled_at", filters.scheduledBefore);
+  }
+
+  const { data, error } = await query.order("updated_at", { ascending: false });
+  assertNoError(error);
+  return (data ?? []) as ContentScriptSummaryRow[];
 }
 
 export async function fetchContentScriptRow(scriptId: string) {

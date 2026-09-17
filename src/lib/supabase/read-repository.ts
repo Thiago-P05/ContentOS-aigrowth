@@ -44,6 +44,7 @@ import {
   toAIInsight,
   toContentItem,
   toContentScript,
+  toContentScriptSummary,
   toScriptWorkflowColumn,
   toMetricSnapshot,
   toPlatformComment,
@@ -72,6 +73,7 @@ import {
   fetchContentItemCount,
   fetchContentRows,
   fetchContentScriptRow,
+  fetchContentScriptSummaryRows,
   fetchContentScriptFormatRows,
   fetchContentScriptRows,
   fetchScriptWorkflowColumnRows,
@@ -113,6 +115,7 @@ import type {
   AutomationType,
   ContentDetail,
   ContentScript,
+  ContentScriptSummary,
   ContentLibraryItem,
   ContentListItem,
   DashboardOverview,
@@ -1012,6 +1015,26 @@ export async function listContentScripts(filters?: {
   try {
     const rows = await fetchContentScriptRows(filters);
     return rows.map(toContentScript);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function listContentScriptSummaries(filters?: {
+  status?: ScriptStatus;
+  scheduledAfter?: string;
+  scheduledBefore?: string;
+}): Promise<ContentScriptSummary[]> {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchContentScriptSummaryRows(filters);
+    return rows.map(toContentScriptSummary);
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];

@@ -2,15 +2,36 @@
 
 import { CalendarDays, ChevronDown, CirclePlus, Columns3, Eye, EyeOff, LayoutList, Search, Trash2, X } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, startTransition, useDeferredValue, useState } from "react";
+import dynamic from "next/dynamic";
 import { format as formatCalendarDate } from "date-fns";
 import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
-import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import { WorkflowColumnManager } from "@/components/scripts/workflow-column-manager";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SCRIPT_STATUSES, type ScriptStatus, type ScriptWorkflowColumn } from "@/lib/scripts";
-import type { ContentLibraryItem, ContentScript, PlatformConnection } from "@/lib/types";
+import type { ContentLibraryItem, ContentScript, ContentScriptSummary, PlatformConnection } from "@/lib/types";
+
+function toScriptSummary(script: ContentScript): ContentScriptSummary {
+  return {
+    id: script.id,
+    title: script.title,
+    status: script.status,
+    workflowColumnId: script.workflowColumnId,
+    format: script.format,
+    scheduledAt: script.scheduledAt,
+    sourceContentItemId: script.sourceContentItemId,
+    targetPlatforms: script.targetPlatforms,
+    targetConnectionIds: script.targetConnectionIds,
+    creatorKind: script.creatorKind,
+    creatorName: script.creatorName,
+    creatorAgentId: script.creatorAgentId,
+    createdAt: script.createdAt,
+    updatedAt: script.updatedAt,
+  };
+}
+
+const ScriptDrawer = dynamic(() => import("@/components/scripts/script-drawer").then((mod) => ({ default: mod.ScriptDrawer })));
 
 type ScriptView = "table" | "kanban";
 type TableColumn = "title" | "status" | "format" | "platforms" | "accounts" | "creator" | "scheduled" | "updated";
@@ -175,12 +196,14 @@ export function ScriptsLinearPreview({
   contentItems,
   workflowColumns: initialWorkflowColumns,
 }: {
-  initialScripts: ContentScript[];
+  initialScripts: ContentScriptSummary[];
   connections: PlatformConnection[];
   contentItems: ContentLibraryItem[];
   workflowColumns: ScriptWorkflowColumn[];
 }) {
   const [allScripts, setAllScripts] = useState(initialScripts);
+  const [scriptDetails, setScriptDetails] = useState<Map<string, ContentScript>>(() => new Map());
+  const [editorLoadState, setEditorLoadState] = useState<"idle" | "loading" | "error">("idle");
   const [workflowColumns, setWorkflowColumns] = useState(initialWorkflowColumns);
   const [query, setQuery] = useState("");
   const [workflowColumnId, setWorkflowColumnId] = useState("all");
@@ -234,7 +257,7 @@ export function ScriptsLinearPreview({
       const rightValue = sort === "updated" ? right.updatedAt : right.scheduledAt ?? "9999-12-31";
       return sort === "updated" ? rightValue.localeCompare(leftValue) : leftValue.localeCompare(rightValue);
     });
-  const editingScript = allScripts.find((script) => script.id === editingScriptId) ?? null;
+  const editingScript = editingScriptId ? scriptDetails.get(editingScriptId) ?? null : null;
   const allVisibleSelected = scripts.length > 0 && scripts.every((script) => selectedIds.has(script.id));
   const selectedScripts = allScripts.filter((script) => selectedIds.has(script.id));
   const tableWidth = 44 + Object.values(columnWidths).reduce((total, width) => total + width, 0);
@@ -249,6 +272,13 @@ export function ScriptsLinearPreview({
       throw new Error(payload?.error ?? "No se pudo guardar el guion.");
     }
     return (response.status === 204 ? null : await response.json()) as T;
+  };
+
+  const rememberScript = (script: ContentScript) => {
+    const summary = toScriptSummary(script);
+    setScriptDetails((current) => new Map(current).set(script.id, script));
+    setAllScripts((current) => current.map((item) => item.id === summary.id ? summary : item));
+    return summary;
   };
 
   const persistScript = async (script: ContentScript) => request<ContentScript>(`/api/scripts/${script.id}`, {
@@ -268,9 +298,42 @@ export function ScriptsLinearPreview({
       }),
     });
 
+  const persistSummary = async (script: ContentScriptSummary) => request<ContentScript>(`/api/scripts/${script.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        title: script.title,
+        status: script.status,
+        workflowColumnId: script.workflowColumnId,
+        format: script.format,
+        scheduledAt: script.scheduledAt,
+        targetPlatforms: script.targetPlatforms,
+        targetConnectionIds: script.targetConnectionIds,
+        creatorKind: script.creatorKind,
+        creatorName: script.creatorName,
+        creatorAgentId: script.creatorAgentId,
+      }),
+    });
+
   const saveScript = async (script: ContentScript) => {
-    const saved = await persistScript(script);
-    startTransition(() => setAllScripts((current) => current.map((item) => item.id === saved.id ? saved : item)));
+    rememberScript(await persistScript(script));
+  };
+
+  const openScript = (scriptId: string) => {
+    setEditingScriptId(scriptId);
+    if (scriptDetails.has(scriptId)) {
+      setEditorLoadState("idle");
+      return;
+    }
+    setEditorLoadState("loading");
+    void request<ContentScript>(`/api/scripts/${scriptId}`)
+      .then((script) => {
+        setScriptDetails((current) => new Map(current).set(script.id, script));
+        setAllScripts((current) => current.map((item) => (
+          item.id === script.id ? toScriptSummary(script) : item
+        )));
+        setEditorLoadState("idle");
+      })
+      .catch(() => setEditorLoadState("error"));
   };
 
   const createScript = async () => {
@@ -287,7 +350,9 @@ export function ScriptsLinearPreview({
         body: JSON.stringify({ workflowColumnId: defaultColumn.id }),
       });
       startTransition(() => {
-        setAllScripts((current) => [created, ...current]);
+        setScriptDetails((current) => new Map(current).set(created.id, created));
+        setAllScripts((current) => [toScriptSummary(created), ...current]);
+        setEditorLoadState("idle");
         setEditingScriptId(created.id);
       });
     } catch {
@@ -295,13 +360,18 @@ export function ScriptsLinearPreview({
     }
   };
 
-  const updateSelectedScripts = async (update: (script: ContentScript) => ContentScript) => {
+  const updateSelectedScripts = async (update: (script: ContentScriptSummary) => ContentScriptSummary) => {
     if (!selectedScripts.length) return;
     setBulkState("saving");
     try {
-      const savedScripts = await Promise.all(selectedScripts.map((script) => persistScript(update(script))));
-      const savedById = new Map(savedScripts.map((script) => [script.id, script]));
+      const savedScripts = await Promise.all(selectedScripts.map((script) => persistSummary(update(script))));
+      const savedById = new Map(savedScripts.map((script) => [script.id, toScriptSummary(script)]));
       startTransition(() => {
+        setScriptDetails((current) => {
+          const next = new Map(current);
+          for (const script of savedScripts) next.set(script.id, script);
+          return next;
+        });
         setAllScripts((current) => current.map((script) => savedById.get(script.id) ?? script));
         setSelectedIds(new Set<string>());
       });
@@ -314,6 +384,11 @@ export function ScriptsLinearPreview({
   const deleteScript = async (scriptId: string) => {
     await request<void>(`/api/scripts/${scriptId}`, { method: "DELETE" });
     startTransition(() => {
+      setScriptDetails((current) => {
+        const next = new Map(current);
+        next.delete(scriptId);
+        return next;
+      });
       setAllScripts((current) => current.filter((item) => item.id !== scriptId));
       setSelectedIds((current) => {
         const next = new Set(current);
@@ -327,10 +402,17 @@ export function ScriptsLinearPreview({
   const changePublishedContent = async (scriptId: string, nextContentItemId: string | null) => {
     const script = allScripts.find((item) => item.id === scriptId);
     if (!script) throw new Error("No se encontró el guion.");
-    if (script.sourceContentItemId === nextContentItemId) return script;
+    const currentDetail = scriptDetails.get(scriptId);
+    if (script.sourceContentItemId === nextContentItemId) {
+      if (currentDetail) return currentDetail;
+      throw new Error("El editor todavía no cargó el guion.");
+    }
 
     const contentItemId = nextContentItemId ?? script.sourceContentItemId;
-    if (!contentItemId) return script;
+    if (!contentItemId) {
+      if (currentDetail) return currentDetail;
+      throw new Error("El editor todavía no cargó el guion.");
+    }
     const expectedCurrentScriptId = allScripts.find((item) => item.sourceContentItemId === contentItemId)?.id ?? null;
     const payload = await request<{ scripts: ContentScript[] }>(`/api/content/${contentItemId}/script-association`, {
       method: "PUT",
@@ -343,7 +425,17 @@ export function ScriptsLinearPreview({
     const saved = changedScripts.get(scriptId);
     if (!saved) throw new Error("No se pudo actualizar la pieza publicada del guion.");
 
-    startTransition(() => setAllScripts((current) => current.map((item) => changedScripts.get(item.id) ?? item)));
+    startTransition(() => {
+      setScriptDetails((current) => {
+        const next = new Map(current);
+        for (const item of payload.scripts) next.set(item.id, item);
+        return next;
+      });
+      setAllScripts((current) => current.map((item) => {
+        const changed = changedScripts.get(item.id);
+        return changed ? toScriptSummary(changed) : item;
+      }));
+    });
     return saved;
   };
 
@@ -354,6 +446,11 @@ export function ScriptsLinearPreview({
       await Promise.all(selectedScripts.map((script) => request<void>(`/api/scripts/${script.id}`, { method: "DELETE" })));
       const deletedIds = new Set(selectedScripts.map((script) => script.id));
       startTransition(() => {
+        setScriptDetails((current) => {
+          const next = new Map(current);
+          for (const id of deletedIds) next.delete(id);
+          return next;
+        });
         setAllScripts((current) => current.filter((script) => !deletedIds.has(script.id)));
         setSelectedIds(new Set<string>());
         setEditingScriptId((current) => current && deletedIds.has(current) ? null : current);
@@ -377,9 +474,9 @@ export function ScriptsLinearPreview({
     });
 
     try {
-      const saved = await persistScript(updatedScript);
+      const saved = await persistSummary(updatedScript);
       startTransition(() => {
-        setAllScripts((current) => current.map((script) => (script.id === saved.id ? saved : script)));
+        rememberScript(saved);
       });
     } catch {
       startTransition(() => {
@@ -499,7 +596,7 @@ export function ScriptsLinearPreview({
             <tbody>{scripts.map((script) => {
               const accounts = connections.filter((connection) => script.targetConnectionIds.includes(connection.id));
               const isSelected = selectedIds.has(script.id);
-              return <tr key={script.id} className={`h-12 border-b border-line text-sm transition-colors duration-150 hover:bg-surface/70 ${isSelected ? "bg-surface-elevated/75" : "bg-background"}`}><td className="px-4 text-center sm:px-6 xl:px-8"><input type="checkbox" checked={isSelected} onChange={() => toggleScript(script.id)} aria-label={`Seleccionar ${script.title || "guion sin título"}`} className="size-3.5 rounded-[3px] border-line bg-background accent-primary" /></td><td className="pr-5"><button type="button" onClick={() => setEditingScriptId(script.id)} className="block w-full truncate text-left font-medium text-foreground underline-offset-4 hover:underline">{script.title || "Sin título"}</button></td><td className="pr-5"><StatusPill column={workflowColumnsById.get(script.workflowColumnId)} /></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.format ?? "Sin formato"}</span></td><td className="pr-5"><span className="flex items-center gap-1">{script.targetPlatforms.map((platform) => <PlatformIcon key={platform} platform={platform} className="size-3.5 text-muted-foreground" />)}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{accounts.length ? accounts.map((account) => account.accountUsername ?? account.displayName ?? account.platform).join(", ") : "Sin asignar"}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual")}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</span></td><td className="pr-5"><span className="block truncate text-xs text-muted-foreground">{formatDate(script.updatedAt)}</span></td></tr>;
+              return <tr key={script.id} className={`h-12 border-b border-line text-sm transition-colors duration-150 hover:bg-surface/70 ${isSelected ? "bg-surface-elevated/75" : "bg-background"}`}><td className="px-4 text-center sm:px-6 xl:px-8"><input type="checkbox" checked={isSelected} onChange={() => toggleScript(script.id)} aria-label={`Seleccionar ${script.title || "guion sin título"}`} className="size-3.5 rounded-[3px] border-line bg-background accent-primary" /></td><td className="pr-5"><button type="button" onClick={() => openScript(script.id)} className="block w-full truncate text-left font-medium text-foreground underline-offset-4 hover:underline">{script.title || "Sin título"}</button></td><td className="pr-5"><StatusPill column={workflowColumnsById.get(script.workflowColumnId)} /></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.format ?? "Sin formato"}</span></td><td className="pr-5"><span className="flex items-center gap-1">{script.targetPlatforms.map((platform) => <PlatformIcon key={platform} platform={platform} className="size-3.5 text-muted-foreground" />)}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{accounts.length ? accounts.map((account) => account.accountUsername ?? account.displayName ?? account.platform).join(", ") : "Sin asignar"}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual")}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</span></td><td className="pr-5"><span className="block truncate text-xs text-muted-foreground">{formatDate(script.updatedAt)}</span></td></tr>;
             })}</tbody>
           </table>
         ) : (
@@ -566,7 +663,7 @@ export function ScriptsLinearPreview({
                           setDraggingScriptId(null);
                           setDropWorkflowColumnId(null);
                         }}
-                        onClick={() => setEditingScriptId(script.id)}
+                        onClick={() => openScript(script.id)}
                         aria-busy={isMoving}
                         title="Arrastrar para cambiar de columna"
                         className={`w-full rounded-md border border-line bg-background p-3 text-left transition-[background-color,border-color,opacity] duration-150 hover:border-line-strong hover:bg-surface ${isDragging ? "cursor-grabbing opacity-50" : isMoving ? "cursor-wait opacity-60" : "cursor-grab"}`}
@@ -608,7 +705,36 @@ export function ScriptsLinearPreview({
           </>
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
       </footer>
-      <ScriptDrawer script={editingScript} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} associatedContentItemIds={allScripts.filter((script) => script.id !== editingScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onChangePublishedContent={changePublishedContent} onDelete={deleteScript} />
+      {editorLoadState === "loading" && editingScriptId ? (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm" role="status" aria-live="polite">
+          <p className="rounded-md border border-line bg-background px-4 py-3 text-sm text-foreground">Cargando guion...</p>
+        </div>
+      ) : null}
+      {editorLoadState === "error" && editingScriptId ? (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm">
+          <section role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl">
+            <h2 className="text-lg font-semibold text-foreground">No se pudo abrir el guion</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Intentá cargarlo de nuevo. El documento no se abre vacío.</p>
+            <div className="mt-6 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingScriptId(null)} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm">Cerrar</button>
+              <button type="button" onClick={() => {
+                setScriptDetails((current) => {
+                  const next = new Map(current);
+                  next.delete(editingScriptId);
+                  return next;
+                });
+                setEditorLoadState("loading");
+                void request<ContentScript>(`/api/scripts/${editingScriptId}`).then((script) => {
+                  setScriptDetails((current) => new Map(current).set(script.id, script));
+                  setAllScripts((current) => current.map((item) => item.id === script.id ? toScriptSummary(script) : item));
+                  setEditorLoadState("idle");
+                }).catch(() => setEditorLoadState("error"));
+              }} className="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-sm text-background">Reintentar</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+      {editingScript ? <ScriptDrawer script={editingScript} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} associatedContentItemIds={allScripts.filter((script) => script.id !== editingScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onChangePublishedContent={changePublishedContent} onDelete={deleteScript} /> : null}
       {isBulkDeleteDialogOpen ? <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm"><section role="alertdialog" aria-modal="true" aria-labelledby="bulk-delete-title" aria-describedby="bulk-delete-description" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl"><p className="ds-label text-destructive">Acción irreversible</p><h2 id="bulk-delete-title" className="mt-2 text-xl font-semibold tracking-[-0.03em] text-foreground">¿Eliminar {selectedScripts.length} guiones?</h2><p id="bulk-delete-description" className="mt-2 text-sm leading-6 text-muted-foreground">Los guiones seleccionados y sus datos se eliminarán de forma permanente.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setIsBulkDeleteDialogOpen(false)} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm font-medium text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50">Cancelar</button><button type="button" onClick={() => void deleteSelectedScripts()} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-[background-color,transform] duration-150 hover:bg-destructive/80 active:scale-[0.96] disabled:opacity-50">{bulkState === "saving" ? "Eliminando..." : "Eliminar"}</button></div></section></div> : null}
     </div>
   );
