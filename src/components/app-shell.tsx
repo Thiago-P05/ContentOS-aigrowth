@@ -17,7 +17,7 @@ import {
   Users2,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
@@ -88,6 +88,7 @@ const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, toggle } = useTheme();
   const [sidebarHidden, setSidebarHidden] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -103,6 +104,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarHidden));
     } catch {}
   }, [sidebarHidden]);
+
+  useEffect(() => {
+    for (const item of NAV_SECTIONS.flatMap((section) => section.items)) {
+      router.prefetch(item.href);
+    }
+  }, [router]);
 
   if (pathname === "/login") {
     return (
@@ -164,6 +171,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        prefetch
+                        onMouseEnter={() => router.prefetch(item.href)}
+                        onFocus={() => router.prefetch(item.href)}
                         className={cn(
                           "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                           active
@@ -247,6 +257,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              prefetch
+              onMouseEnter={() => router.prefetch(item.href)}
               className={cn(
                 "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
                 active ? "bg-surface-elevated text-foreground" : "text-muted-foreground",

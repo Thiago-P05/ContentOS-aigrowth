@@ -2,7 +2,7 @@
 
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { PlatformFilter } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
@@ -22,17 +22,18 @@ export function SyncButton({
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "done" | "warning" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isSyncing, setIsSyncing] = useState(false);
 
   function handleSync() {
-    if (!enabled) {
+    if (!enabled || isSyncing) {
       return;
     }
 
     setMessage(null);
     setStatus("idle");
+    setIsSyncing(true);
 
-    startTransition(async () => {
+    void (async () => {
       try {
         const response = await fetch("/api/sync/run", {
           method: "POST",
@@ -55,8 +56,6 @@ export function SyncButton({
           throw new Error(payload.error ?? "No se pudo correr la sincronizacion.");
         }
 
-        router.refresh();
-
         if (payload.warnings?.length) {
           setStatus("warning");
           setMessage(
@@ -66,11 +65,14 @@ export function SyncButton({
           setStatus("done");
           setMessage(payload.message ?? "Sincronizacion completada.");
         }
+        router.refresh();
       } catch (error) {
         setStatus("error");
         setMessage(error instanceof Error ? error.message : "No se pudo sincronizar.");
+      } finally {
+        setIsSyncing(false);
       }
-    });
+    })();
   }
 
   return (
@@ -79,9 +81,9 @@ export function SyncButton({
         type="button"
         variant="secondary"
         onClick={handleSync}
-        disabled={!enabled || isPending}
+        disabled={!enabled || isSyncing}
       >
-        {isPending ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+        {isSyncing ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
         {label ?? (mode === "full" ? "Sincronizar" : "Refresh dashboard")}
       </Button>
       {message ? (
