@@ -35,3 +35,31 @@ export const scriptInputSchema = z.object({
 export const scriptWorkflowColumnSchema = z.object({
   name: z.string().trim().min(1).max(80),
 });
+
+const bulkIdsSchema = z
+  .array(z.uuid())
+  .min(1)
+  .max(50)
+  .refine((ids) => new Set(ids).size === ids.length, { message: "Los ids no pueden repetirse." });
+
+export const scriptBulkRequestSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("set_workflow_column"),
+    ids: bulkIdsSchema,
+    workflowColumnId: z.uuid(),
+  }),
+  z.object({
+    action: z.literal("set_scheduled_at"),
+    ids: bulkIdsSchema,
+    scheduledAt: z.string().datetime({ offset: true }).nullable(),
+  }),
+  z.object({
+    action: z.literal("append_target_connection"),
+    ids: bulkIdsSchema,
+    targetConnectionId: z.uuid(),
+  }),
+  z.object({
+    action: z.literal("delete"),
+    ids: bulkIdsSchema,
+  }),
+]);

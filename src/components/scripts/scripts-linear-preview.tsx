@@ -215,6 +215,9 @@ export function ScriptsLinearPreview({
   const [columnWidths, setColumnWidths] = useState(DEFAULT_COLUMN_WIDTHS);
   const [editingScriptId, setEditingScriptId] = useState<string | null>(null);
   const [bulkState, setBulkState] = useState<"idle" | "saving" | "error">("idle");
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null);
+  const [bulkCleanupWarning, setBulkCleanupWarning] = useState(false);
+  const [lastBulkRequest, setLastBulkRequest] = useState<Record<string, unknown> | null>(null);
   const [isBulkDateOpen, setIsBulkDateOpen] = useState(false);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
   const [draggingScriptId, setDraggingScriptId] = useState<string | null>(null);
@@ -360,22 +363,50 @@ export function ScriptsLinearPreview({
     }
   };
 
-  const updateSelectedScripts = async (update: (script: ContentScriptSummary) => ContentScriptSummary) => {
-    if (!selectedScripts.length) return;
-    setBulkState("saving");
-    try {
-      const savedScripts = await Promise.all(selectedScripts.map((script) => persistSummary(update(script))));
-      const savedById = new Map(savedScripts.map((script) => [script.id, toScriptSummary(script)]));
-      startTransition(() => {
-        setScriptDetails((current) => {
-          const next = new Map(current);
-          for (const script of savedScripts) next.set(script.id, script);
-          return next;
-        });
-        setAllScripts((current) => current.map((script) => savedById.get(script.id) ?? script));
-        setSelectedIds(new Set<string>());
+  type BulkResult =
+    | { id: string; outcome: "updated"; script: ContentScriptSummary }
+    | { id: string; outcome: "deleted"; assetCleanup: "not_needed" | "completed" | "failed" }
+    | { id: string; outcome: "not_found" }
+    | { id: string; outcome: "failed"; code: string; message: string };
+
+  const applyBulkResults = (results: BulkResult[]) => {
+    const updated = results.filter((result): result is Extract<BulkResult, { outcome: "updated" }> => result.outcome === "updated");
+    const removedIds = new Set(results.filter((result) => result.outcome === "deleted" || result.outcome === "not_found").map((result) => result.id));
+    const failedIds = new Set(results.filter((result) => result.outcome === "failed").map((result) => result.id));
+    const updatedCount = updated.length;
+    const deletedCount = results.filter((result) => result.outcome === "deleted").length;
+    const missingCount = results.filter((result) => result.outcome === "not_found").length;
+    const failedCount = failedIds.size;
+    setBulkMessage(`${updatedCount} updated, ${deletedCount} deleted, ${missingCount} missing, ${failedCount} failed`);
+    setBulkCleanupWarning(results.some((result) => result.outcome === "deleted" && result.assetCleanup === "failed"));
+    startTransition(() => {
+      setAllScripts((current) => current
+        .filter((script) => !removedIds.has(script.id))
+        .map((script) => updated.find((result) => result.id === script.id)?.script ?? script));
+      setScriptDetails((current) => {
+        const next = new Map(current);
+        for (const id of removedIds) next.delete(id);
+        return next;
       });
-      setBulkState("idle");
+      setSelectedIds(failedCount > 0 ? failedIds : new Set<string>());
+    });
+    setBulkState(failedCount > 0 ? "error" : "idle");
+    if (failedCount === 0) setIsBulkDeleteDialogOpen(false);
+    return failedCount;
+  };
+
+  const runBulk = async (body: Record<string, unknown>) => {
+    if (bulkState === "saving") return;
+    setBulkState("saving");
+    setBulkMessage(null);
+    setBulkCleanupWarning(false);
+    setLastBulkRequest(body);
+    try {
+      const payload = await request<{ results: BulkResult[] }>("/api/scripts/bulk", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      applyBulkResults(payload.results);
     } catch {
       setBulkState("error");
     }
@@ -440,26 +471,11 @@ export function ScriptsLinearPreview({
   };
 
   const deleteSelectedScripts = async () => {
-    if (!selectedScripts.length) return;
-    setBulkState("saving");
-    try {
-      await Promise.all(selectedScripts.map((script) => request<void>(`/api/scripts/${script.id}`, { method: "DELETE" })));
-      const deletedIds = new Set(selectedScripts.map((script) => script.id));
-      startTransition(() => {
-        setScriptDetails((current) => {
-          const next = new Map(current);
-          for (const id of deletedIds) next.delete(id);
-          return next;
-        });
-        setAllScripts((current) => current.filter((script) => !deletedIds.has(script.id)));
-        setSelectedIds(new Set<string>());
-        setEditingScriptId((current) => current && deletedIds.has(current) ? null : current);
-      });
-      setIsBulkDeleteDialogOpen(false);
-      setBulkState("idle");
-    } catch {
-      setBulkState("error");
-    }
+    const ids = lastBulkRequest?.action === "delete" && bulkState === "error"
+      ? (lastBulkRequest.ids as string[])
+      : selectedScripts.map((script) => script.id);
+    if (!ids.length) return;
+    await runBulk({ action: "delete", ids });
   };
 
   const moveScriptToColumn = async (scriptId: string, nextWorkflowColumnId: string) => {
@@ -689,18 +705,20 @@ export function ScriptsLinearPreview({
           <>
             <span className="mr-1 font-medium text-foreground">{selectedScripts.length} seleccionados</span>
             <BulkActionMenu label="Estado">
-              {workflowColumns.map((column) => <button key={column.id} type="button" disabled={bulkState === "saving"} onClick={() => void updateSelectedScripts((script) => ({ ...script, workflowColumnId: column.id }))} className="flex w-full items-center rounded-md px-2 py-2 text-left text-xs text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground disabled:opacity-50">{column.name}</button>)}
+              {workflowColumns.map((column) => <button key={column.id} type="button" disabled={bulkState === "saving"} onClick={() => void runBulk({ action: "set_workflow_column", ids: selectedScripts.map((script) => script.id), workflowColumnId: column.id })} className="flex w-full items-center rounded-md px-2 py-2 text-left text-xs text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground disabled:opacity-50">{column.name}</button>)}
             </BulkActionMenu>
             <Popover open={isBulkDateOpen} onOpenChange={setIsBulkDateOpen}>
               <PopoverTrigger asChild><button type="button" disabled={bulkState === "saving"} className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-background px-2.5 text-xs font-medium text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground disabled:opacity-50"><CalendarDays className="size-3.5" />Programar</button></PopoverTrigger>
-               <PopoverContent align="start" className="w-auto gap-0 rounded-xl border border-line bg-popover p-0 shadow-[var(--shadow-card-full)]"><Calendar mode="single" locale={es} onSelect={(date) => { if (!date) return; setIsBulkDateOpen(false); void updateSelectedScripts((script) => ({ ...script, scheduledAt: `${formatCalendarDate(date, "yyyy-MM-dd")}T12:00:00.000Z` })); }} className="rounded-xl [--cell-size:2.25rem]" /></PopoverContent>
+                <PopoverContent align="start" className="w-auto gap-0 rounded-xl border border-line bg-popover p-0 shadow-[var(--shadow-card-full)]"><Calendar mode="single" locale={es} onSelect={(date) => { if (!date) return; setIsBulkDateOpen(false); void runBulk({ action: "set_scheduled_at", ids: selectedScripts.map((script) => script.id), scheduledAt: `${formatCalendarDate(date, "yyyy-MM-dd")}T12:00:00.000Z` }); }} className="rounded-xl [--cell-size:2.25rem]" /></PopoverContent>
             </Popover>
             <BulkActionMenu label="Agregar cuenta">
-              {connections.map((connection) => <button key={connection.id} type="button" disabled={bulkState === "saving"} onClick={() => void updateSelectedScripts((script) => ({ ...script, targetConnectionIds: [...new Set([...script.targetConnectionIds, connection.id])], targetPlatforms: [...new Set([...script.targetPlatforms, connection.platform])] }))} className="flex w-full items-center rounded-md px-2 py-2 text-left text-xs text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground disabled:opacity-50">{connection.accountUsername ?? connection.displayName ?? connection.platform}</button>)}
+              {connections.map((connection) => <button key={connection.id} type="button" disabled={bulkState === "saving"} onClick={() => void runBulk({ action: "append_target_connection", ids: selectedScripts.map((script) => script.id), targetConnectionId: connection.id })} className="flex w-full items-center rounded-md px-2 py-2 text-left text-xs text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground disabled:opacity-50">{connection.accountUsername ?? connection.displayName ?? connection.platform}</button>)}
             </BulkActionMenu>
             <button type="button" disabled={bulkState === "saving"} onClick={() => setIsBulkDeleteDialogOpen(true)} className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-destructive transition-colors duration-150 hover:bg-destructive/10 disabled:opacity-50"><Trash2 className="size-3.5" />Eliminar</button>
             {bulkState === "saving" ? <span className="text-muted-foreground">Aplicando cambios...</span> : null}
-            {bulkState === "error" ? <span className="text-destructive">No se pudieron aplicar todos los cambios.</span> : null}
+            {bulkMessage ? <span className="text-muted-foreground">{bulkMessage}</span> : null}
+            {bulkCleanupWarning ? <span className="text-destructive">Algunos archivos no se pudieron borrar del almacenamiento.</span> : null}
+            {bulkState === "error" ? <button type="button" onClick={() => lastBulkRequest && selectedIds.size && void runBulk({ ...lastBulkRequest, ids: [...selectedIds] })} className="text-destructive underline-offset-4 hover:underline">Reintentar fallidos</button> : null}
             <button type="button" onClick={() => { setSelectedIds(new Set<string>()); setBulkState("idle"); }} className="ml-auto inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground" aria-label="Limpiar selección"><X className="size-3.5" /></button>
           </>
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
