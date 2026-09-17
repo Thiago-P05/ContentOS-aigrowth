@@ -105,12 +105,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     } catch {}
   }, [sidebarHidden]);
 
-  useEffect(() => {
-    for (const item of NAV_SECTIONS.flatMap((section) => section.items)) {
-      router.prefetch(item.href);
-    }
-  }, [router]);
-
   if (pathname === "/login") {
     return (
       <main className="min-h-screen bg-background">
@@ -171,9 +165,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <li key={item.href}>
                       <Link
                         href={item.href}
-                        prefetch
+                        prefetch={false}
                         onMouseEnter={() => router.prefetch(item.href)}
-                        onFocus={() => router.prefetch(item.href)}
                         className={cn(
                           "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                           active
@@ -257,7 +250,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              prefetch
+              prefetch={false}
               onMouseEnter={() => router.prefetch(item.href)}
               className={cn(
                 "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
