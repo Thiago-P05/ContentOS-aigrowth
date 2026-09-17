@@ -40,16 +40,16 @@ const NAV_SECTIONS = [
         hasSubmenu: true,
       },
       {
-        href: "/workbench/calendar",
+        href: "/calendar",
         label: "Calendario",
         icon: CalendarDays,
-        isActive: (p: string) => p.startsWith("/workbench/calendar") || p.startsWith("/calendar"),
+        isActive: (p: string) => p.startsWith("/calendar") || p.startsWith("/workbench/calendar"),
       },
       {
-        href: "/workbench/scripts",
+        href: "/scripts",
         label: "Guiones",
         icon: FileText,
-        isActive: (p: string) => p.startsWith("/workbench/scripts"),
+        isActive: (p: string) => p.startsWith("/scripts") || p.startsWith("/workbench/scripts"),
       },
       {
         href: "/audience",

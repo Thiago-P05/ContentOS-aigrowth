@@ -561,7 +561,12 @@ async function runSyncInternal(
       };
     }
 
-    throw new Error("No hay cuentas conectadas para sincronizar.");
+    throw new SecurityError(
+      400,
+      normalizedFilters.platform === "youtube"
+        ? "No hay una cuenta de YouTube conectada. Conectala en Settings y volvé a sincronizar."
+        : "No hay cuentas conectadas para sincronizar.",
+    );
   }
 
   const results = [];

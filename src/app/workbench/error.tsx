@@ -12,7 +12,7 @@ export default function WorkbenchError({
     <DataRouteErrorFallback
       title="No se pudo cargar el workbench"
       reset={reset}
-      homeHref="/workbench/scripts"
+      homeHref="/scripts"
       homeLabel="Ir a Guiones"
     />
   );
