@@ -11,6 +11,7 @@ import type {
   AIInsight,
   ContentItem,
   ContentScript,
+  ContentScriptSummary,
   ScriptWorkflowColumn,
   MetricSnapshot,
   PlatformComment,
@@ -29,6 +30,7 @@ import type {
   ConnectionRow,
   ContentRow,
   ContentScriptRow,
+  ContentScriptSummaryRow,
   ScriptWorkflowColumnRow,
   PlatformCommentRow,
   SnapshotRow,
@@ -71,11 +73,10 @@ export function toContentItem(row: ContentRow): ContentItem {
   };
 }
 
-export function toContentScript(row: ContentScriptRow): ContentScript {
+export function toContentScriptSummary(row: ContentScriptSummaryRow): ContentScriptSummary {
   return {
     id: row.id,
     title: row.title,
-    document: row.document,
     status: row.status,
     workflowColumnId: row.workflow_column_id,
     format: row.format,
@@ -88,6 +89,13 @@ export function toContentScript(row: ContentScriptRow): ContentScript {
     creatorAgentId: row.creator_agent_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+export function toContentScript(row: ContentScriptRow): ContentScript {
+  return {
+    ...toContentScriptSummary(row),
+    document: row.document,
   };
 }
 

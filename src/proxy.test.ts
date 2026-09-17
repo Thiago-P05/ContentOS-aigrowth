@@ -92,6 +92,11 @@ describe("auth proxy", () => {
     expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
   });
 
+  it("deja que la lectura de un guion valide su propia sesion", async () => {
+    expectPassThrough(await proxy(request("/api/scripts/11111111-1111-4111-8111-111111111111")));
+    expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
+  });
+
   it("redirige paginas y rechaza APIs cuando no hay usuario autenticado", async () => {
     const pageUrl = expectRedirect(await proxy(request("/dashboard")), "/login");
     expect(pageUrl.searchParams.get("next")).toBe("/dashboard");

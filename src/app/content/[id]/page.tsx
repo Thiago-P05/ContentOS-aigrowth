@@ -14,7 +14,7 @@ import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
-import { getContentDetail, listContentScripts } from "@/lib/supabase/repository";
+import { getContentPageDetail, listContentScripts } from "@/lib/supabase/repository";
 import { getYouTubeEmbedUrl } from "@/lib/youtube-embed";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -42,7 +42,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
   await requireAllowedPageUser();
 
   const { id } = await params;
-  const [detail, scripts] = await Promise.all([getContentDetail(id), listContentScripts()]);
+  const [detail, scripts] = await Promise.all([getContentPageDetail(id), listContentScripts()]);
 
   if (!detail) {
     notFound();
@@ -176,7 +176,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
 
       <ContentScriptAssociation contentItemId={detail.item.id} contentFormat={detail.item.contentFormat} scripts={scripts} />
 
-      <section className="ds-animate-in ds-delay-1 grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section className="ds-animate-in ds-delay-1 grid gap-4 xl:grid-cols-2">
         <article className="rounded-lg border border-border bg-card p-5 shadow-float sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>

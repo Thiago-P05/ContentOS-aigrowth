@@ -19,6 +19,17 @@ import {
 import { buildDashboardPerformanceFromDailyInsights, type DailyPerformanceInput } from "@/lib/daily-dashboard-performance";
 import { getDashboardPreviousAnchor, getDashboardRangeBounds } from "@/lib/dashboard-range";
 import {
+  CONTENT_LIBRARY_PAGE_SIZE,
+  CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
+  CONTENT_LIBRARY_SCAN_MAX_CHUNKS,
+  encodeContentLibraryCursor,
+  matchesContentLibrarySection,
+  scanContentLibraryCandidates,
+  type ContentLibraryCursor,
+  type ContentLibraryCursorCandidate,
+  type ContentLibrarySection,
+} from "@/lib/content-library-pagination";
+import {
   computeDerivedMetrics,
   createDashboardMetricRecord,
   createNullableDashboardMetricRecord,
@@ -33,6 +44,7 @@ import {
   toAIInsight,
   toContentItem,
   toContentScript,
+  toContentScriptSummary,
   toScriptWorkflowColumn,
   toMetricSnapshot,
   toPlatformComment,
@@ -58,19 +70,25 @@ import {
   fetchContentRowById,
   fetchContentLibraryInsightIds,
   fetchContentLibraryRows,
+  fetchContentItemCount,
   fetchContentRows,
   fetchContentScriptRow,
+  fetchContentScriptSummaryRows,
   fetchContentScriptFormatRows,
   fetchContentScriptRows,
   fetchScriptWorkflowColumnRows,
   fetchInsightRowByContentItem,
   fetchInsightRows,
+  fetchLatestContentPublishedAt,
+  fetchLatestDailyInsightDate,
   fetchLatestSnapshotRows,
   fetchLatestContentLibrarySnapshotRows,
   fetchSnapshotRows,
   fetchPlatformCommentRows,
   fetchPlatformDailyInsightRows,
   fetchSnapshotRowsByContentItem,
+  fetchLatestSnapshotRowByContentItem,
+  fetchTranscriptTextAssetRowByContentItem,
   fetchAutomationOutputRows,
   fetchAutomationRunItemRows,
   fetchAutomationRunRow,
@@ -83,6 +101,7 @@ import {
   fetchCompetitorContentSnapshotRows,
   fetchCompetitorProfileById,
   fetchCompetitorProfileRows,
+  type ContentLibraryRow,
 } from "@/lib/supabase/queries";
 import {
   DATABASE_SETUP_ISSUE,
@@ -96,6 +115,7 @@ import type {
   AutomationType,
   ContentDetail,
   ContentScript,
+  ContentScriptSummary,
   ContentLibraryItem,
   ContentListItem,
   DashboardOverview,
@@ -293,6 +313,60 @@ function resolveSelectedDashboardAnchor(
   }
 
   return normalizedRequestedAnchor ?? latestDataAnchor;
+}
+
+function toIsoDateBound(value: Date) {
+  return value.toISOString().slice(0, 10);
+}
+
+function addIsoUtcDays(dateIso: string, days: number) {
+  const date = new Date(`${dateIso}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return toIsoDateBound(date);
+}
+
+function toTimestampQueryStart(dateIso: string) {
+  return `${dateIso}T00:00:00.000Z`;
+}
+
+function toTimestampQueryEnd(dateIso: string) {
+  // Fetch through the next UTC day so a late-evening ART timestamp on `dateIso`
+  // (stored as the following UTC morning) is not dropped. In-memory range
+  // filters remain the source of truth.
+  return `${addIsoUtcDays(dateIso, 1)}T23:59:59.999Z`;
+}
+
+export function buildDashboardQueryEnvelope(
+  range: DashboardRange,
+  selectedAnchor: string | null | undefined,
+  now = new Date(),
+) {
+  if (range === "all") {
+    return { start: null, end: null };
+  }
+
+  const windows = [
+    getDashboardRangeBounds(range, selectedAnchor, now),
+    getDashboardRangeBounds(range, getDashboardPreviousAnchor(range, selectedAnchor, now), now),
+    getDashboardRangeBounds("month", selectedAnchor, now),
+    getDashboardRangeBounds("month", getDashboardPreviousAnchor("month", selectedAnchor, now), now),
+  ];
+
+  const starts = windows
+    .map((bounds) => bounds.start)
+    .filter((value): value is Date => value instanceof Date);
+  const ends = windows
+    .map((bounds) => bounds.end)
+    .filter((value): value is Date => value instanceof Date);
+
+  if (starts.length === 0 || ends.length === 0) {
+    return { start: null, end: null };
+  }
+
+  return {
+    start: toIsoDateBound(new Date(Math.min(...starts.map((value) => value.getTime())))),
+    end: toIsoDateBound(new Date(Math.max(...ends.map((value) => value.getTime())))),
+  };
 }
 
 function filterDailyInsightRowsByRange(
@@ -949,6 +1023,26 @@ export async function listContentScripts(filters?: {
   }
 }
 
+export async function listContentScriptSummaries(filters?: {
+  status?: ScriptStatus;
+  scheduledAfter?: string;
+  scheduledBefore?: string;
+}): Promise<ContentScriptSummary[]> {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchContentScriptSummaryRows(filters);
+    return rows.map(toContentScriptSummary);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
 export async function listScriptWorkflowColumns(options?: { includeArchived?: boolean }) {
   if (!hasSupabaseConfig()) {
     return [];
@@ -1012,6 +1106,21 @@ type ContentCatalogFilters = {
   limit?: number;
   offset?: number;
   publishedAfter?: string;
+};
+
+type ContentLibraryPageFilters = Omit<ContentCatalogFilters, "limit" | "offset"> & {
+  section: ContentLibrarySection;
+  cursor: ContentLibraryCursor | null;
+  cursorFingerprint: string;
+};
+
+type ContentLibraryPage = {
+  items: ContentLibraryItem[];
+  nextCursor: string | null;
+};
+
+type ContentLibraryCandidate = ContentLibraryCursorCandidate & {
+  row: ContentLibraryRow;
 };
 
 async function listContentCatalogUncached(filters?: ContentCatalogFilters) {
@@ -1131,6 +1240,38 @@ export async function getContentDetail(contentItemId: string): Promise<ContentDe
   }
 }
 
+export async function getContentPageDetail(contentItemId: string): Promise<ContentDetail | null> {
+  if (!hasSupabaseConfig()) {
+    return null;
+  }
+
+  try {
+    const [itemRow, latestSnapshotRow, transcriptRow, insightRow] = await Promise.all([
+      fetchContentRowById(contentItemId),
+      fetchLatestSnapshotRowByContentItem(contentItemId),
+      fetchTranscriptTextAssetRowByContentItem(contentItemId),
+      fetchInsightRowOrNull(contentItemId),
+    ]);
+
+    if (!itemRow) {
+      return null;
+    }
+
+    return {
+      item: toContentItem(itemRow),
+      snapshots: latestSnapshotRow ? [toMetricSnapshot(latestSnapshotRow)] : [],
+      textAssets: transcriptRow ? [toTextAsset(transcriptRow)] : [],
+      insight: insightRow ? toAIInsight(insightRow) : null,
+    };
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
 async function getDashboardOverviewUncached(
   range: DashboardRange = "all",
   platform: PlatformFilter = "all",
@@ -1183,13 +1324,62 @@ async function getDashboardOverviewUncached(
 
   let catalog: ContentListItem[] = [];
   let tiktokSnapshotRows: SnapshotRow[] = [];
+  let fetchedCatalogRows = 0;
+  let allTimePublishedItems = 0;
+  let latestDataAnchor: string | null = null;
+  const isRollingRange = range === "last30" || range === "last60" || range === "last90";
+  // For rolling ranges without an explicit URL anchor, always use today-2 as the end date.
+  // Using latestDataAnchor would shift the period backwards when a newly-added account
+  // has older data (e.g. a second account with posts from April would move 30-day window to March-April).
+  let selectedAnchor: string | null = null;
+  let queryEnvelope = buildDashboardQueryEnvelope("all", null);
+
+  if (range !== "all") {
+    try {
+      timer.start("anchors");
+      const [latestContentAnchor, latestInsightAnchor, publishedCount] = await Promise.all([
+        fetchLatestContentPublishedAt({ platform, connectionId: selectedConnectionId }),
+        fetchLatestDailyInsightDate({ platform, connectionId: selectedConnectionId }),
+        fetchContentItemCount({ platform, connectionId: selectedConnectionId }),
+      ]);
+      latestDataAnchor = [latestContentAnchor, latestInsightAnchor]
+        .map((value) => toAnchorDate(value))
+        .reduce<string | null>((latest, current) => {
+          if (!current) {
+            return latest;
+          }
+          return !latest || current > latest ? current : latest;
+        }, null);
+      allTimePublishedItems = publishedCount;
+      selectedAnchor =
+        isRollingRange && !anchor ? null : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
+      queryEnvelope = buildDashboardQueryEnvelope(range, selectedAnchor);
+      timer.end("anchors", {
+        latestDataAnchor,
+        envelopeStart: queryEnvelope.start,
+        envelopeEnd: queryEnvelope.end,
+        allTimePublishedItems,
+      });
+    } catch (error) {
+      timer.end("anchors", { error: true });
+      if (isRecoverableSetupError(error)) {
+        appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
+      } else {
+        timer.finish({ error: true });
+        throw error;
+      }
+    }
+  }
 
   try {
     timer.start("catalog");
     const itemRows = await fetchContentRows({
       platform,
       connectionId: selectedConnectionId,
+      publishedAfter: queryEnvelope.start ? toTimestampQueryStart(queryEnvelope.start) : undefined,
+      publishedBefore: queryEnvelope.end ? toTimestampQueryEnd(queryEnvelope.end) : undefined,
     });
+    fetchedCatalogRows = itemRows.length;
 
     if (itemRows.length > 0) {
       const contentItemIds = itemRows.map((row) => row.id);
@@ -1197,14 +1387,20 @@ async function getDashboardOverviewUncached(
         fetchLatestSnapshotRows(contentItemIds),
         fetchInsightRowsOrEmpty(contentItemIds),
         platform === "tiktok" || platform === "all"
-          ? fetchSnapshotRows({ contentItemIds })
+          ? fetchSnapshotRows({
+              contentItemIds,
+              capturedBefore: queryEnvelope.end ? toTimestampQueryEnd(queryEnvelope.end) : undefined,
+            })
           : Promise.resolve([] as SnapshotRow[]),
       ]);
 
       catalog = buildCatalog(itemRows, latestSnapshotRows, insightRows);
       tiktokSnapshotRows = snapshots;
     }
-    timer.end("catalog", { itemRows: itemRows.length, catalogRows: catalog.length });
+    timer.end("catalog", {
+      fetchedRows: fetchedCatalogRows,
+      catalogRows: catalog.length,
+    });
   } catch (error) {
     timer.end("catalog", { error: true });
     if (isRecoverableSetupError(error)) {
@@ -1228,16 +1424,27 @@ async function getDashboardOverviewUncached(
     try {
       timer.start("daily");
       const [filtered, allConns] = await Promise.all([
-        fetchPlatformDailyInsightRows({ platform, connectionId: selectedConnectionId }),
+        fetchPlatformDailyInsightRows({
+          platform,
+          connectionId: selectedConnectionId,
+          since: queryEnvelope.start,
+          until: queryEnvelope.end,
+        }),
         selectedConnectionId !== null && selectedConnectionId !== "all"
-          ? fetchPlatformDailyInsightRows({ platform, connectionId: null })
+          ? fetchPlatformDailyInsightRows({
+              platform,
+              connectionId: null,
+              since: queryEnvelope.start,
+              until: queryEnvelope.end,
+            })
           : Promise.resolve([] as Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>),
       ]);
       allDailyInsightRows = filtered;
       allConnectionsDailyRows =
         selectedConnectionId !== null && selectedConnectionId !== "all" ? allConns : filtered;
       timer.end("daily", {
-        filteredRows: allDailyInsightRows.length,
+        fetchedRows: allDailyInsightRows.length,
+        displayedRows: allDailyInsightRows.length,
         allConnectionsRows: allConnectionsDailyRows.length,
       });
     } catch (error) {
@@ -1251,18 +1458,13 @@ async function getDashboardOverviewUncached(
     }
   } else {
     // No bulk daily fetch for range=all; comments phase may load a windowed set.
+    allTimePublishedItems = allCatalog.length;
+    latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
+    selectedAnchor = resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
     timer.start("daily");
     timer.end("daily", { skipped: true, reason: "range-all" });
   }
 
-  const latestDataAnchor = getLatestDashboardAnchor(allCatalog, allDailyInsightRows);
-  const isRollingRange = range === "last30" || range === "last60" || range === "last90";
-  // For rolling ranges without an explicit URL anchor, always use today-2 as the end date.
-  // Using latestDataAnchor would shift the period backwards when a newly-added account
-  // has older data (e.g. a second account with posts from April would move 30-day window to March-April).
-  const selectedAnchor = isRollingRange && !anchor
-    ? null
-    : resolveSelectedDashboardAnchor(anchor, latestDataAnchor);
   const filteredCatalog = filterCatalogByRange(allCatalog, range, selectedAnchor);
   let scriptFormatRows = [] as Awaited<ReturnType<typeof fetchContentScriptFormatRows>>;
 
@@ -1904,9 +2106,10 @@ async function getDashboardOverviewUncached(
     range,
     platform,
     connections: activeConnections.length,
-    catalogRows: allCatalog.length,
-    filteredCatalogRows: filteredCatalog.length,
-    dailyRows: allDailyInsightRows.length,
+    fetchedCatalogRows,
+    displayedCatalogRows: filteredCatalog.length,
+    fetchedDailyRows: allDailyInsightRows.length,
+    displayedDailyRows: dailyInsightRows.length,
     commentRows: commentRows.length,
     seriesPoints: performanceSeries.length,
   });
@@ -1925,7 +2128,7 @@ async function getDashboardOverviewUncached(
     selectedAnchor,
     latestDataAnchor,
     availableConnections,
-    allTimePublishedItems: allCatalog.length,
+    allTimePublishedItems,
     totals: {
       publishedItems: breakdownCatalog.length,
       analyzedItems: breakdownCatalog.filter(
@@ -2200,45 +2403,149 @@ export async function getCompetitorAnalysisDetail(runId: string): Promise<Compet
   }
 }
 
+async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promise<ContentLibraryItem[]> {
+  if (itemRows.length === 0) {
+    return [];
+  }
+
+  const contentItemIds = itemRows.map((row) => row.id);
+  const [snapshotRows, insightRows] = await Promise.all([
+    fetchLatestContentLibrarySnapshotRows(contentItemIds),
+    fetchContentLibraryInsightIds(contentItemIds),
+  ]);
+  const metricsByContentId = new Map(
+    snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
+  );
+  const insightIds = new Set(insightRows.map((row) => row.content_item_id));
+
+  return itemRows.map((row) => ({
+    id: row.id,
+    platform: row.platform,
+    connectionId: row.connection_id,
+    publishedAt: row.published_at,
+    title: row.title,
+    caption: row.caption,
+    mediaUrl: row.media_url,
+    thumbnailUrl: row.thumbnail_url,
+    analysisStatus: row.analysis_status,
+    analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
+    rawPayload: row.raw_payload ?? {},
+    latestMetrics: metricsByContentId.get(row.id) ?? {},
+    hasInsight: insightIds.has(row.id),
+  }));
+}
+
+function toContentLibraryCandidate(row: ContentLibraryRow): ContentLibraryCandidate {
+  return {
+    row,
+    id: row.id,
+    publishedAt: row.published_at,
+  };
+}
+
+function createContentLibraryPageCursor(
+  candidate: ContentLibraryCursorCandidate | null,
+  fingerprint: string,
+) {
+  return candidate
+    ? encodeContentLibraryCursor({
+        v: 1,
+        fingerprint,
+        publishedAt: candidate.publishedAt,
+        id: candidate.id,
+      })
+    : null;
+}
+
 async function listContentLibraryUncached(filters?: ContentCatalogFilters): Promise<ContentLibraryItem[]> {
   if (!hasSupabaseConfig()) {
     return [];
   }
 
   try {
-    const itemRows = await fetchContentLibraryRows(filters);
-    if (itemRows.length === 0) {
-      return [];
-    }
-
-    const contentItemIds = itemRows.map((row) => row.id);
-    const [snapshotRows, insightRows] = await Promise.all([
-      fetchLatestContentLibrarySnapshotRows(contentItemIds),
-      fetchContentLibraryInsightIds(contentItemIds),
-    ]);
-    const metricsByContentId = new Map(
-      snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
-    );
-    const insightIds = new Set(insightRows.map((row) => row.content_item_id));
-
-    return itemRows.map((row) => ({
-      id: row.id,
-      platform: row.platform,
-      connectionId: row.connection_id,
-      publishedAt: row.published_at,
-      title: row.title,
-      caption: row.caption,
-      mediaUrl: row.media_url,
-      thumbnailUrl: row.thumbnail_url,
-      analysisStatus: row.analysis_status,
-      analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
-      rawPayload: row.raw_payload ?? {},
-      latestMetrics: metricsByContentId.get(row.id) ?? {},
-      hasInsight: insightIds.has(row.id),
-    }));
+    return hydrateContentLibraryItems(await fetchContentLibraryRows(filters));
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];
+    }
+    throw error;
+  }
+}
+
+async function listContentLibraryPageUncached(
+  filters: ContentLibraryPageFilters,
+): Promise<ContentLibraryPage> {
+  if (!hasSupabaseConfig()) {
+    return { items: [], nextCursor: null };
+  }
+
+  const after = filters.cursor
+    ? { publishedAt: filters.cursor.publishedAt, id: filters.cursor.id }
+    : null;
+  const baseFilters = {
+    platform: filters.platform,
+    connectionId: filters.connectionId,
+    query: filters.query,
+    publishedAfter: filters.publishedAfter,
+  };
+
+  try {
+    if (filters.section === "all") {
+      const rows = await fetchContentLibraryRows({
+        ...baseFilters,
+        after,
+        limit: CONTENT_LIBRARY_PAGE_SIZE + 1,
+      });
+      const pageRows = rows.slice(0, CONTENT_LIBRARY_PAGE_SIZE);
+      const nextCandidate =
+        rows.length > CONTENT_LIBRARY_PAGE_SIZE
+          ? toContentLibraryCandidate(pageRows.at(-1)!)
+          : null;
+
+      return {
+        items: await hydrateContentLibraryItems(pageRows),
+        nextCursor: createContentLibraryPageCursor(nextCandidate, filters.cursorFingerprint),
+      };
+    }
+
+    const candidates: ContentLibraryCandidate[] = [];
+    let chunkAfter = after;
+
+    for (let chunk = 0; chunk < CONTENT_LIBRARY_SCAN_MAX_CHUNKS; chunk += 1) {
+      const rows = await fetchContentLibraryRows({
+        ...baseFilters,
+        after: chunkAfter,
+        limit: CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
+      });
+      candidates.push(...rows.map(toContentLibraryCandidate));
+
+      const page = scanContentLibraryCandidates(
+        candidates,
+        (candidate) =>
+          matchesContentLibrarySection(filters.section, {
+            platform: candidate.row.platform,
+            rawPayload: candidate.row.raw_payload ?? {},
+          }),
+        {
+          exhausted: rows.length < CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
+          scanBudgetReached: chunk === CONTENT_LIBRARY_SCAN_MAX_CHUNKS - 1,
+        },
+      );
+
+      if (!page.shouldContinueScanning) {
+        return {
+          items: await hydrateContentLibraryItems(page.items.map((candidate) => candidate.row)),
+          nextCursor: createContentLibraryPageCursor(page.nextCandidate, filters.cursorFingerprint),
+        };
+      }
+
+      chunkAfter = candidates.at(-1) ?? null;
+    }
+
+    throw new Error("Content library section scan ended without a continuation decision.");
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return { items: [], nextCursor: null };
     }
     throw error;
   }
@@ -2273,3 +2580,4 @@ async function listContentLibraryCached(filters?: ContentCatalogFilters) {
 }
 
 export const listContentLibrary = cache(listContentLibraryCached);
+export const listContentLibraryPage = cache(listContentLibraryPageUncached);

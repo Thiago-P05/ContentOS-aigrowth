@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import type * as React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { ContentLibraryThumbnail } from "@/components/content-library-thumbnail";
 import { ContentLibraryFilters } from "@/components/content-library-filters";
@@ -19,14 +20,23 @@ import {
 } from "@/lib/content-library-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/format";
-import { getContentKind, getContentPreviewImageUrls } from "@/lib/content-media";
+import { getContentPreviewImageUrls } from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
+import {
+  buildContentLibraryPageUrl,
+  createContentLibraryFingerprint,
+  decodeContentLibraryCursor,
+  getCanonicalContentLibrarySortRedirect,
+  type ContentLibraryRange,
+  type ContentLibrarySection,
+} from "@/lib/content-library-pagination";
 import { createServerTimer } from "@/lib/perf/server-timing";
 import { getRangeStart } from "@/lib/dashboard-range";
 import { normalizePlatformFilter } from "@/lib/platforms";
 import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import { requireAllowedPageUser } from "@/lib/server-auth";
-import { listContentLibrary, listPlatformConnections } from "@/lib/supabase/repository";
+import { listPlatformConnections } from "@/lib/supabase/repository";
+import { listContentLibraryPage } from "@/lib/supabase/read-repository";
 import type { AnalysisStatus, PlatformFilter } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -39,12 +49,11 @@ type PageProps = {
     q?: string;
     sort?: string;
     range?: string;
+    cursor?: string;
   }>;
 };
 
-type LibraryRange = "all" | "last30" | "last60" | "last90";
-
-function normalizeSection(value: string | undefined): "all" | "reels" | "videos" | "stories" | "carousel" {
+function normalizeSection(value: string | undefined): ContentLibrarySection {
   if (value === "all" || value === "videos" || value === "stories" || value === "carousel") {
     return value;
   }
@@ -60,15 +69,11 @@ function normalizePlatform(value: string | undefined): PlatformFilter {
   return normalized === "all" && value !== "all" ? "instagram" : normalized;
 }
 
-function normalizeSort(value: string | undefined) {
-  return value === "top" ? "top" : "recent";
-}
-
-function normalizeLibraryRange(value: string | undefined): LibraryRange {
+function normalizeLibraryRange(value: string | undefined): ContentLibraryRange {
   return value === "last30" || value === "last60" || value === "last90" ? value : "all";
 }
 
-function getLibraryPublishedAfter(range: LibraryRange) {
+function getLibraryPublishedAfter(range: ContentLibraryRange) {
   return getRangeStart(range)?.toISOString();
 }
 
@@ -117,7 +122,6 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const selectedSection = normalizeSection(params.section);
   const selectedPlatform = normalizePlatform(params.platform);
-  const selectedSort = normalizeSort(params.sort);
   const selectedRange = normalizeLibraryRange(params.range);
   const query = params.q ?? "";
   // Skip getDashboardOverview (was loading full catalog + daily insights + all comments
@@ -140,16 +144,37 @@ export default async function ContentPage({ searchParams }: PageProps) {
       : resolvePreferredConnectionId(platformConnections, params.connection ?? null);
   const activeConnectionId = selectedConnectionId === "all" ? "all" : selectedConnectionId;
 
-  const items = await timer.timeAsync(
+  const pageFilters = {
+    range: selectedRange,
+    section: selectedSection,
+    platform: selectedPlatform,
+    connectionId: activeConnectionId,
+    query,
+  };
+  const sortRedirect = getCanonicalContentLibrarySortRedirect(params.sort, pageFilters);
+  if (sortRedirect) {
+    redirect(sortRedirect);
+  }
+
+  const fingerprint = createContentLibraryFingerprint(pageFilters);
+  const cursor = params.cursor ? decodeContentLibraryCursor(params.cursor, fingerprint) : null;
+  if (params.cursor !== undefined && !cursor) {
+    redirect(buildContentLibraryPageUrl(pageFilters));
+  }
+
+  const page = await timer.timeAsync(
     "catalog",
     () =>
-      listContentLibrary({
+      listContentLibraryPage({
         platform: selectedPlatform,
         connectionId: activeConnectionId,
         query,
         publishedAfter: getLibraryPublishedAfter(selectedRange),
+        section: selectedSection,
+        cursor,
+        cursorFingerprint: fingerprint,
       }),
-    (rows) => ({ count: rows.length }),
+    (result) => ({ count: result.items.length, hasNextPage: Boolean(result.nextCursor) }),
   );
 
   const missingEnv = getMissingEnvKeys();
@@ -163,39 +188,14 @@ export default async function ContentPage({ searchParams }: PageProps) {
   }
   const hasSetupIssues = missingEnv.length > 0 || setupIssues.length > 0;
 
-  const reels = items.filter((item) => {
-    const kind = getContentKind(item.platform, item.rawPayload);
-    if (selectedSection === "all") {
-      return true;
-    }
-    if (selectedSection === "reels") {
-      return kind === "Reel";
-    }
-    if (selectedSection === "videos") {
-      return kind === "Video" || item.platform === "youtube";
-    }
-    if (selectedSection === "stories") {
-      return (item.rawPayload.media_product_type as string | undefined) === "STORY";
-    }
-    if (selectedSection === "carousel") {
-      return kind === "Carrusel";
-    }
-    return true;
-  });
-
-  const sortedReels = [...reels].sort((left, right) => {
-    if (selectedSort === "recent") {
-      return new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime();
-    }
-    return getItemViews(right) - getItemViews(left);
-  });
-  const visibleReels = sortedReels;
+  const visibleReels = page.items;
+  const nextHref = page.nextCursor ? buildContentLibraryPageUrl(pageFilters, page.nextCursor) : null;
 
   timer.finish({
     platform: selectedPlatform,
     section: selectedSection,
-    catalogRows: items.length,
-    filteredRows: reels.length,
+    catalogRows: visibleReels.length,
+    filteredRows: visibleReels.length,
     visibleRows: visibleReels.length,
     connections: allConnections.length,
     range: selectedRange,
@@ -213,7 +213,6 @@ export default async function ContentPage({ searchParams }: PageProps) {
             connectionId={activeConnectionId}
             connections={allConnections.map((connection) => ({ id: connection.id, label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.accountExternalId), platform: connection.platform }))}
             query={query}
-            sort={selectedSort}
           />
         </div>
       </section>
@@ -226,11 +225,25 @@ export default async function ContentPage({ searchParams }: PageProps) {
       <section className="ds-animate-in ds-delay-1">
         {visibleReels.length === 0 ? (
           <article className="ds-card rounded-lg p-6">
-            <p className="text-body text-muted-foreground">No hay contenido disponible en esta seccion.</p>
+            <p className="text-body text-muted-foreground">
+              {nextHref
+                ? "No hay coincidencias en este segmento. Carga más para continuar."
+                : "No hay contenido disponible en esta seccion."}
+            </p>
+            {nextHref ? (
+              <Link
+                href={nextHref}
+                className="mt-4 inline-flex text-body-sm font-medium text-primary underline-offset-4 hover:underline"
+                aria-label="Cargar más contenido"
+              >
+                Cargar más
+              </Link>
+            ) : null}
           </article>
         ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-            {visibleReels.map((item, index) => {
+          <>
+            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+              {visibleReels.map((item, index) => {
               const views = getItemViews(item);
               const reach = getItemReach(item);
               const comments = getItemComments(item);
@@ -326,8 +339,20 @@ export default async function ContentPage({ searchParams }: PageProps) {
                   ) : null}
                 </article>
               );
-            })}
-          </div>
+              })}
+            </div>
+            {nextHref ? (
+              <div className="mt-4 flex justify-center">
+                <Link
+                  href={nextHref}
+                  className="inline-flex text-body-sm font-medium text-primary underline-offset-4 hover:underline"
+                  aria-label="Cargar más contenido"
+                >
+                  Cargar más
+                </Link>
+              </div>
+            ) : null}
+          </>
         )}
 
       </section>

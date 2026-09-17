@@ -110,7 +110,7 @@ export function ContentScriptAssociation({
             </p>
           </div>
         </div>
-        {linkedScript ? <Link href="/workbench/scripts" className="text-body-sm font-medium text-foreground underline-offset-4 hover:underline">Abrir guiones</Link> : null}
+        {linkedScript ? <Link href="/scripts" className="text-body-sm font-medium text-foreground underline-offset-4 hover:underline">Abrir guiones</Link> : null}
         </div>
 
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">

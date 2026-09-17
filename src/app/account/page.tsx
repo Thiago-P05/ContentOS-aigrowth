@@ -9,6 +9,7 @@ import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getRecentSyncRuns, listPlatformConnections } from "@/lib/supabase/repository";
 import type { Platform, PlatformConnection, SyncRun } from "@/lib/types";
+import { ChevronDown } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -119,11 +120,11 @@ function PlatformCard({
             const latestRun = syncRunsMap.get(connection.id);
 
             return (
-              <div
+              <details
                 key={connection.id}
-                className="rounded-md border border-line bg-surface-elevated p-4"
+                className="group rounded-md border border-line bg-surface-elevated"
               >
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-4 outline-none transition-colors duration-150 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-lead font-medium text-foreground">
@@ -135,54 +136,59 @@ function PlatformCard({
                       {formatAccountName(connection.accountUsername, connection.accountExternalId)}
                     </p>
                   </div>
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
+                </summary>
 
-                  <form
-                    action={`/api/account/connections/${connection.id}/disconnect`}
-                    method="post"
-                  >
-                    <button
-                      type="submit"
-                      className="rounded-sm border border-line px-3.5 py-2 text-body-sm text-muted-foreground transition hover:border-line-strong hover:text-foreground"
+                <div className="border-t border-line p-4">
+                  <div className="flex justify-end">
+                    <form
+                      action={`/api/account/connections/${connection.id}/disconnect`}
+                      method="post"
                     >
-                      Desconectar
-                    </button>
-                  </form>
-                </div>
+                      <button
+                        type="submit"
+                        className="rounded-sm border border-line px-3.5 py-2 text-body-sm text-muted-foreground transition hover:border-line-strong hover:text-foreground"
+                      >
+                        Desconectar
+                      </button>
+                    </form>
+                  </div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
-                      Estado
-                    </p>
-                    <p className="mt-1 text-body text-foreground">
-                      {connection.status === "active" ? "Lista para sync" : "Sincronizacion detenida"}
-                    </p>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
+                        Estado
+                      </p>
+                      <p className="mt-1 text-body text-foreground">
+                        {connection.status === "active" ? "Lista para sync" : "Sincronizacion detenida"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
+                        Ultimo sync
+                      </p>
+                      <p className="mt-1 text-body text-foreground">
+                        {latestRun ? formatRelative(latestRun.startedAt) : "Sin ejecuciones"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
+                        Token
+                      </p>
+                      <p className="mt-1 text-body text-foreground">
+                        {connection.tokenExpiresAt
+                          ? `vence ${formatDateTime(connection.tokenExpiresAt)}`
+                          : "sin vencimiento expuesto"}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
-                      Ultimo sync
-                    </p>
-                    <p className="mt-1 text-body text-foreground">
-                      {latestRun ? formatRelative(latestRun.startedAt) : "Sin ejecuciones"}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="font-mono text-micro uppercase tracking-caps text-muted-foreground">
-                      Token
-                    </p>
-                    <p className="mt-1 text-body text-foreground">
-                      {connection.tokenExpiresAt
-                        ? `vence ${formatDateTime(connection.tokenExpiresAt)}`
-                        : "sin vencimiento expuesto"}
-                    </p>
-                  </div>
-                </div>
 
-                <ConnectionBriefForm
-                  connectionId={connection.id}
-                  brief={connection.brief}
-                />
-              </div>
+                  <ConnectionBriefForm
+                    connectionId={connection.id}
+                    brief={connection.brief}
+                  />
+                </div>
+              </details>
             );
           })}
         </div>

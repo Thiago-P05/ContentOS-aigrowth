@@ -39,6 +39,7 @@ export async function proxy(request: NextRequest) {
   const isTikTokWebhookRoute = pathname === "/api/webhooks/tiktok";
   const isMcpRoute = pathname === "/mcp" || pathname === "/.well-known/oauth-protected-resource/mcp";
   const isScriptCreateRoute = pathname === "/api/scripts" && request.method === "POST";
+  const isScriptDetailGet = request.method === "GET" && /^\/api\/scripts\/[^/]+$/.test(pathname);
   const isApiRoute = pathname.startsWith("/api/");
 
   if (!hasSupabaseAuthConfig()) {
@@ -65,9 +66,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // This write route validates the same browser session, origin and rate limit itself.
-  // Skip the duplicate proxy claims lookup so opening a new script is not network-bound twice.
-  if (isScriptCreateRoute) {
+  // These routes validate the same browser session themselves.
+  // Skip the duplicate proxy claims lookup so opening a script is not network-bound twice.
+  if (isScriptCreateRoute || isScriptDetailGet) {
     return NextResponse.next();
   }
 

@@ -68,6 +68,8 @@ export type ContentScriptRow = {
   updated_at: string;
 };
 
+export type ContentScriptSummaryRow = Omit<ContentScriptRow, "document">;
+
 export type ScriptWorkflowColumnRow = {
   id: string;
   name: string;

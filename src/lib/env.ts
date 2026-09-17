@@ -194,11 +194,7 @@ export function hasOpenRouterAnalysisConfig() {
 
 export function hasOpenRouterCompetitionAnalysisConfig() {
   const current = getEnv();
-  return Boolean(
-    current.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA ||
-      current.OPENROUTER_API_KEY_ANALYSIS ||
-      current.OPENROUTER_API_KEY,
-  );
+  return Boolean(current.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA || current.OPENROUTER_API_KEY);
 }
 
 export function hasApifyCompetitionConfig() {
@@ -235,9 +231,7 @@ export function getAutomationMissingEnvKeys() {
 export function getSuperAssistantMissingEnvKeys() {
   const current = getEnv();
   const hasOpenRouterAnalysisKey = Boolean(
-    current.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA ||
-      current.OPENROUTER_API_KEY_ANALYSIS ||
-      current.OPENROUTER_API_KEY,
+    current.OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA || current.OPENROUTER_API_KEY,
   );
   const hasOpenRouterTranscriptionKey = Boolean(
     current.OPENROUTER_API_KEY_TRANSCRIPTION || current.OPENROUTER_API_KEY,

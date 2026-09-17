@@ -461,10 +461,9 @@ export interface AutomationRunDetail {
   items?: AutomationRunItem[];
 }
 
-export interface ContentScript {
+export interface ContentScriptSummary {
   id: string;
   title: string;
-  document: import("@/lib/scripts").ScriptDocument;
   status: import("@/lib/scripts").ScriptStatus;
   workflowColumnId: string;
   format: string | null;
@@ -477,4 +476,8 @@ export interface ContentScript {
   creatorAgentId: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ContentScript extends ContentScriptSummary {
+  document: import("@/lib/scripts").ScriptDocument;
 }
