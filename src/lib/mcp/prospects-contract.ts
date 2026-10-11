@@ -6,11 +6,12 @@ const account = z.enum(["cuenta-1", "cuenta-2"]);
 const month = z.string().regex(/^\d{4}-\d{2}$/).optional();
 const text = z.string().max(300).nullable().optional();
 const location = z.string().max(120).nullable().optional();
-const field = z.enum([
+const sortField = z.enum([
   "lodging", "contact", "destination", "noContact", "codeError", "openedAt", "seenAt", "vslAt",
   "agendaAt", "meetingAt", "fup1OpenedAt", "fup1VslAt", "fup1AgendaAt", "fup2OpenedAt",
   "fup2VslAt", "fup2AgendaAt", "invalid", "country", "province", "city", "state",
 ]);
+const editableField = z.enum([...sortField.options, "account"]);
 
 export const prospectsTools = {
   get_dashboard_overview: {
@@ -36,7 +37,7 @@ export const prospectsTools = {
       province: z.string().max(120).optional(),
       city: z.string().max(120).optional(),
       noContact: z.boolean().optional(), invalid: z.boolean().optional(),
-      sortBy: field.optional(), sortDirection: z.enum(["asc", "desc"]).optional(),
+      sortBy: sortField.optional(), sortDirection: z.enum(["asc", "desc"]).optional(),
     }).strict(),
   },
   get_lead: {
@@ -56,9 +57,9 @@ export const prospectsTools = {
       "Completa al menos alojamiento, contacto o destino."),
   },
   update_lead: {
-    description: "Actualiza un campo permitido de prospectsOS. Requiere operationId; no permite eliminacion ni edicion masiva.",
+    description: "Actualiza un campo permitido de prospectsOS. Para field account, usa los slugs cuenta-1 o cuenta-2 como value. Requiere operationId; no permite eliminacion ni edicion masiva.",
     readOnly: false,
-    schema: z.object({ operationId: z.uuid(), channel, leadId: z.uuid(), field, value: z.string().max(5000) }).strict(),
+    schema: z.object({ operationId: z.uuid(), channel, leadId: z.uuid(), field: editableField, value: z.string().max(5000) }).strict(),
   },
   add_lead_note: {
     description: "Agrega una nota a un lead de prospectsOS. Requiere operationId para evitar duplicados.",

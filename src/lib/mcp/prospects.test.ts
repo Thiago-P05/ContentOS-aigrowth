@@ -71,6 +71,30 @@ describe("composed ContentOS MCP", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("publishes account as editable but not sortable over tools/list", async () => {
+    const payload = await rpc("tools/list", {});
+    const update = payload.result.tools.find((tool: { name: string }) => tool.name === "prospectsos_update_lead");
+    const list = payload.result.tools.find((tool: { name: string }) => tool.name === "prospectsos_list_leads");
+    expect(update.inputSchema.properties.field.enum).toEqual([...prospectsTools.list_leads.schema.shape.sortBy.unwrap().options, "account"]);
+    expect(list.inputSchema.properties.sortBy.enum).not.toContain("account");
+    expect(update.description).toContain("cuenta-1 o cuenta-2");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts account updates without transforming the account slug or operationId", () => {
+    const input = { operationId, channel: "whatsapp", leadId: lead, field: "account", value: "cuenta-2" };
+    expect(prospectsTools.update_lead.schema.parse(input)).toEqual(input);
+  });
+
+  it.each([
+    "lodging", "contact", "destination", "noContact", "codeError", "openedAt", "seenAt", "vslAt",
+    "agendaAt", "meetingAt", "fup1OpenedAt", "fup1VslAt", "fup1AgendaAt", "fup2OpenedAt",
+    "fup2VslAt", "fup2AgendaAt", "invalid", "country", "province", "city", "state",
+  ])("preserves the previous editable and sortable field %s", (field) => {
+    expect(prospectsTools.update_lead.schema.safeParse({ operationId, channel: "gmail", leadId: lead, field, value: "test" }).success).toBe(true);
+    expect(prospectsTools.list_leads.schema.safeParse({ channel: "gmail", account: "cuenta-1", sortBy: field }).success).toBe(true);
+  });
+
   it.each(["URL", "KEY", "SOURCE_USER_ID"])("keeps the original eleven available and disables delegation without %s", async (name) => {
     vi.stubEnv(`CONTENTOS_BRIDGE_${name}`, "");
     const payload = await rpc("tools/list", {});
@@ -115,6 +139,7 @@ describe("composed ContentOS MCP", () => {
     ["get_lead", { channel: "gmail", leadId: lead }],
     ["create_lead", { operationId, channel: "gmail", account: "cuenta-1", lodgingName: "Test hotel" }],
     ["update_lead", { operationId, channel: "gmail", leadId: lead, field: "country", value: "Argentina" }],
+    ["update_lead", { operationId, channel: "whatsapp", leadId: lead, field: "account", value: "cuenta-2" }],
     ["add_lead_note", { operationId, channel: "gmail", leadId: lead, note: "Test note" }],
   ])("forwards %s once with service auth, immutable attribution, and unchanged operationId", async (action, input) => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
@@ -137,6 +162,7 @@ describe("composed ContentOS MCP", () => {
     ["get_dashboard_overview", { actor: source }],
     ["get_geography_overview", { backendUrl: "https://other.example.com" }],
     ["list_leads", { channel: "gmail", account: "cuenta-1", pageSize: 51 }],
+    ["list_leads", { channel: "gmail", account: "cuenta-1", sortBy: "account" }],
     ["get_lead", { channel: "gmail", leadId: "invalid" }],
     ["create_lead", { channel: "gmail", account: "cuenta-1", lodgingName: "Missing operation ID" }],
     ["update_lead", { operationId, channel: "gmail", leadId: lead, field: "sql", value: "select 1" }],
