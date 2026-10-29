@@ -24,11 +24,13 @@ async function getValidatedId(params: RouteProps["params"]) {
   return id;
 }
 
-async function validateTargetConnections(targetConnectionIds: string[] | undefined) {
+async function validateTargetConnections(targetConnectionIds: string[] | undefined, existingIds: string[]) {
   if (!targetConnectionIds?.length) return [];
   const connections = await getActivePlatformConnections();
   const selected = connections.filter((connection) => targetConnectionIds.includes(connection.id));
-  if (selected.length !== targetConnectionIds.length) {
+  const activeIds = new Set(selected.map((connection) => connection.id));
+  const historicalIds = new Set(existingIds);
+  if (targetConnectionIds.some((id) => !activeIds.has(id) && !historicalIds.has(id))) {
     throw new SecurityError(400, "Una o mas cuentas seleccionadas no estan disponibles.");
   }
   return selected;
@@ -63,11 +65,18 @@ export async function PATCH(request: Request, { params }: RouteProps) {
     if (!parsed.success || Object.keys(parsed.data).length === 0) {
       throw new SecurityError(400, "Los cambios del guion no son validos.");
     }
-    const selectedConnections = await validateTargetConnections(parsed.data.targetConnectionIds);
-    const script = await updateContentScript(await getValidatedId(params), {
+    const scriptId = await getValidatedId(params);
+    const current = await getContentScript(scriptId);
+    if (!current) throw new SecurityError(404, "Guion no encontrado.");
+    const selectedConnections = await validateTargetConnections(parsed.data.targetConnectionIds, current.targetConnectionIds);
+    const activeIds = new Set(selectedConnections.map((connection) => connection.id));
+    // Historical IDs have no platform mapping here, so preserve the saved platforms
+    // whenever an inactive historical ID remains selected.
+    const retainsInactive = parsed.data.targetConnectionIds?.some((id) => !activeIds.has(id)) ?? false;
+    const script = await updateContentScript(scriptId, {
       ...parsed.data,
       ...(parsed.data.targetConnectionIds !== undefined
-        ? { targetPlatforms: [...new Set([...(parsed.data.targetPlatforms ?? []), ...selectedConnections.map((connection) => connection.platform)])] }
+        ? { targetPlatforms: [...new Set([...(parsed.data.targetPlatforms ?? []), ...(retainsInactive ? current.targetPlatforms : []), ...selectedConnections.map((connection) => connection.platform)])] }
         : {}),
     });
     if (!script) throw new SecurityError(404, "Guion no encontrado.");
