@@ -9,6 +9,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
+import { fingerprintWithSavedAssociation, flushAfterPendingSave } from "@/components/scripts/script-save-helpers";
 import { formatAccountName } from "@/lib/format";
 import { SCRIPT_FORMATS, normalizeScriptDocument, type ScriptWorkflowColumn } from "@/lib/scripts";
 import type { ContentScript, PlatformConnection } from "@/lib/types";
@@ -76,14 +77,23 @@ function ScriptDrawerContent({
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isChangingPublishedContent, setIsChangingPublishedContent] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [attachmentWriting, setAttachmentWriting] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeBlocked, setCloseBlocked] = useState(false);
+  const [editorError, setEditorError] = useState(false);
+  const editorErrorRef = useRef(false);
+  const [displayedSavedFingerprint, setDisplayedSavedFingerprint] = useState(() => JSON.stringify(script));
+  const attachmentWritingRef = useRef(false);
+  const closingRef = useRef(false);
   const savedFingerprint = useRef(JSON.stringify(script));
   const latestDraft = useRef(draft);
   const savePromise = useRef<Promise<boolean> | null>(null);
   const saveLatestDraftRef = useRef<() => Promise<boolean>>(async () => false);
 
   const saveLatestDraft = useCallback(async () => {
+    if (editorErrorRef.current) return false;
     if (savePromise.current) {
-      return savePromise.current;
+      return flushAfterPendingSave(savePromise.current, () => saveLatestDraftRef.current());
     }
 
     const snapshot = latestDraft.current;
@@ -99,6 +109,7 @@ function ScriptDrawerContent({
       try {
         await onSave(snapshot);
         savedFingerprint.current = fingerprint;
+        setDisplayedSavedFingerprint(fingerprint);
         setSaveState("saved");
         return true;
       } catch (error) {
@@ -115,6 +126,7 @@ function ScriptDrawerContent({
       savePromise.current = null;
     }
 
+    if (editorErrorRef.current) return false;
     return saved && savedFingerprint.current !== JSON.stringify(latestDraft.current)
       ? saveLatestDraftRef.current()
       : saved;
@@ -124,13 +136,39 @@ function ScriptDrawerContent({
     saveLatestDraftRef.current = saveLatestDraft;
   }, [saveLatestDraft]);
 
+  const closeAfterSaving = useCallback(async () => {
+    if (attachmentWritingRef.current) {
+      setCloseBlocked(true);
+      return;
+    }
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    try {
+      if (await saveLatestDraft() && !editorErrorRef.current) onClose();
+    } finally {
+      closingRef.current = false;
+      setClosing(false);
+    }
+  }, [onClose, saveLatestDraft]);
+
   useEffect(() => {
-    if (savedFingerprint.current === JSON.stringify(draft)) return;
+    if (editorError || savedFingerprint.current === JSON.stringify(draft)) return;
 
     const timeout = window.setTimeout(() => void saveLatestDraft(), 700);
 
     return () => window.clearTimeout(timeout);
-  }, [draft, saveLatestDraft]);
+  }, [draft, editorError, saveLatestDraft]);
+
+  useEffect(() => {
+    if (!editorError) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [editorError]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -139,9 +177,7 @@ function ScriptDrawerContent({
           if (!deleting) setIsDeleteDialogOpen(false);
           return;
         }
-          void saveLatestDraft().then((saved) => {
-            if (saved) onClose();
-          });
+        void closeAfterSaving();
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -150,16 +186,15 @@ function ScriptDrawerContent({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [deleting, isDeleteDialogOpen, onClose, saveLatestDraft]);
+  }, [closeAfterSaving, deleting, isDeleteDialogOpen, saveLatestDraft]);
 
   const update = (patch: Partial<ContentScript>) => {
+    if (closingRef.current) return;
     setSaveError(null);
     setSaveState("idle");
-    setDraft((current) => {
-      const next = { ...current, ...patch };
-      latestDraft.current = next;
-      return next;
-    });
+    const next = { ...latestDraft.current, ...patch };
+    latestDraft.current = next;
+    setDraft(next);
   };
 
   const scheduledDate = draft.scheduledAt ? new Date(`${localDate(draft.scheduledAt)}T12:00:00`) : undefined;
@@ -204,7 +239,8 @@ function ScriptDrawerContent({
       if (!saved) throw new Error("No se pudo actualizar la pieza publicada.");
       const nextDraft = { ...latestDraft.current, sourceContentItemId: saved.sourceContentItemId };
       latestDraft.current = nextDraft;
-      savedFingerprint.current = JSON.stringify(nextDraft);
+      savedFingerprint.current = fingerprintWithSavedAssociation(savedFingerprint.current, saved.sourceContentItemId);
+      setDisplayedSavedFingerprint(savedFingerprint.current);
       setDraft(nextDraft);
       setSaveState("saved");
     } catch (error) {
@@ -215,13 +251,8 @@ function ScriptDrawerContent({
     }
   };
 
-  const closeAfterSaving = async () => {
-    if (await saveLatestDraft()) {
-      onClose();
-    }
-  };
-
   const remove = async () => {
+    if (attachmentWritingRef.current || closingRef.current || editorErrorRef.current) return;
     setDeleting(true);
     try {
       await onDelete(draft.id);
@@ -230,6 +261,18 @@ function ScriptDrawerContent({
       setDeleting(false);
     }
   };
+
+  const saveLabel = editorError
+    ? "Cambios sin guardar"
+    : saveState === "error"
+    ? saveError ?? "No se pudo guardar"
+    : saveState === "saving" || isChangingPublishedContent
+      ? "Guardando"
+      : attachmentWriting
+        ? "Procesando imagen"
+        : saveState === "saved"
+          ? displayedSavedFingerprint === JSON.stringify(draft) ? "Guardado" : "Cambios pendientes"
+          : "Guion";
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end bg-background/45 backdrop-blur-[1px]" role="presentation">
@@ -242,7 +285,7 @@ function ScriptDrawerContent({
         <header className="flex shrink-0 items-center justify-between border-b border-line bg-surface/60 px-5 py-3">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             {saveState === "saving" || isChangingPublishedContent ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            <span role={saveState === "error" ? "alert" : "status"}>{saveState === "saving" || isChangingPublishedContent ? "Guardando" : saveState === "error" ? saveError ?? "No se pudo guardar" : saveState === "saved" ? "Guardado" : "Guion"}</span>
+            <span role={saveState === "error" ? "alert" : "status"}>{saveLabel}</span>
           </div>
           <div className="flex items-center gap-1">
             <Button type="button" variant="ghost" size="sm" onClick={() => setAreDetailsHidden((current) => !current)} aria-pressed={areDetailsHidden} aria-label={areDetailsHidden ? "Mostrar detalles" : "Ocultar detalles"}>
@@ -252,7 +295,7 @@ function ScriptDrawerContent({
             <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsExpanded((current) => !current)} aria-label={isExpanded ? "Reducir editor" : "Expandir editor"}>
               {isExpanded ? <Minimize2 /> : <Expand />}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setIsDeleteDialogOpen(true)} disabled={deleting} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setIsDeleteDialogOpen(true)} disabled={deleting || attachmentWriting || closing || editorError} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
               <Trash2 className="size-4" />
               Eliminar
             </Button>
@@ -263,7 +306,7 @@ function ScriptDrawerContent({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className={`mx-auto flex min-h-full w-full flex-col px-5 py-7 sm:px-8 ${isExpanded ? "max-w-6xl" : "max-w-3xl"}`}>
+          <fieldset disabled={closing} className={`mx-auto flex min-h-full w-full flex-col px-5 py-7 sm:px-8 ${isExpanded ? "max-w-6xl" : "max-w-3xl"}`}>
             <input
               value={draft.title}
               onChange={(event) => update({ title: event.target.value })}
@@ -367,14 +410,36 @@ function ScriptDrawerContent({
             </div> : null}
 
             <div className="mt-7 flex min-h-0 flex-1">
-              <ScriptBlockEditor scriptId={draft.id} value={draft.document} onChange={(document) => update({ document })} allowImageUploads={allowImageUploads} />
+              <ScriptBlockEditor
+                scriptId={draft.id}
+                value={draft.document}
+                onChange={(document) => update({ document })}
+                allowImageUploads={allowImageUploads}
+                disabled={closing || deleting}
+                onSerializationErrorChange={(failed) => {
+                  editorErrorRef.current = failed;
+                  setEditorError(failed);
+                }}
+                onAttachmentWriteStart={() => {
+                  if (closingRef.current || attachmentWritingRef.current || deleting || isDeleteDialogOpen) return false;
+                  attachmentWritingRef.current = true;
+                  setAttachmentWriting(true);
+                  setCloseBlocked(false);
+                  return true;
+                }}
+                onAttachmentWriteEnd={() => {
+                  attachmentWritingRef.current = false;
+                  setAttachmentWriting(false);
+                  setCloseBlocked(false);
+                }}
+              />
             </div>
-          </div>
+          </fieldset>
         </div>
 
         <footer className="flex shrink-0 items-center justify-between border-t border-line bg-surface/60 px-5 py-3 text-xs text-muted-foreground">
-          <span>Un espacio continuo para desarrollar todo el guion.</span>
-          <Button type="button" variant="default" size="sm" onClick={() => void saveNow()}>Guardar ahora</Button>
+          <span role="status">{closeBlocked ? "Esperá a que termine la operación de imagen antes de cerrar." : "Un espacio continuo para desarrollar todo el guion."}</span>
+          <Button type="button" variant="default" size="sm" disabled={editorError} onClick={() => void saveNow()}>Guardar ahora</Button>
         </footer>
       </section>
       {isDeleteDialogOpen ? (
