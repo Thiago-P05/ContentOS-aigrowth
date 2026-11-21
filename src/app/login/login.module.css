@@ -1,0 +1,368 @@
+/*
+  Login surface.
+
+  Self-contained on purpose: the black media and charcoal panel do not follow
+  `data-theme`. Rules here are
+  unlayered, which means they win over the Tailwind utilities that the shared
+  Input / Button components ship with - every interactive state is therefore
+  defined explicitly below instead of being inherited.
+
+  Mobile first. The shell is a stack (compact media strip, then the form) and
+  becomes a split at 56rem. The fields only go side by side when the panel is
+  wide enough for two usable columns (container query on .panel).
+*/
+
+.page {
+  --lg-media: #000;
+  --lg-panel: #19191b;
+  --lg-ink: #f6f6f4;
+  --lg-muted: #a6a6ad; /* 7.2:1 on the panel */
+  --lg-faint: #85858d; /* 4.8:1 on the panel - placeholders */
+  --lg-line: rgba(255, 255, 255, 0.42); /* >= 3:1 non-text contrast */
+  --lg-line-hover: rgba(255, 255, 255, 0.7);
+  --lg-danger: #ff9b92;
+  --lg-danger-bg: rgba(255, 107, 95, 0.12);
+  --lg-danger-line: rgba(255, 155, 146, 0.32);
+  min-height: 100vh;
+  background: var(--lg-panel);
+  color: var(--lg-ink);
+}
+
+/* ------------------------------------------------------------------ shell */
+
+.shell {
+  display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr);
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* ------------------------------------------------------------------ media */
+
+.media {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem 1.25rem;
+  background: var(--lg-media);
+}
+
+.youtubeArt {
+  display: block;
+  align-self: center;
+  width: 900px;
+  max-width: 100%;
+  height: auto;
+}
+
+/* ------------------------------------------------------------------ panel */
+
+.panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  min-width: 0;
+  padding: 1.5rem 1.25rem 1.25rem;
+  background: var(--lg-panel);
+}
+
+.panel > header {
+  width: 100%;
+  max-width: 38rem;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading), var(--font-sans), system-ui, sans-serif;
+  font-size: clamp(2.5rem, 11vw, 3.25rem);
+  font-weight: 500;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  color: var(--lg-ink);
+}
+
+.lede {
+  max-width: 32ch;
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  letter-spacing: 0;
+  color: var(--lg-muted);
+}
+
+/* ------------------------------------------------------------------- form */
+
+.form {
+  display: grid;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 38rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem 2rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.label {
+  display: block;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lg-muted);
+}
+
+.field:focus-within .label {
+  color: var(--lg-ink);
+}
+
+.inputWrap {
+  position: relative;
+}
+
+/* Thin-line input: transparent, square, only a bottom rule. 1rem keeps iOS
+   from zooming the page on focus. */
+.input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 3rem;
+  padding: 0.625rem 0 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--lg-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--lg-ink);
+  font-size: 1rem;
+  line-height: 1.4;
+  letter-spacing: 0;
+  outline: 2px solid transparent; /* surfaces in forced-colors mode */
+  outline-offset: 2px;
+}
+
+.inputWithAction {
+  padding-right: 2.75rem;
+}
+
+.input::placeholder {
+  color: var(--lg-faint);
+  opacity: 1;
+}
+
+.input:hover:not(:disabled) {
+  border-bottom-color: var(--lg-line-hover);
+}
+
+.input:focus-visible {
+  border-bottom-color: #fff;
+  box-shadow: 0 1px 0 0 #fff; /* thickens the rule to 2px without reflow */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.input:-webkit-autofill {
+  -webkit-text-fill-color: var(--lg-ink);
+  caret-color: var(--lg-ink);
+  box-shadow: inset 0 0 0 100rem var(--lg-panel);
+}
+
+.reveal {
+  position: absolute;
+  right: -0.4rem;
+  bottom: 0.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--lg-muted);
+  cursor: pointer;
+}
+
+.reveal:hover:not(:disabled) {
+  color: var(--lg-ink);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.reveal[aria-pressed="true"] {
+  color: var(--lg-ink);
+}
+
+.reveal:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+.reveal:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.revealIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.alert,
+.notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.alert {
+  border: 1px solid var(--lg-danger-line);
+  background: var(--lg-danger-bg);
+  color: var(--lg-danger);
+}
+
+.notice {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--lg-muted);
+}
+
+.footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3rem;
+}
+
+.status {
+  min-width: 0;
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--lg-muted);
+}
+
+/* The focal point: a white disc, bottom right. */
+.submit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 10px 28px -12px rgba(255, 255, 255, 0.55);
+  color: #0b0b0c;
+  cursor: pointer;
+}
+
+.submit:hover:not(:disabled) {
+  background: #ececee;
+}
+
+.submit:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+  box-shadow: none;
+}
+
+.submit:disabled {
+  background: rgba(255, 255, 255, 0.3);
+  box-shadow: none;
+  color: rgba(11, 11, 12, 0.7);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.submitIcon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* ------------------------------------------------------ two usable columns */
+
+@container (min-width: 33rem) {
+  .fields {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------- split shell */
+
+@media (min-width: 56rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+    grid-template-rows: auto;
+  }
+
+  .media {
+    align-items: center;
+    justify-content: center;
+    padding: 5rem 2rem;
+  }
+
+  .panel {
+    gap: 2rem;
+    padding: 2.75rem 2.75rem 2.25rem;
+  }
+
+  .title {
+    font-size: clamp(3.25rem, 5.4vw, 4.75rem);
+  }
+
+  .lede {
+    margin-top: 1.25rem;
+    font-size: 1rem;
+  }
+
+  .form {
+    gap: 2rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .shell,
+  .panel {
+    border: 1px solid CanvasText;
+  }
+
+  .input {
+    border-bottom-color: CanvasText;
+  }
+
+  .submit {
+    border: 1px solid ButtonText;
+  }
+}
