@@ -38,6 +38,10 @@ function isVideoPreviewAsset(asset: ContentPreviewAsset) {
   );
 }
 
+function isVideoUrl(url: string) {
+  return /\.(mp4|mov|webm)(?:[?#]|$)/i.test(url);
+}
+
 function asRecord(value: unknown) {
   return typeof value === "object" && value !== null
     ? (value as Record<string, unknown>)
@@ -200,12 +204,40 @@ export function getContentPreviewImageUrls(
     "id" | "platform" | "mediaUrl" | "thumbnailUrl" | "permalink" | "rawPayload"
   >,
 ) {
-  return [...new Set(
-    getContentPreviewAssets(item)
-      .flatMap((asset) => [
-        asset.thumbnailUrl,
-        isVideoPreviewAsset(asset) ? null : asset.mediaUrl,
-      ])
-      .filter((url): url is string => Boolean(url)),
-  )];
+  const payload = item.rawPayload;
+  const candidates: Array<string | null> = [item.thumbnailUrl];
+  const videoUrls = new Set<string>();
+
+  if (item.platform === "instagram") {
+    const parent = toPreviewAsset(payload, item.id);
+    candidates.push(parent.thumbnailUrl);
+    if (!parent.mediaType?.toUpperCase().includes("VIDEO")) {
+      candidates.push(item.mediaUrl, parent.mediaUrl);
+    } else {
+      if (item.mediaUrl) videoUrls.add(item.mediaUrl);
+      if (parent.mediaUrl) videoUrls.add(parent.mediaUrl);
+    }
+    const children = asRecord(payload.children);
+    const childData = Array.isArray(children?.data) ? children.data : [];
+    for (const [index, child] of childData.entries()) {
+      const rawChild = asRecord(child);
+      if (!rawChild) continue;
+      const asset = toPreviewAsset(rawChild, `${item.id}-child-${index}`);
+      if (asset.mediaType?.toUpperCase().includes("VIDEO") && asset.mediaUrl) {
+        videoUrls.add(asset.mediaUrl);
+      }
+      candidates.push(asset.thumbnailUrl, isVideoPreviewAsset(asset) ? null : asset.mediaUrl);
+    }
+  } else if (item.platform === "tiktok") {
+    candidates.push(asString(payload.cover_image_url));
+  } else if (item.platform === "youtube") {
+    const thumbnails = asRecord(asRecord(payload.snippet)?.thumbnails);
+    for (const size of ["maxres", "standard", "high", "medium", "default"]) {
+      candidates.push(asString(asRecord(thumbnails?.[size])?.url));
+    }
+  }
+
+  return [...new Set(candidates.filter(
+    (url): url is string => Boolean(url && url.trim() && !isVideoUrl(url) && !videoUrls.has(url)),
+  ))];
 }

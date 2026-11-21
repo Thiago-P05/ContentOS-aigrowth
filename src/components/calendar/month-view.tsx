@@ -214,7 +214,7 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
                         onDragStart={(event) => handleDragStart(event, script.id)}
                         onDragEnd={clearDragState}
                         onClick={(event) => { event.stopPropagation(); setSelectedScriptId(script.id); }}
-                        className="block w-full cursor-grab truncate rounded-[6px] border-l-2 border-line-strong bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface active:cursor-grabbing sm:text-xs"
+                        className="block w-full cursor-grab truncate rounded-[6px] bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface active:cursor-grabbing sm:text-xs"
                         title={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
                         aria-label={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
                         aria-busy={movingScriptId === script.id}

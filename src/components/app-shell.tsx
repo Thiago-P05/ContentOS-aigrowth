@@ -2,8 +2,6 @@
 
 import {
   CalendarDays,
-  ChevronDown,
-  ChevronRight,
   FolderKanban,
   FileText,
   LayoutDashboard,
@@ -37,7 +35,6 @@ const NAV_SECTIONS = [
         label: "Biblioteca",
         icon: FolderKanban,
         isActive: (p: string) => p.startsWith("/content"),
-        hasSubmenu: true,
       },
       {
         href: "/calendar",
@@ -78,7 +75,6 @@ const NAV_SECTIONS = [
         label: "Settings",
         icon: Settings,
         isActive: (p: string) => p.startsWith("/account"),
-        hasSubmenu: true,
       },
     ],
   },
@@ -153,7 +149,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </svg>
           </div>
           <span className="font-semibold text-foreground">AI Growth</span>
-          <ChevronDown className="ml-auto size-4 text-muted-foreground" />
         </div>
 
         {/* Nav */}
@@ -182,9 +177,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                       >
                         <Icon className="size-4 shrink-0" />
                         <span>{item.label}</span>
-                        {"hasSubmenu" in item && item.hasSubmenu ? (
-                          <ChevronRight className="ml-auto size-4" />
-                        ) : null}
                       </Link>
                     </li>
                   );

@@ -6,13 +6,14 @@ import { format as formatCalendarDate } from "date-fns";
 import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
+import { SCRIPT_PLATFORM_FILTER_ALL, SCRIPT_PLATFORM_FILTER_OPTIONS, filterScripts } from "@/components/scripts/scripts-list-filters";
+import { useScriptsView } from "@/components/scripts/scripts-view-preference";
 import { WorkflowColumnManager } from "@/components/scripts/workflow-column-manager";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SCRIPT_STATUSES, type ScriptStatus, type ScriptWorkflowColumn } from "@/lib/scripts";
+import { SCRIPT_STATUSES, type ScriptStatus, type ScriptTargetPlatform, type ScriptWorkflowColumn } from "@/lib/scripts";
 import type { ContentLibraryItem, ContentScript, ContentScriptSummary, PlatformConnection } from "@/lib/types";
 
-type ScriptView = "table" | "kanban";
 type TableColumn = "title" | "status" | "format" | "platforms" | "accounts" | "creator" | "scheduled" | "updated";
 
 const SCRIPT_STATUS_LABELS: Record<ScriptStatus, string> = {
@@ -90,16 +91,18 @@ function FilterMenu({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  options: Array<{ value: string; label: string }>;
+  options: Array<{ value: string; label: string; platform?: ScriptTargetPlatform }>;
 }) {
   const [open, setOpen] = useState(false);
   const selectedOption = options.find((option) => option.value === value) ?? options[0];
+  const hasIcons = options.some((option) => option.platform);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className="inline-flex h-8 max-w-[220px] items-center gap-2 rounded-full border border-line bg-background px-3 text-xs shadow-[0_1px_1px_rgb(0_0_0_/_0.02)] transition-colors duration-150 hover:bg-surface-hover">
           <span className="text-muted-foreground">{label}</span>
+          {selectedOption.platform ? <PlatformIcon platform={selectedOption.platform} className="size-3.5 shrink-0 text-muted-foreground" /> : null}
           <span className="truncate font-medium text-foreground">{selectedOption.label}</span>
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
@@ -108,7 +111,7 @@ function FilterMenu({
         <p className="px-2 py-1.5 text-xs text-muted-foreground">{label}</p>
         {options.map((option) => {
           const isSelected = option.value === value;
-          return <button key={option.value} type="button" onClick={() => { onChange(option.value); setOpen(false); }} className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors duration-150 ${isSelected ? "bg-surface-elevated font-medium text-foreground" : "text-secondary-foreground hover:bg-surface-hover hover:text-foreground"}`}><span className={`size-1.5 shrink-0 rounded-full ${isSelected ? "bg-emerald-500" : "bg-transparent"}`} />{option.label}</button>;
+          return <button key={option.value} type="button" aria-pressed={isSelected} onClick={() => { onChange(option.value); setOpen(false); }} className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors duration-150 ${isSelected ? "bg-surface-elevated font-medium text-foreground" : "text-secondary-foreground hover:bg-surface-hover hover:text-foreground"}`}><span className={`size-1.5 shrink-0 rounded-full ${isSelected ? "bg-emerald-500" : "bg-transparent"}`} />{hasIcons ? <span className="inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">{option.platform ? <PlatformIcon platform={option.platform} /> : null}</span> : null}{option.label}</button>;
         })}
       </PopoverContent>
     </Popover>
@@ -185,9 +188,11 @@ export function ScriptsLinearPreview({
   const [query, setQuery] = useState("");
   const [workflowColumnId, setWorkflowColumnId] = useState("all");
   const [format, setFormat] = useState("all");
+  const [platform, setPlatform] = useState<string>(SCRIPT_PLATFORM_FILTER_ALL);
   const [connectionId, setConnectionId] = useState("all");
   const [sort, setSort] = useState<"updated" | "scheduled">("updated");
-  const [view, setView] = useState<ScriptView>("table");
+  // Tabla por defecto en servidor e hidratación; la vista guardada se aplica después y solo se escribe al elegirla.
+  const [view, setView] = useScriptsView();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [columnWidths, setColumnWidths] = useState(DEFAULT_COLUMN_WIDTHS);
   const [editingScriptId, setEditingScriptId] = useState<string | null>(null);
@@ -211,7 +216,12 @@ export function ScriptsLinearPreview({
         ? new Set(hiddenIds.filter((id): id is string => typeof id === "string"))
         : new Set();
     } catch {
-      window.localStorage.removeItem(storageKey);
+      // Storage bloqueado o JSON corrupto: seguir sin columnas ocultas en lugar de romper la página.
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        // Sin storage disponible no hay nada que limpiar.
+      }
       return new Set();
     }
   });
@@ -225,13 +235,7 @@ export function ScriptsLinearPreview({
   const sortOptions = [{ value: "updated", label: "Actualizados" }, { value: "scheduled", label: "Publicación" }];
   const workflowColumnsById = new Map(workflowColumns.map((column) => [column.id, column]));
   const visibleWorkflowColumns = workflowColumns.filter((column) => !hiddenColumnIds.has(column.id));
-  const scripts = allScripts
-    .filter((script) => (
-      (workflowColumnId === "all" || script.workflowColumnId === workflowColumnId) &&
-      (format === "all" || script.format === format) &&
-      (connectionId === "all" || script.targetConnectionIds.includes(connectionId)) &&
-      (!normalizedQuery || `${script.title} ${script.creatorName ?? ""}`.toLocaleLowerCase("es").includes(normalizedQuery))
-    ))
+  const scripts = filterScripts(allScripts, { query: normalizedQuery, workflowColumnId, format, platform, connectionId })
     .sort((left, right) => {
       const leftValue = sort === "updated" ? left.updatedAt : left.scheduledAt ?? "9999-12-31";
       const rightValue = sort === "updated" ? right.updatedAt : right.scheduledAt ?? "9999-12-31";
@@ -239,7 +243,8 @@ export function ScriptsLinearPreview({
     });
   const editingScript = allScripts.find((script) => script.id === editingScriptId) ?? null;
   const allVisibleSelected = scripts.length > 0 && scripts.every((script) => selectedIds.has(script.id));
-  const selectedScripts = allScripts.filter((script) => selectedIds.has(script.id));
+  // La barra de acciones masivas solo opera sobre lo que se ve: Kanban no tiene casillas y los filtros ocultan guiones.
+  const selectedScripts = view === "table" ? scripts.filter((script) => selectedIds.has(script.id)) : [];
   const tableWidth = 44 + Object.values(columnWidths).reduce((total, width) => total + width, 0);
 
   const request = async <T,>(url: string, options?: RequestInit) => {
@@ -399,9 +404,10 @@ export function ScriptsLinearPreview({
   };
 
   const deleteSelectedScripts = async () => {
+    const selectedVisibleIds = selectedScripts.map((script) => script.id);
     const ids = lastBulkRequest?.action === "delete" && bulkState === "error"
-      ? (lastBulkRequest.ids as string[])
-      : selectedScripts.map((script) => script.id);
+      ? (lastBulkRequest.ids as string[]).filter((id) => selectedVisibleIds.includes(id))
+      : selectedVisibleIds;
     if (!ids.length) return;
     await runBulk({ action: "delete", ids });
   };
@@ -443,7 +449,11 @@ export function ScriptsLinearPreview({
       const next = new Set(current);
       if (visible) next.delete(columnId);
       else next.add(columnId);
-      window.localStorage.setItem("content-os:script-kanban-hidden-columns:v1", JSON.stringify([...next]));
+      try {
+        window.localStorage.setItem("content-os:script-kanban-hidden-columns:v1", JSON.stringify([...next]));
+      } catch {
+        // Storage bloqueado: la columna queda oculta solo durante esta sesión.
+      }
       return next;
     });
   };
@@ -525,6 +535,7 @@ export function ScriptsLinearPreview({
             <div className="relative w-full sm:w-[218px]"><Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar guiones" className="h-8 w-full rounded-full border border-line bg-background pl-8 pr-3 text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus:border-line-strong" /></div>
             <FilterMenu label="Estado" value={workflowColumnId} onChange={setWorkflowColumnId} options={workflowColumnOptions} />
             <FilterMenu label="Formato" value={format} onChange={setFormat} options={formatOptions} />
+            <FilterMenu label="Red social" value={platform} onChange={setPlatform} options={SCRIPT_PLATFORM_FILTER_OPTIONS} />
             <FilterMenu label="Cuenta" value={connectionId} onChange={setConnectionId} options={connectionOptions} />
             {view === "kanban" ? <WorkflowColumnManager columns={workflowColumns} visibleColumnIds={new Set(visibleWorkflowColumns.map((column) => column.id))} onVisibilityChange={updateColumnVisibility} onCreate={createWorkflowColumn} onRename={renameWorkflowColumn} /> : null}
           </div>
@@ -646,7 +657,7 @@ export function ScriptsLinearPreview({
             {bulkState === "saving" ? <span className="text-muted-foreground">Aplicando cambios...</span> : null}
             {bulkMessage ? <span className="text-muted-foreground">{bulkMessage}</span> : null}
             {bulkCleanupWarning ? <span className="text-destructive">Algunos archivos no se pudieron borrar del almacenamiento.</span> : null}
-            {bulkState === "error" ? <button type="button" onClick={() => lastBulkRequest && selectedIds.size && void runBulk({ ...lastBulkRequest, ids: [...selectedIds] })} className="text-destructive underline-offset-4 hover:underline">Reintentar fallidos</button> : null}
+            {bulkState === "error" ? <button type="button" onClick={() => lastBulkRequest && selectedScripts.length && void runBulk({ ...lastBulkRequest, ids: selectedScripts.map((script) => script.id) })} className="text-destructive underline-offset-4 hover:underline">Reintentar fallidos</button> : null}
             <button type="button" onClick={() => { setSelectedIds(new Set<string>()); setBulkState("idle"); }} className="ml-auto inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground" aria-label="Limpiar selección"><X className="size-3.5" /></button>
           </>
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
