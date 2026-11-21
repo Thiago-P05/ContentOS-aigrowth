@@ -28,16 +28,6 @@ export type ContentPreviewAsset = {
   permalink: string | null;
 };
 
-function isVideoPreviewAsset(asset: ContentPreviewAsset) {
-  const mediaType = asset.mediaType?.toUpperCase() ?? "";
-  const mediaUrl = asset.mediaUrl?.toLowerCase() ?? "";
-
-  return (
-    mediaType.includes("VIDEO") ||
-    /\.(mp4|mov|webm)(?:\?|$)/.test(mediaUrl)
-  );
-}
-
 function asRecord(value: unknown) {
   return typeof value === "object" && value !== null
     ? (value as Record<string, unknown>)
@@ -56,6 +46,16 @@ function toPreviewAsset(rawChild: RawInstagramChild, fallbackId: string) {
     thumbnailUrl: asString(rawChild.thumbnail_url),
     permalink: asString(rawChild.permalink),
   } satisfies ContentPreviewAsset;
+}
+
+function getInstagramChildPreviewAssets(id: string, payload: RawInstagramPayload) {
+  const children = asRecord(payload.children);
+  const childData = Array.isArray(children?.data) ? children.data : [];
+
+  return childData.flatMap((child, index) => {
+    const rawChild = asRecord(child);
+    return rawChild ? [toPreviewAsset(rawChild, `${id}-child-${index}`)] : [];
+  });
 }
 
 function getInstagramContentKind(rawPayload: Record<string, unknown>) {
@@ -154,19 +154,7 @@ export function getContentPreviewAssets(
 ) {
   if (item.platform === "instagram") {
     const payload = item.rawPayload as RawInstagramPayload;
-    const children = asRecord(payload.children);
-    const childData = Array.isArray(children?.data) ? children.data : [];
-    const childAssets = childData
-      .map((child, index) => {
-        const rawChild = asRecord(child);
-
-        if (!rawChild) {
-          return null;
-        }
-
-        return toPreviewAsset(rawChild, `${item.id}-child-${index}`);
-      })
-      .filter((asset): asset is ContentPreviewAsset => asset !== null);
+    const childAssets = getInstagramChildPreviewAssets(item.id, payload);
 
     if (childAssets.length > 0) {
       return childAssets;
@@ -197,15 +185,49 @@ export function getContentPreviewAssets(
 export function getContentPreviewImageUrls(
   item: Pick<
     ContentItem,
-    "id" | "platform" | "mediaUrl" | "thumbnailUrl" | "permalink" | "rawPayload"
+    "id" | "platform" | "mediaUrl" | "thumbnailUrl" | "rawPayload"
   >,
 ) {
-  return [...new Set(
-    getContentPreviewAssets(item)
-      .flatMap((asset) => [
-        asset.thumbnailUrl,
-        isVideoPreviewAsset(asset) ? null : asset.mediaUrl,
-      ])
-      .filter((url): url is string => Boolean(url)),
-  )];
+  if (item.platform !== "instagram") {
+    return item.thumbnailUrl ? [item.thumbnailUrl] : [];
+  }
+
+  // Unlike the detail view, a card can use the parent's cover as well as a child's.
+  const payload = item.rawPayload as RawInstagramPayload;
+  const children = getInstagramChildPreviewAssets(item.id, payload);
+  const parentMediaUrls = [item.mediaUrl, asString(payload.media_url)];
+  const parentIsVideo =
+    payload.media_product_type === "REELS" || isVideoMediaType(asString(payload.media_type));
+  const videoMediaUrls = new Set([
+    ...(parentIsVideo ? parentMediaUrls : []),
+    ...children.filter((child) => isVideoMediaType(child.mediaType)).map((child) => child.mediaUrl),
+  ].map((url) => url?.trim()));
+  const candidates = [
+    item.thumbnailUrl,
+    asString(payload.thumbnail_url),
+    ...parentMediaUrls,
+    ...children.flatMap((child) => [child.thumbnailUrl, child.mediaUrl]),
+  ];
+  const imageUrls = new Set<string>();
+
+  for (const candidate of candidates) {
+    const url = candidate?.trim();
+    if (!url || videoMediaUrls.has(url)) continue;
+
+    if (!URL.canParse(url)) continue;
+    const parsed = new URL(url);
+    if (
+      parsed.protocol !== "https:" || parsed.username || parsed.password ||
+      /\.(mp4|mov|webm|m4v|m3u8)$/i.test(parsed.pathname)
+    ) continue;
+
+    // Keep the original query string: the provider may have signed it.
+    imageUrls.add(url);
+  }
+
+  return [...imageUrls];
+}
+
+function isVideoMediaType(mediaType: string | null) {
+  return mediaType?.toUpperCase().includes("VIDEO") ?? false;
 }

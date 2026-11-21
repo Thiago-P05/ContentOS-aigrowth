@@ -252,7 +252,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const ageLabel = getPublishedAgeLabel(item.publishedAt);
               const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, item.hasInsight);
               const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
-              const previewSources = getContentPreviewImageUrls({ ...item, permalink: null });
+              const previewSources = getContentPreviewImageUrls(item);
 
               return (
                 <article
@@ -266,7 +266,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                       item.platform === "youtube" ? "aspect-video" : "aspect-[4/5]"
                     }`}
                   >
-                    <ContentLibraryThumbnail sources={previewSources} title={title} />
+                    <ContentLibraryThumbnail sources={previewSources} title={title} platform={item.platform} />
                     {/* Overlays */}
                     <span className="absolute left-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-success">
                       +{(engagement / 2).toFixed(1)}
