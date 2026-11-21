@@ -1,4 +1,5 @@
 import { AgentSettingsForm } from "@/components/agent-settings-form";
+import { AnalysisPromptEditor } from "@/components/analysis-prompt-editor";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
 import { getPlatformLabel } from "@/lib/platforms";
@@ -160,6 +161,7 @@ export default async function AgentsPage() {
           <p className="mt-2 text-body-sm leading-6 text-muted-foreground">
             Interpreta hooks, fortalezas, mejoras y potencial usando la evidencia disponible.
           </p>
+          <AnalysisPromptEditor key={user.id} userId={user.id} />
         </div>
         <div className="bg-card p-5">
           <AudioLines className="text-muted-foreground" aria-hidden="true" />

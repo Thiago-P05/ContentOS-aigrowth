@@ -10,6 +10,7 @@ import {
 import { parseVideoPotentialEstimate } from "@/lib/ai/video-potential";
 import { env } from "@/lib/env";
 import { withLangfuseGeneration, withLangfuseSpan } from "@/lib/observability/langfuse";
+import { getContentAnalysisPrompt } from "@/lib/supabase/content-analysis-prompt";
 import type {
   AnalysisInput,
   ContentItem,
@@ -357,7 +358,8 @@ export async function generateInsight(
   brief: PlatformConnectionBriefFields,
 ): Promise<InsightDraft> {
   const client = getOpenRouterClient("analysis");
-  const plan = buildAnalysisPlan(item, analysisInput, brief);
+  const { prompt: basePrompt } = await getContentAnalysisPrompt();
+  const plan = buildAnalysisPlan(item, analysisInput, brief, basePrompt);
   const encodedAssets: EncodedOpenRouterAsset[] = [];
 
   for (const remoteAsset of plan.remoteAssets) {

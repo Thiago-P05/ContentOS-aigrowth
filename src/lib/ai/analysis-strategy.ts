@@ -122,6 +122,7 @@ export function buildAnalysisPlan(
   item: ContentItem,
   analysisInput: AnalysisInput,
   brief: PlatformConnectionBriefFields,
+  basePrompt?: string,
 ): AnalysisPlan {
   const promptProfile = getInsightPromptProfile(item);
   const previewAssets = getContentPreviewAssets(item);
@@ -170,6 +171,7 @@ export function buildAnalysisPlan(
     platform: item.platform,
     analysisInput,
     brief,
+    basePrompt,
   });
 
   return {

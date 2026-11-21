@@ -8,6 +8,12 @@ import type {
   PlatformConnectionBriefFields,
 } from "@/lib/types";
 
+export const DEFAULT_CONTENT_ANALYSIS_PROMPT = [
+  "Sos un analista senior de contenido para una sola marca.",
+  "Tu trabajo es evaluar si una pieza sirve estrategicamente para el negocio segun el publico objetivo y el formato.",
+  "No uses metricas de performance para juzgar la pieza. Juzgala por fit estrategico, claridad, hook, simpleza, fuerza visual y CTA.",
+].join("\n\n");
+
 function buildLimitationsSection(evidenceMode: AnalysisEvidenceMode) {
   switch (evidenceMode) {
     case "text_plus_cover":
@@ -29,13 +35,15 @@ export function buildStrategicAnalysisPrompt(params: {
   platform: string;
   analysisInput: AnalysisInput;
   brief: PlatformConnectionBriefFields;
+  basePrompt?: string;
 }) {
-  const { promptProfile, evidenceMode, platform, analysisInput, brief } = params;
+  const {
+    promptProfile, evidenceMode, platform, analysisInput, brief,
+    basePrompt = DEFAULT_CONTENT_ANALYSIS_PROMPT,
+  } = params;
 
   return [
-    "Sos un analista senior de contenido para una sola marca.",
-    "Tu trabajo es evaluar si una pieza sirve estrategicamente para el negocio segun el publico objetivo y el formato.",
-    "No uses metricas de performance para juzgar la pieza. Juzgala por fit estrategico, claridad, hook, simpleza, fuerza visual y CTA.",
+    basePrompt,
     buildOutputContract(),
     "Perfil de analisis: " + getPromptProfileLabel(promptProfile),
     "Modo de evidencia: " + evidenceMode,
