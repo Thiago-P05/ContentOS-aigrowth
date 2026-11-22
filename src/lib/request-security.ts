@@ -4,6 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { SecurityError } from "@/lib/security-error";
 import { requireAllowedUser } from "@/lib/server-auth";
+import { requireWorkspaceUser } from "@/lib/workspace-auth";
 
 type RateLimitOptions = {
   bucket: string;
@@ -138,6 +139,15 @@ export async function enforceApiRouteSecurity(request: Request, options: RouteSe
   }
 
   return user;
+}
+
+/** Same CSRF/rate controls, but accepts the separately verified workspace identity. */
+export async function enforceWorkspaceRouteSecurity(request: Request, options: RouteSecurityOptions) {
+  const { id } = await requireWorkspaceUser();
+  if (options.requireOrigin ?? isMutatingMethod(request.method)) assertAllowedOrigin(request);
+  if (options.rateLimit) {
+    await enforceRateLimit(request, { id }, { bucket: options.bucket, ...options.rateLimit });
+  }
 }
 
 export function getPublicErrorMessage(error: unknown, fallback: string) {

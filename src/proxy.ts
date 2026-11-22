@@ -1,6 +1,7 @@
 ﻿import { NextResponse, type NextRequest } from "next/server";
 import { normalizeRedirectPath } from "@/lib/auth";
 import { createProxySupabaseClient } from "@/lib/supabase/server";
+import { isLegacyUserAllowed } from "@/lib/legacy-allowlist";
 
 const PUBLIC_FILE_PATTERN = /\.[^/]+$/;
 
@@ -9,38 +10,39 @@ function hasSupabaseAuthConfig() {
 }
 
 function isAllowedSupabaseUser(user: { id: string; email?: string | null } | null | undefined) {
-  if (!user) {
-    return false;
-  }
-
-  const allowedUserId = process.env.ALLOWED_USER_ID?.trim();
-  const allowedUserEmail = process.env.ALLOWED_USER_EMAIL?.trim().toLowerCase();
-
-  if (allowedUserId && user.id === allowedUserId) {
-    return true;
-  }
-
-  if (allowedUserEmail && user.email?.trim().toLowerCase() === allowedUserEmail) {
-    return true;
-  }
-
-  return false;
+  return isLegacyUserAllowed(user, {
+    allowedId: process.env.ALLOWED_USER_ID, allowedEmail: process.env.ALLOWED_USER_EMAIL,
+    signupEnabled: process.env.CONTENTOS_ENABLE_SIGNUP === "true",
+  });
 }
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const isWorkspaceRoute = pathname === "/workspaces" || pathname.startsWith("/workspaces/") ||
+    pathname === "/api/workspaces" || pathname.startsWith("/api/workspaces/");
 
-  if (pathname.startsWith("/_next") || pathname === "/favicon.ico" || PUBLIC_FILE_PATTERN.test(pathname)) {
+  if (pathname.startsWith("/_next") || pathname === "/favicon.ico" || (PUBLIC_FILE_PATTERN.test(pathname) && !isWorkspaceRoute)) {
     return NextResponse.next();
   }
 
   const isLoginRoute = pathname === "/login";
   const isAuthCallbackRoute = pathname.startsWith("/auth/callback");
+  const isRegisterRoute = pathname === "/api/auth/register";
+  const isLogoutRoute = pathname === "/api/auth/logout";
+  const isSocialOAuthRoute = request.method === "GET" && /^\/api\/oauth\/(instagram|tiktok|youtube)\/(start|callback)$/.test(pathname);
   const isTikTokWebhookRoute = pathname === "/api/webhooks/tiktok";
   const isMcpRoute = pathname === "/mcp" || pathname === "/.well-known/oauth-protected-resource/mcp";
   const isScriptCreateRoute = pathname === "/api/scripts" && request.method === "POST";
   const isScriptDetailGet = request.method === "GET" && /^\/api\/scripts\/[^/]+$/.test(pathname);
   const isApiRoute = pathname.startsWith("/api/");
+  const isCredentialRoute = /^\/api\/workspaces\/[^/]+\/credentials$/.test(pathname);
+
+  // These exact handlers verify their own user and must own their no-store
+  // errors and refreshed session cookies, including when auth is unavailable.
+  if ((pathname === "/api/auth/profile" && request.method === "GET") ||
+      (pathname === "/api/auth/password" && request.method === "POST")) {
+    return NextResponse.next();
+  }
 
   if (!hasSupabaseAuthConfig()) {
     if (isLoginRoute || isAuthCallbackRoute || isTikTokWebhookRoute || isMcpRoute) {
@@ -48,7 +50,9 @@ export async function proxy(request: NextRequest) {
     }
 
     if (isApiRoute) {
-      return NextResponse.json({ error: "Supabase Auth no configurado" }, { status: 503 });
+      const response = NextResponse.json({ error: "Supabase Auth no configurado" }, { status: 503 });
+      if (isCredentialRoute) response.headers.set("Cache-Control", "private, no-store");
+      return response;
     }
 
     const loginUrl = new URL("/login", request.url);
@@ -66,6 +70,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  if (isRegisterRoute) {
+    return NextResponse.next();
+  }
+
   // These routes validate the same browser session themselves.
   // Skip the duplicate proxy claims lookup so opening a script is not network-bound twice.
   if (isScriptCreateRoute || isScriptDetailGet) {
@@ -74,8 +82,16 @@ export async function proxy(request: NextRequest) {
 
   const responseRef = { current: NextResponse.next({ request }) };
   const supabase = createProxySupabaseClient(request, responseRef);
+  const withRefreshedCookies = (response: NextResponse) => {
+    responseRef.current.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+    for (const header of ["cache-control", "expires", "pragma"]) {
+      const value = responseRef.current.headers.get(header);
+      if (value) response.headers.set(header, value);
+    }
+    return response;
+  };
   const { data, error } = await supabase.auth.getClaims();
-  const claims = data?.claims as { sub?: unknown; email?: unknown } | null;
+  const claims = data?.claims as { sub?: unknown; email?: unknown; is_anonymous?: unknown } | null;
   const user =
     typeof claims?.sub === "string"
       ? {
@@ -84,14 +100,15 @@ export async function proxy(request: NextRequest) {
         }
       : null;
   const isAuthenticated = !error && isAllowedSupabaseUser(user);
-
-  if (user && !error && !isAllowedSupabaseUser(user)) {
-    await supabase.auth.signOut();
-  }
+  const isWorkspaceAuthenticated = Boolean(!error && user && claims?.is_anonymous !== true);
 
   if (isLoginRoute) {
     if (isAuthenticated) {
-      return NextResponse.redirect(new URL("/", request.url));
+      return withRefreshedCookies(NextResponse.redirect(new URL("/", request.url)));
+    }
+
+    if (isWorkspaceAuthenticated) {
+      return withRefreshedCookies(NextResponse.redirect(new URL("/workspaces", request.url)));
     }
 
     return responseRef.current;
@@ -101,12 +118,22 @@ export async function proxy(request: NextRequest) {
     return responseRef.current;
   }
 
+  if ((isWorkspaceRoute || isLogoutRoute || isSocialOAuthRoute) && isWorkspaceAuthenticated) {
+    return responseRef.current;
+  }
+
   if (isAuthenticated) {
     return responseRef.current;
   }
 
   if (isApiRoute) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const response = withRefreshedCookies(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+    if (isCredentialRoute) response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
+  if (isWorkspaceAuthenticated) {
+    return withRefreshedCookies(NextResponse.redirect(new URL("/workspaces", request.url)));
   }
 
   const loginUrl = new URL("/login", request.url);
@@ -114,7 +141,7 @@ export async function proxy(request: NextRequest) {
     loginUrl.searchParams.set("error", "unauthorized");
   }
   loginUrl.searchParams.set("next", normalizeRedirectPath(`${pathname}${search}`));
-  return NextResponse.redirect(loginUrl);
+  return withRefreshedCookies(NextResponse.redirect(loginUrl));
 }
 
 export const config = {

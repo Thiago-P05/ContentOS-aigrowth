@@ -2,12 +2,9 @@
 
 import {
   CalendarDays,
-  ChevronDown,
-  ChevronRight,
   FolderKanban,
   FileText,
   LayoutDashboard,
-  LogOut,
   Moon,
   PanelRightClose,
   PanelRightOpen,
@@ -21,6 +18,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
+import { AccountMenu } from "@/components/account-menu";
+import { AccountProfileProvider } from "@/components/account-profile";
 
 const NAV_SECTIONS = [
   {
@@ -37,7 +36,6 @@ const NAV_SECTIONS = [
         label: "Biblioteca",
         icon: FolderKanban,
         isActive: (p: string) => p.startsWith("/content"),
-        hasSubmenu: true,
       },
       {
         href: "/calendar",
@@ -78,7 +76,6 @@ const NAV_SECTIONS = [
         label: "Settings",
         icon: Settings,
         isActive: (p: string) => p.startsWith("/account"),
-        hasSubmenu: true,
       },
     ],
   },
@@ -86,8 +83,17 @@ const NAV_SECTIONS = [
 
 const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
 
+/**
+ * The workspace flow (`/workspaces`) renders its own scoped chrome from the page,
+ * because users there cannot open the legacy sections listed above. Same match as the proxy.
+ */
+export function isWorkspaceFlowPath(pathname: string) {
+  return pathname === "/workspaces" || pathname.startsWith("/workspaces/");
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const inWorkspaceFlow = isWorkspaceFlowPath(pathname);
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const [sidebarHidden, setSidebarHidden] = useState(() => {
@@ -106,10 +112,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [sidebarHidden]);
 
   useEffect(() => {
+    // Workspace users cannot open these pages; prefetching them would only fire
+    // legacy-guarded requests on their session.
+    if (inWorkspaceFlow) return;
     for (const item of NAV_SECTIONS.flatMap((section) => section.items)) {
       router.prefetch(item.href);
     }
-  }, [router]);
+  }, [router, inWorkspaceFlow]);
 
   if (pathname === "/login") {
     return (
@@ -119,9 +128,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
+  // No second shell: the page brings its own, landmarks included.
+  if (inWorkspaceFlow) {
+    return <>{children}</>;
+  }
+
   const allNavItems = NAV_SECTIONS.flatMap((section) => section.items);
 
   return (
+    <AccountProfileProvider>
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
 
       {/* ── Sidebar ── */}
@@ -153,7 +168,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </svg>
           </div>
           <span className="font-semibold text-foreground">AI Growth</span>
-          <ChevronDown className="ml-auto size-4 text-muted-foreground" />
         </div>
 
         {/* Nav */}
@@ -182,9 +196,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                       >
                         <Icon className="size-4 shrink-0" />
                         <span>{item.label}</span>
-                        {"hasSubmenu" in item && item.hasSubmenu ? (
-                          <ChevronRight className="ml-auto size-4" />
-                        ) : null}
                       </Link>
                     </li>
                   );
@@ -195,16 +206,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         {/* Bottom */}
-        <div className="border-t border-sidebar-border px-3 py-4">
-          <form action="/api/auth/logout" method="post">
-            <button
-              type="submit"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
-            >
-              <LogOut className="size-4 shrink-0" />
-              <span>Salir</span>
-            </button>
-          </form>
+        <div className="border-t border-sidebar-border px-2 py-3">
+          <AccountMenu variant="sidebar" />
         </div>
       </aside>
 
@@ -239,6 +242,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </button>
+          <div className="ml-1 lg:hidden">
+            <AccountMenu variant="compact" />
+          </div>
         </header>
 
         {/* Page content */}
@@ -272,5 +278,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         })}
       </nav>
     </div>
+    </AccountProfileProvider>
   );
 }

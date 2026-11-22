@@ -6,24 +6,13 @@ import type { User } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { SecurityError } from "@/lib/security-error";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { isLegacyUserAllowed } from "@/lib/legacy-allowlist";
 
 export function isAllowedSupabaseUser(user: Pick<User, "id" | "email"> | null | undefined) {
-  if (!user) {
-    return false;
-  }
-
-  const allowedUserId = env.ALLOWED_USER_ID?.trim();
-  const allowedUserEmail = env.ALLOWED_USER_EMAIL?.trim().toLowerCase();
-
-  if (allowedUserId && user.id === allowedUserId) {
-    return true;
-  }
-
-  if (allowedUserEmail && user.email?.trim().toLowerCase() === allowedUserEmail) {
-    return true;
-  }
-
-  return false;
+  return isLegacyUserAllowed(user, {
+    allowedId: env.ALLOWED_USER_ID, allowedEmail: env.ALLOWED_USER_EMAIL,
+    signupEnabled: process.env.CONTENTOS_ENABLE_SIGNUP === "true",
+  });
 }
 
 const getAllowedUser = cache(async () => {
@@ -51,7 +40,7 @@ const getAllowedUser = cache(async () => {
 });
 
 export async function requireAllowedUser() {
-  if (!(env.ALLOWED_USER_ID || env.ALLOWED_USER_EMAIL)) {
+  if (!(env.ALLOWED_USER_ID || (process.env.CONTENTOS_ENABLE_SIGNUP !== "true" && env.ALLOWED_USER_EMAIL))) {
     throw new SecurityError(503, "Configuracion de seguridad incompleta.");
   }
 

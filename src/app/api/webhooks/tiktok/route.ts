@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { disconnectTikTokConnectionByExternalId } from "@/lib/supabase/repository";
+import { revokeTikTokWorkspaceConnections } from "@/lib/workspace-connections";
 import {
   getTikTokAuthorizationRemovedOpenId,
   verifyTikTokWebhookSignature,
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
   const openId = getTikTokAuthorizationRemovedOpenId(payload);
   if (openId) {
     await disconnectTikTokConnectionByExternalId(openId);
+    await revokeTikTokWorkspaceConnections(openId);
   }
 
   return NextResponse.json({ ok: true });

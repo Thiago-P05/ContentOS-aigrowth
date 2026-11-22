@@ -38,6 +38,7 @@ describe("auth proxy", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
     vi.stubEnv("ALLOWED_USER_ID", "");
     vi.stubEnv("ALLOWED_USER_EMAIL", "");
+    vi.stubEnv("CONTENTOS_ENABLE_SIGNUP", "");
     supabaseMocks.getClaims.mockResolvedValue({ data: { claims: null }, error: null });
     supabaseMocks.signOut.mockResolvedValue(undefined);
     supabaseMocks.createProxySupabaseClient.mockReturnValue({
@@ -128,17 +129,16 @@ describe("auth proxy", () => {
     expect(supabaseMocks.signOut).not.toHaveBeenCalled();
   });
 
-  it("cierra la sesion y rechaza un usuario no permitido", async () => {
+  it("redirige usuario no permitido a workspaces sin cerrar su sesión", async () => {
     vi.stubEnv("ALLOWED_USER_EMAIL", "allowed@example.com");
     supabaseMocks.getClaims.mockResolvedValue({
       data: { claims: { sub: "user-2", email: "blocked@example.com" } },
       error: null,
     });
 
-    const redirectUrl = expectRedirect(await proxy(request("/dashboard")), "/login");
-
-    expect(supabaseMocks.signOut).toHaveBeenCalledOnce();
-    expect(redirectUrl.searchParams.get("error")).toBe("unauthorized");
+    expectRedirect(await proxy(request("/dashboard")), "/workspaces");
+    expect(supabaseMocks.signOut).not.toHaveBeenCalled();
+    expect((await proxy(request("/api/accounts"))).status).toBe(401);
   });
 
   it("redirige al inicio a un usuario permitido que visita login", async () => {
@@ -149,5 +149,68 @@ describe("auth proxy", () => {
     });
 
     expectRedirect(await proxy(request("/login")), "/");
+  });
+
+  it("delega solamente los métodos exactos de perfil y contraseña a sus handlers", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    expectPassThrough(await proxy(request("/api/auth/profile")));
+    expectPassThrough(await proxy(new NextRequest("http://localhost:3000/api/auth/password", { method: "POST" })));
+    expect((await proxy(request("/api/auth/password"))).status).toBe(503);
+    expect((await proxy(request("/api/auth/profile/extra"))).status).toBe(503);
+  });
+
+  it("permite solamente rutas workspace al usuario autenticado fuera de allowlist", async () => {
+    supabaseMocks.getClaims.mockResolvedValue({ data: { claims: { sub: "new-user" } }, error: null });
+    expectPassThrough(await proxy(request("/workspaces")));
+    expectPassThrough(await proxy(request("/api/workspaces/active")));
+    expect(supabaseMocks.signOut).not.toHaveBeenCalled();
+    expectRedirect(await proxy(request("/login")), "/workspaces");
+    expect((await proxy(request("/api/workspaces-other"))).status).toBe(401);
+  });
+
+  it("requiere sesion para workspaces y permite registro sin sesion", async () => {
+    expect((await proxy(request("/api/workspaces"))).status).toBe(401);
+    expect((await proxy(request("/api/workspaces/secret.json"))).status).toBe(401);
+    expectRedirect(await proxy(request("/workspaces")), "/login");
+    expectPassThrough(await proxy(new NextRequest("http://localhost:3000/api/auth/register", { method: "POST" })));
+  });
+
+  it("aplica no-store solo a errores tempranos de credenciales y conserva cookies refrescadas", async () => {
+    const path = "/api/workspaces/11111111-1111-4111-8111-111111111111/credentials";
+    supabaseMocks.createProxySupabaseClient.mockImplementation((_request, ref) => {
+      ref.current.cookies.set("refreshed", "session");
+      ref.current.headers.set("cache-control", "public, max-age=60");
+      return { auth: { getClaims: supabaseMocks.getClaims } };
+    });
+    const unauthorized = await proxy(request(path));
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.get("cache-control")).toBe("private, no-store");
+    expect(unauthorized.cookies.get("refreshed")?.value).toBe("session");
+    const other = await proxy(request(`${path}/extra`));
+    expect(other.status).toBe(401);
+    expect(other.headers.get("cache-control")).toBe("public, max-age=60");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    const unavailable = await proxy(request(path));
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get("cache-control")).toBe("private, no-store");
+    expect((await proxy(request("/api/x"))).headers.get("cache-control")).toBeNull();
+  });
+
+  it("con signup activo no autoriza email legacy con otro UUID", async () => {
+    vi.stubEnv("CONTENTOS_ENABLE_SIGNUP", "true");
+    vi.stubEnv("ALLOWED_USER_ID", "owner");
+    vi.stubEnv("ALLOWED_USER_EMAIL", "owner@example.com");
+    supabaseMocks.getClaims.mockResolvedValue({ data: { claims: { sub: "other", email: "owner@example.com" } }, error: null });
+    expectPassThrough(await proxy(request("/workspaces")));
+    expectPassThrough(await proxy(request("/api/auth/logout")));
+    expect((await proxy(request("/api/accounts"))).status).toBe(401);
+    expectRedirect(await proxy(request("/login")), "/workspaces");
+    expectPassThrough(await proxy(request("/api/oauth/instagram/start?workspaceId=abc")));
+    expectPassThrough(await proxy(request("/api/oauth/tiktok/callback")));
+    expect((await proxy(request("/api/oauth/decision"))).status).toBe(401);
+    expect((await proxy(request("/api/oauth/instagram/callback/extra"))).status).toBe(401);
+    expect(supabaseMocks.signOut).not.toHaveBeenCalled();
   });
 });

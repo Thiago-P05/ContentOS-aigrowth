@@ -11,7 +11,13 @@ const oauthMocks = vi.hoisted(() => ({
   upsertPlatformConnection: vi.fn(),
   enforceApiRouteSecurity: vi.fn(),
   logRouteError: vi.fn(),
+  enforceWorkspaceRouteSecurity: vi.fn(),
+  verifyOwner: vi.fn(),
+  saveWorkspace: vi.fn(),
+  getApp: vi.fn(),
 }));
+vi.mock("@/lib/workspace-connections", () => ({ verifyWorkspaceConnectionOwner: oauthMocks.verifyOwner, saveWorkspaceConnection: oauthMocks.saveWorkspace }));
+vi.mock("@/lib/workspace-oauth", () => ({ getWorkspaceOAuthApp: oauthMocks.getApp }));
 
 vi.mock("@/lib/oauth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/oauth")>();
@@ -28,6 +34,7 @@ vi.mock("@/lib/supabase/repository", () => ({
 
 vi.mock("@/lib/request-security", () => ({
   enforceApiRouteSecurity: oauthMocks.enforceApiRouteSecurity,
+  enforceWorkspaceRouteSecurity: oauthMocks.enforceWorkspaceRouteSecurity,
   logRouteError: oauthMocks.logRouteError,
 }));
 
@@ -81,10 +88,11 @@ function expectOAuthCookiesExpired(response: Awaited<ReturnType<typeof GET>>, pl
     value: "",
     maxAge: 0,
   });
-  expect(response.cookies.get("oauth_pkce_tiktok")).toMatchObject({
-    value: "",
-    maxAge: 0,
-  });
+  if (platform === "tiktok") {
+    expect(response.cookies.get("oauth_pkce_tiktok")).toMatchObject({ value: "", maxAge: 0 });
+  } else {
+    expect(response.cookies.get("oauth_pkce_tiktok")).toBeUndefined();
+  }
 }
 
 describe("OAuth callback", () => {
@@ -92,8 +100,13 @@ describe("OAuth callback", () => {
     vi.resetAllMocks();
     vi.stubEnv("CONNECTION_ENCRYPTION_SECRET", "");
     vi.stubEnv("AUTH_SECRET", "oauth-test-secret");
+    vi.stubEnv("APP_URL", "http://localhost:3000");
     oauthMocks.isOAuthConfiguredForPlatform.mockReturnValue(true);
     oauthMocks.enforceApiRouteSecurity.mockResolvedValue(undefined);
+    oauthMocks.enforceWorkspaceRouteSecurity.mockResolvedValue(undefined);
+    oauthMocks.verifyOwner.mockResolvedValue({ ownerId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111" });
+    oauthMocks.saveWorkspace.mockResolvedValue(undefined);
+    oauthMocks.getApp.mockResolvedValue({ source: "workspace", fingerprint: "fingerprint", clientId: "client", clientSecret: "secret" });
     oauthMocks.exchangeOAuthCode.mockResolvedValue(connection);
     oauthMocks.upsertPlatformConnection.mockResolvedValue(undefined);
   });
@@ -190,6 +203,7 @@ describe("OAuth callback", () => {
     );
     expect(oauthMocks.upsertPlatformConnection).toHaveBeenCalledWith(youtubeConnection);
     expectRedirect(response, "connected=youtube");
+    expectOAuthCookiesExpired(response, "youtube");
   });
 
   it("propaga el error del provider y expira las cookies OAuth", async () => {
@@ -289,6 +303,71 @@ describe("OAuth callback", () => {
 
     expectRedirect(response, "error=oauth");
     expectOAuthCookiesExpired(response, "instagram");
+    expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+  });
+
+  it("usa workspace firmado aunque cambie la cookie activa en otra pestaña", async () => {
+    const workspaceId = "11111111-1111-4111-8111-111111111111";
+    const state = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId, nonce: "nonce", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
+    const response = await callCallback(callbackRequest("instagram", { code: "auth-code", state }, {
+      [getOAuthStateCookieName("instagram")]: state,
+      contentos_active_workspace: "22222222-2222-4222-8222-222222222222",
+    }), "instagram");
+    expect(oauthMocks.verifyOwner).toHaveBeenCalledWith(workspaceId, "user-1");
+    expect(oauthMocks.saveWorkspace).toHaveBeenCalledWith(workspaceId, "user-1", connection, expect.objectContaining({ source: "workspace", fingerprint: "fingerprint" }));
+    expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces");
+    expect(response.cookies.get("contentos_active_workspace")).toBeUndefined();
+  });
+
+  it("no intercambia tokens si cambia la sesión o se pierde propiedad", async () => {
+    const state = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111", nonce: "n", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
+    oauthMocks.verifyOwner.mockRejectedValue(new Error("different user"));
+    const response = await callCallback(callbackRequest("instagram", { code: "auth-code", state }, { [getOAuthStateCookieName("instagram")]: state }), "instagram");
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    expect(oauthMocks.getApp).not.toHaveBeenCalled();
+    expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+  });
+
+  it("rechaza cambios de app antes y después del intercambio, sin registrar errores o valores", async () => {
+    const workspaceId = "11111111-1111-4111-8111-111111111111";
+    const state = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId, nonce: "n", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
+    const request = () => callbackRequest("instagram", { code: "auth-code", state }, { [getOAuthStateCookieName("instagram")]: state });
+    oauthMocks.getApp.mockResolvedValueOnce({ fingerprint: "changed" });
+    const first = await callCallback(request(), "instagram");
+    expect(first.headers.get("location")).toContain("error=oauth");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    oauthMocks.getApp.mockResolvedValueOnce({ fingerprint: "fingerprint", clientId: "id", clientSecret: "secret" })
+      .mockResolvedValueOnce({ fingerprint: "changed" });
+    const second = await callCallback(request(), "instagram");
+    expect(second.headers.get("location")).toContain("error=oauth");
+    expect(oauthMocks.saveWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.logRouteError).not.toHaveBeenCalled();
+    expect(second.headers.get("location")).not.toContain("secret");
+  });
+
+  it("no anuncia éxito ni expone tokens si YouTube no puede guardar un refresh", async () => {
+    const workspaceId = "11111111-1111-4111-8111-111111111111";
+    const state = createSignedPayload({ channel: "workspace", platform: "youtube", userId: "user-1", workspaceId, nonce: "n", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
+    oauthMocks.exchangeOAuthCode.mockResolvedValue({ ...connection, platform: "youtube", refreshToken: null });
+    oauthMocks.saveWorkspace.mockRejectedValue(new Error("Unable to save connection"));
+    const response = await callCallback(callbackRequest("youtube", { code: "auth-code", state }, { [getOAuthStateCookieName("youtube")]: state, oauth_pkce_tiktok: "independent-verifier" }), "youtube");
+    expect(response.headers.get("location")).toContain("error=oauth");
+    expect(response.headers.get("location")).not.toContain("connected=");
+    expect(JSON.stringify([...response.headers])).not.toContain("access-token");
+    expectOAuthCookiesExpired(response, "youtube");
+    expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+  });
+
+  it("rechaza state workspace adulterado o expirado sin caer en legacy", async () => {
+    const good = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111", nonce: "n", createdAt: new Date().toISOString() });
+    const expired = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111", nonce: "n", createdAt: "2020-01-01T00:00:00.000Z" });
+    for (const [state, cookie] of [[`${good}x`, good], [expired, expired]]) {
+      const response = await callCallback(callbackRequest("instagram", { code: "auth-code", state }, { [getOAuthStateCookieName("instagram")]: cookie }), "instagram");
+      expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces");
+    }
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
   });
 });

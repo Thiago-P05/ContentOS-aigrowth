@@ -9,6 +9,7 @@ import type { Platform, PlatformConnectionCredentials } from "@/lib/types";
 
 const OAUTH_STATE_TTL_SECONDS = 60 * 10;
 
+export type OAuthAppCredentials = { clientId: string; clientSecret: string };
 
 type OAuthConnectionResult = {
   platform: Platform;
@@ -143,13 +144,14 @@ export function buildOAuthAuthorizationUrl(
   baseUrl?: string,
   options?: {
     codeChallenge?: string;
+    credentials?: OAuthAppCredentials;
   },
 ) {
   switch (platform) {
     case "instagram": {
       const url = new URL("https://www.instagram.com/oauth/authorize");
 
-      url.searchParams.set("client_id", requireEnvValue("INSTAGRAM_CLIENT_ID"));
+      url.searchParams.set("client_id", options?.credentials?.clientId ?? requireEnvValue("INSTAGRAM_CLIENT_ID"));
       url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
       url.searchParams.set("response_type", "code");
       url.searchParams.set("scope", getInstagramScopes().join(","));
@@ -165,7 +167,7 @@ export function buildOAuthAuthorizationUrl(
         throw new Error();
       }
 
-      url.searchParams.set("client_key", requireEnvValue("TIKTOK_CLIENT_KEY"));
+      url.searchParams.set("client_key", options?.credentials?.clientId ?? requireEnvValue("TIKTOK_CLIENT_KEY"));
       url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
       url.searchParams.set("response_type", "code");
       url.searchParams.set("scope", getTikTokScopes().join(","));
@@ -178,7 +180,7 @@ export function buildOAuthAuthorizationUrl(
     case "youtube": {
       const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
 
-      url.searchParams.set("client_id", requireEnvValue("YOUTUBE_CLIENT_ID"));
+      url.searchParams.set("client_id", options?.credentials?.clientId ?? requireEnvValue("YOUTUBE_CLIENT_ID"));
       url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
       url.searchParams.set("response_type", "code");
       url.searchParams.set("scope", getYouTubeScopes().join(" "));
@@ -206,10 +208,11 @@ async function fetchInstagramProfile(accessToken: string) {
 async function exchangeInstagramCode(
   code: string,
   baseUrl?: string,
+  credentials?: OAuthAppCredentials,
 ): Promise<OAuthConnectionResult> {
   const body = new URLSearchParams({
-    client_id: requireEnvValue("INSTAGRAM_CLIENT_ID"),
-    client_secret: requireEnvValue("INSTAGRAM_CLIENT_SECRET"),
+    client_id: credentials?.clientId ?? requireEnvValue("INSTAGRAM_CLIENT_ID"),
+    client_secret: credentials?.clientSecret ?? requireEnvValue("INSTAGRAM_CLIENT_SECRET"),
     grant_type: "authorization_code",
     redirect_uri: getOAuthCallbackUrl("instagram", baseUrl),
     code,
@@ -235,7 +238,7 @@ async function exchangeInstagramCode(
     const exchangeUrl = new URL("https://graph.instagram.com/access_token");
 
     exchangeUrl.searchParams.set("grant_type", "ig_exchange_token");
-    exchangeUrl.searchParams.set("client_secret", requireEnvValue("INSTAGRAM_CLIENT_SECRET"));
+    exchangeUrl.searchParams.set("client_secret", credentials?.clientSecret ?? requireEnvValue("INSTAGRAM_CLIENT_SECRET"));
     exchangeUrl.searchParams.set("access_token", shortLivedAccessToken);
 
     const longLivedPayload = await fetchJson(exchangeUrl);
@@ -295,13 +298,14 @@ async function exchangeTikTokCode(
   code: string,
   baseUrl?: string,
   codeVerifier?: string | null,
+  credentials?: OAuthAppCredentials,
 ): Promise<OAuthConnectionResult> {
   if (!codeVerifier) {
     throw new Error("TikTok OAuth requiere code_verifier.");
   }
   const body = new URLSearchParams({
-    client_key: requireEnvValue("TIKTOK_CLIENT_KEY"),
-    client_secret: requireEnvValue("TIKTOK_CLIENT_SECRET"),
+    client_key: credentials?.clientId ?? requireEnvValue("TIKTOK_CLIENT_KEY"),
+    client_secret: credentials?.clientSecret ?? requireEnvValue("TIKTOK_CLIENT_SECRET"),
     code,
     grant_type: "authorization_code",
     redirect_uri: getOAuthCallbackUrl("tiktok", baseUrl),
@@ -379,10 +383,12 @@ async function fetchYouTubeChannel(accessToken: string) {
 async function exchangeYouTubeCode(
   code: string,
   baseUrl?: string,
+  allowMissingRefreshToken = false,
+  credentials?: OAuthAppCredentials,
 ): Promise<OAuthConnectionResult> {
   const body = new URLSearchParams({
-    client_id: requireEnvValue("YOUTUBE_CLIENT_ID"),
-    client_secret: requireEnvValue("YOUTUBE_CLIENT_SECRET"),
+    client_id: credentials?.clientId ?? requireEnvValue("YOUTUBE_CLIENT_ID"),
+    client_secret: credentials?.clientSecret ?? requireEnvValue("YOUTUBE_CLIENT_SECRET"),
     code,
     grant_type: "authorization_code",
     redirect_uri: getOAuthCallbackUrl("youtube", baseUrl),
@@ -402,7 +408,7 @@ async function exchangeYouTubeCode(
 
   const refreshToken = asString(tokenPayload.refresh_token);
 
-  if (!refreshToken) {
+  if (!refreshToken && !allowMissingRefreshToken) {
     throw new Error("YouTube no devolvio refresh_token. Revoca el acceso de la app en Google y reconecta el canal.");
   }
 
@@ -445,15 +451,17 @@ export async function exchangeOAuthCode(
   baseUrl?: string,
   options?: {
     codeVerifier?: string | null;
+    allowMissingRefreshToken?: boolean;
+    credentials?: OAuthAppCredentials;
   },
 ) {
   switch (platform) {
     case "instagram":
-      return exchangeInstagramCode(code, baseUrl);
+      return exchangeInstagramCode(code, baseUrl, options?.credentials);
     case "tiktok":
-      return exchangeTikTokCode(code, baseUrl, options?.codeVerifier ?? null);
+      return exchangeTikTokCode(code, baseUrl, options?.codeVerifier ?? null, options?.credentials);
     case "youtube":
-      return exchangeYouTubeCode(code, baseUrl);
+      return exchangeYouTubeCode(code, baseUrl, options?.allowMissingRefreshToken === true, options?.credentials);
     default:
       throw new Error(`Unsupported OAuth platform: ${platform satisfies never}`);
   }
