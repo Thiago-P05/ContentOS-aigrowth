@@ -40,6 +40,14 @@ describe("GET profile", () => {
     mocks.getUser.mockResolvedValue({ data: { user: { user_metadata: {} } }, error: null });
     expect(await (await GET(request())).json()).toEqual({ profile: { name: "Mi cuenta", email: null, avatarUrl: null } });
   });
+  it("returns only a canonical local avatar URL for valid user and revision", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const revision = "22222222-2222-4222-8222-222222222222";
+    mocks.getUser.mockResolvedValue({ data: { user: { id, user_metadata: { full_name: "Ana", contentos_avatar_revision: revision } } }, error: null });
+    expect((await (await GET(request())).json()).profile.avatarUrl).toBe(`/api/auth/profile/avatar?v=${revision}`);
+    mocks.getUser.mockResolvedValue({ data: { user: { id, user_metadata: { contentos_avatar_revision: "../other", avatar_url: "https://example.test/a.png" } } }, error: null });
+    expect((await (await GET(request())).json()).profile.avatarUrl).toBe("https://example.test/a.png");
+  });
   it("does not expose provider errors and keeps refreshed cookies", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null }, error: { status: 500, message: "secret" } });
     const response = await GET(request());

@@ -21,11 +21,11 @@ const snapshot = (workspaceId = A, configured: readonly CredentialKey[] = ["TIKT
 describe("applySavedKeys (what a confirmed 204 changes)", () => {
   it("marks only the saved keys of the workspace the save was made for", () => {
     const before = snapshot();
-    const after = applySavedKeys(before, A, ["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY"]);
+    const after = applySavedKeys(before, A, ["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY_ANALYSIS"]);
     expect(Object.entries(after.status ?? {}).filter(([, entry]) => entry.configured).map(([key]) => key)).toEqual([
       "INSTAGRAM_CLIENT_ID",
       "TIKTOK_CLIENT_KEY",
-      "OPENROUTER_API_KEY",
+      "OPENROUTER_API_KEY_ANALYSIS",
     ]);
     expect(after.workspaceId).toBe(A);
     expect(after.phase).toBe("ready");

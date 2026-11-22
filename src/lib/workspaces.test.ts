@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createWorkspace, listWorkspaces, resolveWorkspace } from "./workspaces";
+import { createWorkspace, listWorkspaces, listWorkspacesForUser, resolveWorkspace } from "./workspaces";
 import { requireWorkspaceUser } from "./workspace-auth";
 
 const mocks = vi.hoisted(() => ({ client: vi.fn(), getClaims: vi.fn(), from: vi.fn() }));
@@ -33,5 +33,19 @@ describe("workspace authorization and owner filters", () => {
     expect(insert).toHaveBeenCalledWith({ owner_id: "owner-a", name: "Name" });
     expect(eq).toHaveBeenCalledWith("owner_id", "owner-a");
     expect(eq.mock.results[1].value.eq).toHaveBeenCalledWith("id", "11111111-1111-4111-8111-111111111111");
+  });
+  it("returns the verified owner and the same owner-filtered query with one session lookup", async () => {
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: "owner-a" } }, error: null });
+    const rows = [{ id: "row" }];
+    const order = vi.fn().mockResolvedValue({ data: rows, error: null });
+    const eq = vi.fn().mockReturnValue({ order });
+    const select = vi.fn().mockReturnValue({ eq });
+    mocks.from.mockReturnValue({ select });
+    expect(await listWorkspacesForUser()).toEqual({ ownerId: "owner-a", workspaces: rows });
+    expect(mocks.getClaims).toHaveBeenCalledTimes(1);
+    expect(mocks.from).toHaveBeenCalledWith("workspaces");
+    expect(select).toHaveBeenCalledWith("id, name, logo_path, created_at, updated_at");
+    expect(eq).toHaveBeenCalledWith("owner_id", "owner-a");
+    expect(order).toHaveBeenCalledWith("created_at");
   });
 });

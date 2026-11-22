@@ -40,6 +40,7 @@ export async function proxy(request: NextRequest) {
   // These exact handlers verify their own user and must own their no-store
   // errors and refreshed session cookies, including when auth is unavailable.
   if ((pathname === "/api/auth/profile" && request.method === "GET") ||
+      (pathname === "/api/auth/profile/avatar" && (request.method === "GET" || request.method === "POST")) ||
       (pathname === "/api/auth/password" && request.method === "POST")) {
     return NextResponse.next();
   }

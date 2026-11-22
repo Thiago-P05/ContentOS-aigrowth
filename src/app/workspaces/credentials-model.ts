@@ -54,8 +54,6 @@ export const CREDENTIAL_LABELS: Record<CredentialKey, string> = {
   YOUTUBE_CLIENT_SECRET: "Client secret de YouTube",
   OPENROUTER_API_KEY_ANALYSIS: "Clave para análisis de contenido",
   OPENROUTER_API_KEY_TRANSCRIPTION: "Clave para transcripción de reels",
-  OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA: "Clave para análisis de competencia",
-  OPENROUTER_API_KEY: "Clave general (respaldo)",
 };
 
 export type CredentialGroupId = "instagram" | "tiktok" | "youtube" | "openrouter";
@@ -111,15 +109,10 @@ export const CREDENTIAL_GROUPS: readonly GroupConfig[] = [
     keys: [
       "OPENROUTER_API_KEY_ANALYSIS",
       "OPENROUTER_API_KEY_TRANSCRIPTION",
-      "OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA",
-      "OPENROUTER_API_KEY",
     ],
-    fieldDescriptions: {
-      OPENROUTER_API_KEY: "Respaldo general. Es independiente: no se comparte con las claves de arriba.",
-    },
     instructions: [
       "Creá las claves desde tu cuenta de OpenRouter: una por cada uso.",
-      "Pegá cada una en su campo. La clave general es independiente de las otras tres.",
+      "Pegá cada una en su campo.",
       "Por ahora los agentes actuales no usan estas claves.",
     ],
   },

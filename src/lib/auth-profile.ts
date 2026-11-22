@@ -1,5 +1,18 @@
 import type { User } from "@supabase/supabase-js";
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function avatarRevision(user: User): string | null {
+  const revision = user.user_metadata?.contentos_avatar_revision;
+  return uuid.test(user.id ?? "") && typeof revision === "string" && uuid.test(revision) ? revision : null;
+}
+
+export function validDisplayName(value: unknown): string | null {
+  if (typeof value !== "string" || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return null;
+  const name = value.trim();
+  return name.length >= 2 && name.length <= 60 ? name : null;
+}
+
 function text(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const result = value.trim();
@@ -27,6 +40,7 @@ export function toAuthProfile(user: User) {
     name: text(metadata.full_name) ?? text(metadata.name) ?? text(metadata.display_name) ??
       text(metadata.username) ?? localPart ?? "Mi cuenta",
     email,
-    avatarUrl: avatar(metadata.avatar_url) ?? avatar(metadata.picture),
+    avatarUrl: avatarRevision(user) ? `/api/auth/profile/avatar?v=${avatarRevision(user)}` :
+      avatar(metadata.avatar_url) ?? avatar(metadata.picture),
   };
 }

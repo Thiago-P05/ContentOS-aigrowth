@@ -20,7 +20,7 @@ describe("credentials API", () => {
   });
   it("rejects CSRF, unknown fields, invalid values and excessive streaming bodies", async () => {
     expect((await PATCH(patch("{}", "https://evil.test"), context)).status).toBe(403);
-    for (const body of ['{"credentials":{"APP_URL":"x"}}', '{"credentials":{"OPENROUTER_API_KEY":1}}', '{"credentials":{},"extra":1}', '{"credentials":[]}', '{"credentials":{"OPENROUTER_API_KEY":"' + "x".repeat(4097) + '"}}']) {
+    for (const body of ['{"credentials":{"APP_URL":"x"}}', '{"credentials":{"OPENROUTER_API_KEY_ANALYSIS":1}}', '{"credentials":{},"extra":1}', '{"credentials":[]}', '{"credentials":{"OPENROUTER_API_KEY_ANALYSIS":"' + "x".repeat(4097) + '"}}']) {
       const result = await PATCH(patch(body), context);
       expect(result.status).toBe(400);
       expect(result.headers.get("cache-control")).toContain("no-store");
@@ -53,7 +53,7 @@ describe("credentials API", () => {
       expect(result.status).toBe(status);
       expect(result.headers.get("cache-control")).toContain("no-store");
       mocks.save.mockRejectedValue(new SecurityError(status, "error"));
-      const write = await PATCH(patch('{"credentials":{"OPENROUTER_API_KEY":"hidden"}}'), context);
+      const write = await PATCH(patch('{"credentials":{"OPENROUTER_API_KEY_ANALYSIS":"hidden"}}'), context);
       expect(write.status).toBe(status);
       expect(write.headers.get("cache-control")).toContain("no-store");
       expect(await write.text()).not.toContain("hidden");

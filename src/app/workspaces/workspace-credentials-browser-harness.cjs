@@ -23,13 +23,13 @@ const KEYS = [
   "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET", "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_USER_ID",
   "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET",
   "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
-  "OPENROUTER_API_KEY_ANALYSIS", "OPENROUTER_API_KEY_TRANSCRIPTION", "OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA", "OPENROUTER_API_KEY",
+  "OPENROUTER_API_KEY_ANALYSIS", "OPENROUTER_API_KEY_TRANSCRIPTION",
 ];
 const LABELS = [
   "Client ID de Instagram", "Client secret de Instagram", "Token de acceso manual de Instagram", "ID de usuario de Instagram",
   "Client key de TikTok", "Client secret de TikTok",
   "Client ID de YouTube", "Client secret de YouTube",
-  "Clave para análisis de contenido", "Clave para transcripción de reels", "Clave para análisis de competencia", "Clave general (respaldo)",
+  "Clave para análisis de contenido", "Clave para transcripción de reels",
 ];
 const GROUPS = ["Instagram", "TikTok", "YouTube", "OpenRouter"];
 const LABEL_OF = Object.fromEntries(KEYS.map((key, index) => [key, LABELS[index]]));
@@ -394,7 +394,7 @@ async function eventually(check, label, timeout = 4000) {
       await e.close();
     });
 
-    await test("the 12 labels are in the UI, in four groups, each tied to its own unnamed password input", async () => {
+    await test("the 10 labels are in the UI, in four groups, each tied to its own unnamed password input", async () => {
       const e = await env();
       await e.form();
       const labels = await e.section.locator("label").evaluateAll((nodes) => nodes.map((label) => ({
@@ -407,7 +407,7 @@ async function eventually(check, label, timeout = 4000) {
         group: label.closest('[role="group"]')?.getAttribute("data-section") ?? null,
       })));
       assert.deepEqual(labels.map((label) => label.text), LABELS);
-      assert.equal(new Set(labels.map((label) => label.controlId)).size, 12);
+      assert.equal(new Set(labels.map((label) => label.controlId)).size, 10);
       for (const label of labels) {
         assert.equal(label.htmlFor.length > 0 && label.htmlFor === label.controlId, true, `${label.text}: label must point at its input id`);
         assert.equal(label.type, "password");
@@ -416,31 +416,31 @@ async function eventually(check, label, timeout = 4000) {
       }
       assert.deepEqual([...new Set(labels.map((label) => label.group))], ["instagram", "tiktok", "youtube", "openrouter"]);
       assert.deepEqual(await e.section.locator("h3").allInnerTexts(), GROUPS);
-      assert.equal(await e.unsaved(), 12);
+      assert.equal(await e.unsaved(), 10);
       assert.equal(await e.saved(), 0);
       // Raw key names are an implementation detail and never reach the user.
       const text = await e.section.innerText();
       for (const key of KEYS) assert.equal(text.includes(key), false, `${key} must not be shown`);
       assert.equal(await e.page.evaluate(() => [...new FormData(document.querySelector('[data-slot="workspace-credentials"] form')).entries()].length), 0);
-      await shot(e, "desktop-twelve-fields");
+      await shot(e, "desktop-ten-fields");
       assert.deepEqual(e.problems, []);
       await e.close();
     });
 
-    await test("each of the 12 labels saves under its own API key, and only those flip to «Guardada»", async () => {
+    await test("each of the 10 labels saves under its own API key, and only those flip to «Guardada»", async () => {
       const e = await env();
       await e.form();
       for (const [index, label] of LABELS.entries()) await e.field(label).fill(`FAKE-VALUE-${index}`);
-      assert.equal((await e.save.innerText()).trim(), "Guardar (12)");
+      assert.equal((await e.save.innerText()).trim(), "Guardar (10)");
       await e.save.click();
-      await eventually(async () => (await e.saved()) === 12, "all twelve saved");
+      await eventually(async () => (await e.saved()) === 10, "all ten saved");
       const patches = e.requests("PATCH", /credentials$/);
       assert.equal(patches.length, 1);
       assert.equal(patches[0].path, `/api/workspaces/${A}/credentials`);
       assert.match(patches[0].contentType, /^application\/json/);
       assert.deepEqual(JSON.parse(patches[0].body), { credentials: Object.fromEntries(KEYS.map((key, index) => [key, `FAKE-VALUE-${index}`])) });
       assert.deepEqual(Object.keys(JSON.parse(patches[0].body)), ["credentials"]);
-      assert.match(await e.status.innerText(), /Guardamos 12 credenciales\./);
+      assert.match(await e.status.innerText(), /Guardamos 10 credenciales\./);
       assert.equal(await e.section.locator("input").count(), 0, "every field is collapsed behind Reemplazar");
       for (const key of KEYS) {
         assert.equal(await e.section.getByRole("button", { name: new RegExp(`^Reemplazar ${LABEL_OF[key].replace(/[()]/g, "\\$&")} \\(`) }).count(), 1, `${key}: Reemplazar`);
@@ -462,7 +462,7 @@ async function eventually(check, label, timeout = 4000) {
       await e.section.getByRole("button", { name: "Reintentar", exact: true }).click();
       await e.form();
       assert.equal(await e.alert.count(), 0);
-      assert.equal(await e.unsaved(), 12);
+      assert.equal(await e.unsaved(), 10);
       assert.equal(e.requests("GET", /credentials$/).length, 2, "initial + retry");
       assert.deepEqual(e.problems, []);
       await e.close();
@@ -493,13 +493,13 @@ async function eventually(check, label, timeout = 4000) {
       await e.form();
       assert.equal(await e.saved(), 1, "B's own state: only TikTok's Client key");
       assert.equal(await e.section.getByRole("button", { name: "Reemplazar Client key de TikTok (TikTok)" }).count(), 1);
-      assert.equal(await e.unsaved(), 11);
+      assert.equal(await e.unsaved(), 9);
 
       // A's answer finally arrives (if the browser had not cancelled it). It must not touch B.
       e.api.holds[`GET:${A}`].release();
       await e.page.waitForTimeout(400);
       assert.equal(await e.saved(), 1, "the late answer for A was ignored");
-      assert.equal(await e.unsaved(), 11);
+      assert.equal(await e.unsaved(), 9);
       assert.equal(e.api.failed.some((request) => request.method === "GET" && request.path === `/api/workspaces/${A}/credentials`), true, "A's GET was cancelled by the browser");
       assert.deepEqual(e.requests("GET", /credentials$/).map((entry) => entry.path), [`/api/workspaces/${A}/credentials`, `/api/workspaces/${B}/credentials`]);
       assert.deepEqual(e.problems, []);
@@ -509,7 +509,7 @@ async function eventually(check, label, timeout = 4000) {
     await test("a save always goes to the original workspace URL and its success is not reflected after switching; nothing leaks to the new workspace", async () => {
       const e = await env();
       await e.form();
-      await e.field("Clave general (respaldo)").fill(FAKE_GENERAL);
+      await e.field("Clave para análisis de contenido").fill(FAKE_GENERAL);
       e.api.hold("PATCH");
       await e.save.click();
       await eventually(async () => e.requests("PATCH", /credentials$/).length === 1, "PATCH sent");
@@ -519,7 +519,7 @@ async function eventually(check, label, timeout = 4000) {
       await eventually(async () => (await e.page.locator("h1").innerText()).trim() === "Marca B", "B is active");
       await e.form();
       assert.equal(await e.saved(), 1, "B shows only its own saved key");
-      assert.equal(await e.field("Clave general (respaldo)").inputValue(), "", "B's field is empty: the typed value did not travel");
+      assert.equal(await e.field("Clave para análisis de contenido").inputValue(), "", "B's field is empty: the typed value did not travel");
       assert.equal((await e.save.innerText()).trim(), "Guardar", "B's form is idle, not «Guardando…»");
 
       e.api.holds.PATCH.release();
@@ -527,11 +527,11 @@ async function eventually(check, label, timeout = 4000) {
       const patches = e.requests("PATCH", /credentials$/);
       assert.equal(patches.length, 1);
       assert.equal(patches[0].path, `/api/workspaces/${A}/credentials`, "PATCH went to A, the workspace it was typed for");
-      assert.deepEqual(JSON.parse(patches[0].body), { credentials: { OPENROUTER_API_KEY: FAKE_GENERAL } });
+      assert.deepEqual(JSON.parse(patches[0].body), { credentials: { OPENROUTER_API_KEY_ANALYSIS: FAKE_GENERAL } });
       assert.equal(e.api.log.some((entry) => entry.method === "PATCH" && entry.path.includes(B)), false);
       assert.doesNotMatch(await e.status.innerText(), /Guardamos/);
       assert.equal(await e.saved(), 1, "A's success was not reflected in B");
-      assert.equal(await e.unsaved(), 11);
+      assert.equal(await e.unsaved(), 9);
       assert.equal(await e.section.getByText("No guardada", { exact: true }).count() >= 1, true);
       await noSecretsLeft(e, [FAKE_GENERAL]);
 
@@ -540,7 +540,7 @@ async function eventually(check, label, timeout = 4000) {
       await eventually(async () => (await e.page.locator("h1").innerText()).trim() === "Marca A", "A is active again");
       await e.form();
       assert.equal(await e.saved(), 1);
-      assert.equal(await e.section.getByRole("button", { name: "Reemplazar Clave general (respaldo) (OpenRouter)" }).count(), 1);
+      assert.equal(await e.section.getByRole("button", { name: "Reemplazar Clave para análisis de contenido (OpenRouter)" }).count(), 1);
       assert.deepEqual(e.problems, []);
       await e.close();
     });
@@ -555,16 +555,16 @@ async function eventually(check, label, timeout = 4000) {
 
       // 1) Keys the OAuth flow does not use: manual token and an OpenRouter key.
       await e.field("Token de acceso manual de Instagram").fill(FAKE_TOKEN);
-      await e.field("Clave general (respaldo)").fill(FAKE_GENERAL);
+      await e.field("Clave para análisis de contenido").fill(FAKE_GENERAL);
       await e.save.click();
       await eventually(async () => (await e.saved()) === 2, "two saved");
-      assert.equal(await e.unsaved(), 10, "every other field is untouched");
+      assert.equal(await e.unsaved(), 8, "every other field is untouched");
       assert.match(await e.status.innerText(), /Guardamos 2 credenciales\./);
       await e.page.waitForTimeout(300);
       assert.equal(credentialGets(), 1, "no re-read of the credentials after the save");
       assert.equal(connectionGets(), 1, "manual token / OpenRouter cannot change provider availability: no re-read");
       assert.equal(await e.section.getByRole("button", { name: "Reemplazar Token de acceso manual de Instagram (Instagram)" }).count(), 1);
-      assert.equal(await e.section.getByRole("button", { name: "Reemplazar Clave general (respaldo) (OpenRouter)" }).count(), 1);
+      assert.equal(await e.section.getByRole("button", { name: "Reemplazar Clave para análisis de contenido (OpenRouter)" }).count(), 1);
       assert.match(await e.group("Instagram").innerText(), /Sin pareja propia/);
 
       // 2) An OAuth pair: the social accounts section re-reads, and does NOT assume the answer.
@@ -580,7 +580,7 @@ async function eventually(check, label, timeout = 4000) {
 
       const patches = e.requests("PATCH", /credentials$/);
       assert.equal(patches.length, 2);
-      assert.deepEqual(JSON.parse(patches[0].body), { credentials: { INSTAGRAM_ACCESS_TOKEN: FAKE_TOKEN, OPENROUTER_API_KEY: FAKE_GENERAL } });
+      assert.deepEqual(JSON.parse(patches[0].body), { credentials: { INSTAGRAM_ACCESS_TOKEN: FAKE_TOKEN, OPENROUTER_API_KEY_ANALYSIS: FAKE_GENERAL } });
       assert.deepEqual(JSON.parse(patches[1].body), { credentials: { INSTAGRAM_CLIENT_ID: FAKE_ID, INSTAGRAM_CLIENT_SECRET: FAKE_SECRET } });
       // No GET carried a query or a body; the only bodies are the two PATCHes.
       for (const entry of e.api.log.filter((request) => request.method === "GET")) assert.equal(entry.search, "", `GET ${entry.path} must have no query`);
@@ -633,7 +633,7 @@ async function eventually(check, label, timeout = 4000) {
     await test("a 307 answer to the PATCH is not followed: nothing reaches the other URL, the save counts as failed, the typed value stays", async () => {
       const e = await env();
       await e.form();
-      await e.field("Clave general (respaldo)").fill(FAKE_GENERAL);
+      await e.field("Clave para análisis de contenido").fill(FAKE_GENERAL);
       e.api.patchMode = "redirect";
       await e.save.click();
       await eventually(async () => (await e.alert.count()) === 1 && (await e.alert.innerText()).includes("No pudimos conectar con el servidor"), "network-style failure");
@@ -641,7 +641,7 @@ async function eventually(check, label, timeout = 4000) {
       await e.page.waitForTimeout(300);
       assert.equal(e.requests("PATCH", /credentials$/).length, 1, "exactly one PATCH, to this app");
       assert.deepEqual(e.api.elsewhere, [], "the redirect target must receive no request at all (nor the body)");
-      assert.equal(await e.field("Clave general (respaldo)").inputValue(), FAKE_GENERAL, "typed value kept for a retry");
+      assert.equal(await e.field("Clave para análisis de contenido").inputValue(), FAKE_GENERAL, "typed value kept for a retry");
       assert.equal(await e.saved(), 0, "a refused redirect marks nothing as saved");
       assert.doesNotMatch(await e.status.innerText(), /Guardamos/);
       assert.equal(e.consoleTexts.some((text) => text.includes(FAKE_GENERAL)), false, "the value is never logged");
@@ -665,7 +665,7 @@ async function eventually(check, label, timeout = 4000) {
       assert.equal(e.requests("GET", /connections$/).length, 0);
       await e.activate(A, "Marca A", "Entrar a");
       await e.form();
-      assert.equal(await e.unsaved(), 12);
+      assert.equal(await e.unsaved(), 10);
       assert.equal(e.requests("GET", /credentials$/).length, 1);
       assert.equal(await e.navLink.isVisible(), true);
       assert.deepEqual(e.problems, []);

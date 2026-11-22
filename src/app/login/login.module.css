@@ -112,13 +112,22 @@
 .fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* Each field keeps its own height: a hint or error under one input must never push its neighbour down. */
+  align-items: start;
   gap: 1.5rem 2rem;
 }
 
 .field {
   display: grid;
+  /* Without this a taller neighbour stretches the grid rows of a shorter field and moves its input. */
+  align-content: start;
   gap: 0.125rem;
   min-width: 0;
+}
+
+/* Full-width row (the sign-up name), above the email / password pair. */
+.fieldFull {
+  grid-column: 1 / -1;
 }
 
 .label {
@@ -186,6 +195,17 @@
   cursor: not-allowed;
 }
 
+/* The shared Input's aria-invalid utilities lose to the unlayered rules above, so state it here. */
+.input[aria-invalid="true"],
+.input[aria-invalid="true"]:hover:not(:disabled),
+.input[aria-invalid="true"]:focus-visible {
+  border-bottom-color: var(--lg-danger);
+}
+
+.input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 1px 0 0 var(--lg-danger);
+}
+
 .input:-webkit-autofill {
   -webkit-text-fill-color: var(--lg-ink);
   caret-color: var(--lg-ink);
@@ -240,6 +260,16 @@
   line-height: 1.4;
   letter-spacing: 0;
   color: var(--lg-muted);
+}
+
+/* Client-side validation message, right under the field that caused it. */
+.fieldError {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--lg-danger); /* 8.3:1 on the panel */
+  overflow-wrap: anywhere;
 }
 
 /* Sign-in / sign-up toggle. Quiet text link under the form, 44px tall for touch. */

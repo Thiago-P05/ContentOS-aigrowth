@@ -3,7 +3,19 @@ import { describe, expect, it, vi } from "vitest";
 import { AccountAvatar as AvatarFromFile } from "./account-avatar";
 import { AccountAvatar, AccountMenu } from "./account-menu";
 import { MIN_PASSWORD_LENGTH, submitPasswordChange, validatePasswordValues } from "./account-password-dialog";
-import { AccountProfileDetails, PROFILE_LOAD_ERROR, PROFILE_NO_EMAIL } from "./account-profile-dialog";
+import {
+  AVATAR_EMPTY_ERROR,
+  AVATAR_SIZE_ERROR,
+  AVATAR_TYPE_ERROR,
+  AccountPhotoField,
+  AccountProfileDetails,
+  MAX_AVATAR_BYTES,
+  PROFILE_LOAD_ERROR,
+  PROFILE_NO_EMAIL,
+  sniffAvatarMime,
+  uploadAccountAvatar,
+  validateAvatarFile,
+} from "./account-profile-dialog";
 import { AccountProfileProvider, accountInitials, parseAccountProfile, safeAvatarUrl } from "./account-profile";
 
 describe("parseAccountProfile", () => {
@@ -37,6 +49,47 @@ describe("safeAvatarUrl", () => {
     for (const bad of ["http://cdn.example.com/a.png", "javascript:alert(1)", "data:image/png;base64,AAAA", "https://user:pw@cdn.example.com/a.png", "//cdn.example.com/a.png", "", null, 5]) {
       expect(safeAvatarUrl(bad)).toBeNull();
     }
+  });
+});
+
+describe("safeAvatarUrl: the user's own avatar route", () => {
+  const token = "abcdef01-2345-4678-89ab-cdef01234567";
+  const own = `/api/auth/profile/avatar?v=${token}`;
+
+  it("accepts exactly the relative route with a canonical revision token, untouched", () => {
+    expect(safeAvatarUrl(own)).toBe(own);
+    expect(parseAccountProfile({ profile: { name: "Ana", email: null, avatarUrl: own } })?.avatarUrl).toBe(own);
+  });
+
+  it.each([
+    ["no token", "/api/auth/profile/avatar"],
+    ["empty token", "/api/auth/profile/avatar?v="],
+    ["uppercase token", `/api/auth/profile/avatar?v=${token.toUpperCase()}`],
+    ["short token", "/api/auth/profile/avatar?v=1111"],
+    ["path traversal token", "/api/auth/profile/avatar?v=../another/logo"],
+    ["extra query", `${own}&x=1`],
+    ["extra query before", `/api/auth/profile/avatar?x=1&v=${token}`],
+    ["hash", `${own}#x`],
+    ["trailing slash", `/api/auth/profile/avatar/?v=${token}`],
+    ["trailing space", `${own} `],
+    ["leading space", ` ${own}`],
+    ["trailing newline", `${own}\n`],
+    ["other path", `/api/auth/profile?v=${token}`],
+    ["another api path", `/api/workspaces/avatar?v=${token}`],
+    ["svg", `/api/auth/profile/avatar.svg?v=${token}`],
+    ["protocol-relative", `//example.com/api/auth/profile/avatar?v=${token}`],
+    ["http origin", `http://app.test${own}`],
+    ["backslash", `\\api\\auth\\profile\\avatar?v=${token}`],
+  ])("rejects %s", (_label, value) => {
+    expect(safeAvatarUrl(value)).toBeNull();
+  });
+
+  it("keeps rejecting SVG images over https, and anything that is not a string", () => {
+    expect(safeAvatarUrl("https://cdn.example.com/a.svg")).toBeNull();
+    expect(safeAvatarUrl("https://cdn.example.com/a.SVG?x=1")).toBeNull();
+    expect(safeAvatarUrl("https://cdn.example.com/a%2Esvg")).toBeNull();
+    expect(safeAvatarUrl("https://cdn.example.com/a.png?format=svg")).not.toBeNull();
+    for (const bad of [undefined, null, 5, {}, [own]]) expect(safeAvatarUrl(bad)).toBeNull();
   });
 });
 
@@ -106,6 +159,188 @@ describe("AccountProfileDetails (SSR)", () => {
     expect(html).toContain(">Reintentar</button>");
     expect(html).not.toContain("<dl");
     expect(html).not.toContain("Mi cuenta");
+  });
+});
+
+describe("AccountPhotoField (SSR)", () => {
+  const field = (status: React.ComponentProps<typeof AccountPhotoField>["status"], hasPhoto = false) =>
+    renderToStaticMarkup(<AccountPhotoField status={status} hasPhoto={hasPhoto} onFile={() => {}} />);
+
+  it("offers a real button and a hidden native picker limited to PNG, JPG and WebP", () => {
+    const html = field({ kind: "idle" });
+    expect(html).toMatch(/<button[^>]*\stype="button"[^>]*>.*Subir foto<\/button>/);
+    expect(html).toMatch(/<input[^>]*type="file"[^>]*hidden=""|<input[^>]*hidden=""[^>]*type="file"/);
+    expect(html).toContain('accept="image/png,image/jpeg,image/webp"');
+    expect(html).not.toContain("svg+xml");
+    expect(html).not.toContain("capture");
+    expect(html).toContain("PNG, JPG o WebP. Hasta 2 MB.");
+    expect(html).not.toContain('aria-disabled="true"');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it("says «Cambiar foto» once there is a photo", () => {
+    expect(field({ kind: "idle" }, true)).toContain("Cambiar foto");
+    expect(field({ kind: "idle" }, true)).not.toContain("Subir foto");
+  });
+
+  it("announces the upload politely and keeps the button focusable (aria-disabled, not disabled)", () => {
+    const html = field({ kind: "uploading" }, true);
+    expect(html).toContain("Subiendo tu foto…");
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=""/);
+    expect(html).toContain("animate-spin");
+  });
+
+  it("confirms success in the live region", () => {
+    const html = field({ kind: "success" }, true);
+    expect(html).toContain("Tu foto se actualizó.");
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it("reports an error as an alert tied to the button", () => {
+    const html = field({ kind: "error", message: AVATAR_SIZE_ERROR });
+    expect(html).toMatch(/<p id="([^"]+)" role="alert"[^>]*>La imagen pesa más de 2 MB\./);
+    const errorId = /<p id="([^"]+)" role="alert"/.exec(html)?.[1];
+    expect(html).toMatch(new RegExp(`<button[^>]*aria-describedby="[^"]*${errorId}[^"]*"`));
+    expect(html).not.toContain('aria-disabled="true"');
+  });
+
+  it("is not part of the read-only details unless the dialog passes it", () => {
+    const state = { status: "ready", profile: { name: "Ana", email: null, avatarUrl: null } } as const;
+    const withPhoto = renderToStaticMarkup(
+      <AccountProfileDetails state={state} onRetry={() => {}} photo={<AccountPhotoField status={{ kind: "idle" }} hasPhoto={false} onFile={() => {}} />} />,
+    );
+    expect(withPhoto).toContain('data-slot="account-photo"');
+    // Never in the loading and error states, even if a photo control is supplied.
+    for (const blocked of [{ status: "loading", profile: null }, { status: "error", profile: null }] as const) {
+      const html = renderToStaticMarkup(<AccountProfileDetails state={blocked} onRetry={() => {}} photo={<p>photo</p>} />);
+      expect(html).not.toContain("photo");
+    }
+  });
+});
+
+describe("validateAvatarFile", () => {
+  it("accepts PNG, JPEG and WebP up to 2 MiB", () => {
+    for (const type of ["image/png", "image/jpeg", "image/webp"]) expect(validateAvatarFile({ type, size: 1024 })).toBeNull();
+    expect(validateAvatarFile({ type: "image/png", size: MAX_AVATAR_BYTES })).toBeNull();
+  });
+
+  it("rejects other types, SVG included, with a clear message", () => {
+    for (const type of ["image/svg+xml", "image/gif", "image/avif", "application/pdf", "text/html", ""]) {
+      expect(validateAvatarFile({ type, size: 1024 })).toBe(AVATAR_TYPE_ERROR);
+    }
+  });
+
+  it("rejects empty and oversized files", () => {
+    expect(validateAvatarFile({ type: "image/png", size: 0 })).toBe(AVATAR_EMPTY_ERROR);
+    expect(validateAvatarFile({ type: "image/png", size: MAX_AVATAR_BYTES + 1 })).toBe(AVATAR_SIZE_ERROR);
+  });
+});
+
+describe("sniffAvatarMime", () => {
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const jpeg = [0xff, 0xd8, 0xff, 0xe0];
+  const webp = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50];
+
+  it("recognises the three allowed containers from their signature", () => {
+    expect(sniffAvatarMime(new Uint8Array(png))).toBe("image/png");
+    expect(sniffAvatarMime(new Uint8Array(jpeg))).toBe("image/jpeg");
+    expect(sniffAvatarMime(new Uint8Array(webp))).toBe("image/webp");
+  });
+
+  it("rejects anything else, including SVG text and truncated signatures", () => {
+    expect(sniffAvatarMime(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeNull();
+    expect(sniffAvatarMime(new TextEncoder().encode("GIF89a......."))).toBeNull();
+    expect(sniffAvatarMime(new Uint8Array(png.slice(0, 4)))).toBeNull();
+    expect(sniffAvatarMime(new Uint8Array(webp.slice(0, 8)))).toBeNull();
+    expect(sniffAvatarMime(new Uint8Array())).toBeNull();
+  });
+});
+
+describe("uploadAccountAvatar", () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const fileOf = (bytes: Uint8Array, type = "image/png", name = "foto.png") => new File([new Uint8Array(bytes)], name, { type });
+  const ownUrl = "/api/auth/profile/avatar?v=11111111-2222-4333-8444-555555555555";
+  const profileBody = { profile: { name: "Ana Pérez", email: "ana@example.com", avatarUrl: ownUrl } };
+  const reply = (body: unknown, status = 200) =>
+    vi.fn(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status })) as unknown as typeof fetch;
+
+  it("POSTs the file itself (no FormData) with its real type, same-origin, no cache and no redirects", async () => {
+    const fetchImpl = reply(profileBody);
+    const file = fileOf(PNG);
+    await expect(uploadAccountAvatar(file, undefined, fetchImpl)).resolves.toEqual({
+      ok: true,
+      profile: { name: "Ana Pérez", email: "ana@example.com", avatarUrl: ownUrl },
+    });
+    const [url, init] = vi.mocked(fetchImpl).mock.calls[0];
+    expect(url).toBe("/api/auth/profile/avatar");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(file);
+    expect(init?.body).not.toBeInstanceOf(FormData);
+    expect(init?.headers).toEqual({ "Content-Type": "image/png" });
+    expect(init?.credentials).toBe("same-origin");
+    expect(init?.cache).toBe("no-store");
+    expect(init?.redirect).toBe("error");
+  });
+
+  it("sends the type the bytes really have when the browser guessed another one", async () => {
+    const fetchImpl = reply(profileBody);
+    await uploadAccountAvatar(fileOf(JPEG, "image/png", "foto.png"), undefined, fetchImpl);
+    expect(vi.mocked(fetchImpl).mock.calls[0][1]?.headers).toEqual({ "Content-Type": "image/jpeg" });
+  });
+
+  it("never calls the network for a file that fails the checks", async () => {
+    const fetchImpl = reply(profileBody);
+    const svg = fileOf(new TextEncoder().encode("<svg/>"), "image/svg+xml", "a.svg");
+    const fake = fileOf(new TextEncoder().encode("not an image at all"), "image/png", "a.png");
+    const big = fileOf(new Uint8Array(MAX_AVATAR_BYTES + 1), "image/png", "big.png");
+    const empty = fileOf(new Uint8Array(), "image/png", "empty.png");
+    expect(await uploadAccountAvatar(svg, undefined, fetchImpl)).toEqual({ ok: false, message: AVATAR_TYPE_ERROR });
+    expect(await uploadAccountAvatar(fake, undefined, fetchImpl)).toEqual({ ok: false, message: AVATAR_TYPE_ERROR });
+    expect(await uploadAccountAvatar(big, undefined, fetchImpl)).toEqual({ ok: false, message: AVATAR_SIZE_ERROR });
+    expect(await uploadAccountAvatar(empty, undefined, fetchImpl)).toEqual({ ok: false, message: AVATAR_EMPTY_ERROR });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("is a success only for a 2xx carrying a profile with a usable photo", async () => {
+    for (const fetchImpl of [
+      reply({}, 200),
+      reply("no json", 200),
+      reply({ profile: { name: "Ana", email: null, avatarUrl: null } }, 200),
+      reply({ profile: { name: "Ana", email: null, avatarUrl: "/api/auth/profile/avatar?v=nope" } }, 200),
+      reply({ profile: { name: "Ana", email: null, avatarUrl: "http://x.test/a.png" } }, 200),
+    ]) {
+      expect((await uploadAccountAvatar(fileOf(PNG), undefined, fetchImpl)).ok).toBe(false);
+    }
+  });
+
+  it("explains each documented failure in Spanish and falls back to a generic message", async () => {
+    const message = async (status: number) => {
+      const result = await uploadAccountAvatar(fileOf(PNG), undefined, reply({ error: "x" }, status));
+      return result.ok ? null : result.message;
+    };
+    expect(await message(400)).toMatch(/No pudimos leer esa imagen/);
+    expect(await message(401)).toMatch(/sesión venció/);
+    expect(await message(403)).toMatch(/Recargá la página/);
+    expect(await message(413)).toBe(AVATAR_SIZE_ERROR);
+    expect(await message(503)).toMatch(/Probá de nuevo/);
+    expect(await message(500)).toMatch(/Probá de nuevo/);
+  });
+
+  it("turns a network failure or a redirect into an error instead of throwing", async () => {
+    const failing = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    expect(await uploadAccountAvatar(fileOf(PNG), undefined, failing)).toMatchObject({ ok: false, message: expect.stringMatching(/conexión/) });
+  });
+
+  it("does not leak the file name or bytes into the result messages", async () => {
+    const secret = fileOf(PNG, "image/png", "dni-secreto.png");
+    const result = await uploadAccountAvatar(secret, undefined, reply({ error: "dni-secreto.png" }, 400));
+    expect(JSON.stringify(result)).not.toContain("dni-secreto");
   });
 });
 

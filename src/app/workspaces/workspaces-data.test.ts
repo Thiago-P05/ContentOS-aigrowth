@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  listWorkspaces: vi.fn(),
+  listWorkspacesForUser: vi.fn(),
   cookieValue: undefined as string | undefined,
 }));
 
@@ -14,7 +14,7 @@ vi.mock("next/headers", () => ({
 vi.mock("@/lib/workspaces", () => ({
   ACTIVE_WORKSPACE_COOKIE: "contentos_active_workspace",
   workspaceIdPattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-  listWorkspaces: mocks.listWorkspaces,
+  listWorkspacesForUser: mocks.listWorkspacesForUser,
   // The loader must not call this: it would re-read the session and the row.
   resolveActiveWorkspace: vi.fn(() => {
     throw new Error("loader must not call resolveActiveWorkspace");
@@ -39,8 +39,10 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  mocks.listWorkspaces.mockReset();
+  mocks.listWorkspacesForUser.mockReset();
   mocks.cookieValue = undefined;
+  vi.stubEnv("ALLOWED_USER_ID", "");
+  vi.stubEnv("CONTENTOS_LEGACY_WORKSPACE_ID", "");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -112,7 +114,7 @@ describe("pickActiveWorkspaceId", () => {
 
 describe("loadWorkspacesPage", () => {
   it("returns the user's workspaces and the active one with a single read", async () => {
-    mocks.listWorkspaces.mockResolvedValue([row(A), row(B, { logo_path: `${B}/logo` })]);
+    mocks.listWorkspacesForUser.mockResolvedValue({ ownerId: C, workspaces: [row(A), row(B, { logo_path: `${B}/logo` })] });
     mocks.cookieValue = B;
 
     const data = await loadWorkspacesPage();
@@ -125,11 +127,11 @@ describe("loadWorkspacesPage", () => {
       ],
       activeWorkspaceId: B,
     });
-    expect(mocks.listWorkspaces).toHaveBeenCalledTimes(1);
+    expect(mocks.listWorkspacesForUser).toHaveBeenCalledTimes(1);
   });
 
   it("has no active workspace without a cookie, or with a cookie for someone else's workspace", async () => {
-    mocks.listWorkspaces.mockResolvedValue([row(A)]);
+    mocks.listWorkspacesForUser.mockResolvedValue({ ownerId: C, workspaces: [row(A)] });
 
     expect(await loadWorkspacesPage()).toMatchObject({ status: "ready", activeWorkspaceId: null });
     mocks.cookieValue = B;
@@ -137,12 +139,12 @@ describe("loadWorkspacesPage", () => {
   });
 
   it("is ready and empty for a user with no workspaces (first-workspace onboarding)", async () => {
-    mocks.listWorkspaces.mockResolvedValue([]);
+    mocks.listWorkspacesForUser.mockResolvedValue({ ownerId: C, workspaces: [] });
     expect(await loadWorkspacesPage()).toEqual({ status: "ready", workspaces: [], activeWorkspaceId: null });
   });
 
   it("reports a missing session as unauthenticated (shared SecurityError, status 401)", async () => {
-    mocks.listWorkspaces.mockRejectedValue(new SecurityError(401, "Unauthorized"));
+    mocks.listWorkspacesForUser.mockRejectedValue(new SecurityError(401, "Unauthorized"));
     expect(await loadWorkspacesPage()).toEqual({ status: "unauthenticated" });
   });
 
@@ -151,13 +153,43 @@ describe("loadWorkspacesPage", () => {
     ["query failure", new Error("Workspace query failed")],
     ["non-Error throw", "boom"],
   ])("reports %s as unavailable, not as a crash", async (_label, error) => {
-    mocks.listWorkspaces.mockRejectedValue(error);
+    mocks.listWorkspacesForUser.mockRejectedValue(error);
     expect(await loadWorkspacesPage()).toEqual({ status: "unavailable" });
   });
 
   it("does not log secrets or messages from the failure", async () => {
-    mocks.listWorkspaces.mockRejectedValue(new Error("token=abc123 secret"));
+    mocks.listWorkspacesForUser.mockRejectedValue(new Error("token=abc123 secret"));
     await loadWorkspacesPage();
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("abc123");
+  });
+
+  it("prefers an authorized binding when the cookie is absent or unowned; a valid own cookie wins", async () => {
+    vi.stubEnv("ALLOWED_USER_ID", C);
+    vi.stubEnv("CONTENTOS_LEGACY_WORKSPACE_ID", A);
+    mocks.listWorkspacesForUser.mockResolvedValue({
+      ownerId: C,
+      workspaces: [row(A, { access_token: "secret-token", extra: "private-data" }), row(B)],
+    });
+    expect(await loadWorkspacesPage()).toEqual({
+      status: "ready",
+      workspaces: [{ id: A, name: "Espacio 1", logoUrl: null }, { id: B, name: "Espacio 2", logoUrl: null }],
+      activeWorkspaceId: A,
+      legacyWorkspaceId: A,
+    });
+    mocks.cookieValue = "33333333-3333-4333-8333-333333333333";
+    expect(await loadWorkspacesPage()).toMatchObject({ activeWorkspaceId: A, legacyWorkspaceId: A });
+    mocks.cookieValue = B;
+    const data = await loadWorkspacesPage();
+    expect(data).toMatchObject({ activeWorkspaceId: B, legacyWorkspaceId: A });
+    expect(JSON.stringify(data)).not.toMatch(/secret-token|private-data|ownerId|access_token/);
+  });
+
+  it("does not expose the binding for another identity or an absent workspace", async () => {
+    vi.stubEnv("ALLOWED_USER_ID", C);
+    vi.stubEnv("CONTENTOS_LEGACY_WORKSPACE_ID", A);
+    mocks.listWorkspacesForUser.mockResolvedValue({ ownerId: B, workspaces: [row(A)] });
+    expect(await loadWorkspacesPage()).toEqual({ status: "ready", workspaces: [{ id: A, name: "Espacio 1", logoUrl: null }], activeWorkspaceId: null });
+    mocks.listWorkspacesForUser.mockResolvedValue({ ownerId: C, workspaces: [row(B)] });
+    expect(await loadWorkspacesPage()).toEqual({ status: "ready", workspaces: [{ id: B, name: "Espacio 2", logoUrl: null }], activeWorkspaceId: null });
   });
 });

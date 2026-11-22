@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase/server", () => ({ createRouteHandlerSupabaseClient: mock
 
 function request(body: unknown, origin = "http://localhost:3000") {
   return new NextRequest("http://localhost:3000/api/auth/register", {
-    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ username: "  Ana María  ", ...body as object }),
   });
 }
 describe("registration", () => {
@@ -51,6 +51,7 @@ describe("registration", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({ status: "confirmation_required", next: "/workspaces" });
     expect(mocks.signUp.mock.calls[0][0].options.emailRedirectTo).toBe("http://localhost:3000/auth/callback?next=%2Fworkspaces");
+    expect(mocks.signUp.mock.calls[0][0].options.data).toEqual({ full_name: "Ana María" });
   });
   it("preserves the session cookie when signed in immediately", async () => {
     mocks.signUp.mockResolvedValue({ data: { session: { access_token: "secret" } }, error: null });
@@ -64,6 +65,7 @@ describe("registration", () => {
       request({ email: "bad", password: "12345678" }),
       request({ email: "a@b.com", password: "x".repeat(1025) }),
       request({ email: "a@b.com", password: "12345678", extra: "é".repeat(3000) }),
+      ...[undefined, "", "a", "x".repeat(61), "Ana\nMaría"].map((username) => request({ email: "a@b.com", password: "12345678", username })),
       new NextRequest("http://localhost:3000/api/auth/register", {
         method: "POST", headers: { origin: "http://localhost:3000", "content-length": "2" },
         body: "x".repeat(5000),

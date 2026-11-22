@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createRouteHandlerSupabaseClient } from "@/lib/supabase/server";
 import { isSameOrigin } from "@/lib/workspace-http";
 import { isSignupEnabled } from "@/app/login/signup-enabled";
+import { validDisplayName } from "@/lib/auth-profile";
 
 const MAX_BODY_BYTES = 4096;
 const MAX_PASSWORD_LENGTH = 1024;
@@ -45,7 +46,8 @@ export async function POST(request: NextRequest) {
   if (!body || typeof body !== "object" || !("email" in body) || !("password" in body) ||
       typeof body.email !== "string" || body.email.length > 254 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim()) ||
-      typeof body.password !== "string" || body.password.length < 8 || body.password.length > MAX_PASSWORD_LENGTH) {
+      typeof body.password !== "string" || body.password.length < 8 || body.password.length > MAX_PASSWORD_LENGTH ||
+      !("username" in body) || !validDisplayName(body.username)) {
     return failure("Invalid request", 400);
   }
   try {
@@ -61,7 +63,9 @@ export async function POST(request: NextRequest) {
     const supabase = createRouteHandlerSupabaseClient(request, response);
     const callback = new URL("/auth/callback?next=%2Fworkspaces", callbackOrigin);
     const { data, error } = await supabase.auth.signUp({
-      email: body.email.trim(), password: body.password, options: { emailRedirectTo: callback.toString() },
+      email: body.email.trim(), password: body.password, options: {
+        emailRedirectTo: callback.toString(), data: { full_name: validDisplayName(body.username) },
+      },
     });
     if (error) return failure("Registration failed", 400);
     if (data.session) {

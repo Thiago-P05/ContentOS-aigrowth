@@ -141,6 +141,19 @@ export async function enforceApiRouteSecurity(request: Request, options: RouteSe
   return user;
 }
 
+/** Only call with a non-anonymous user returned by server-side getUser(). */
+export async function enforceVerifiedAvatarUploadLimit(user: Pick<User, "id">) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(user.id) ||
+      !hasUpstashRateLimitConfig()) {
+    throw new SecurityError(503, "Service unavailable");
+  }
+  const windowSeconds = 600;
+  const windowIndex = Math.floor(Date.now() / (windowSeconds * 1000));
+  const key = `ratelimit:account-avatar:POST:${windowIndex}:user-id:${user.id}`;
+  const counter = await incrementFixedWindowCounter(key, windowSeconds);
+  if (counter > 6) throw new SecurityError(429, "Too many requests");
+}
+
 /** Same CSRF/rate controls, but accepts the separately verified workspace identity. */
 export async function enforceWorkspaceRouteSecurity(request: Request, options: RouteSecurityOptions) {
   const { id } = await requireWorkspaceUser();

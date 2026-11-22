@@ -45,12 +45,12 @@ describe("workspace credentials", () => {
     process.env.CONNECTION_ENCRYPTION_SECRET = "test-credential-encryption-secret";
   });
   it("isolates workspaces, replaces only supplied keys and returns only status", async () => {
-    await saveWorkspaceCredentials(a, { INSTAGRAM_CLIENT_SECRET: "secret-a", OPENROUTER_API_KEY: "other" });
+    await saveWorkspaceCredentials(a, { INSTAGRAM_CLIENT_SECRET: "secret-a", OPENROUTER_API_KEY_ANALYSIS: "other" });
     await saveWorkspaceCredentials(b, { INSTAGRAM_CLIENT_SECRET: "secret-b" });
     await saveWorkspaceCredentials(a, { INSTAGRAM_CLIENT_SECRET: "replacement" });
     expect(await getWorkspaceCredentialValues(a, ["INSTAGRAM_CLIENT_SECRET"])).toEqual({ INSTAGRAM_CLIENT_SECRET: "replacement" });
     expect(await getWorkspaceCredentialValues(b, ["INSTAGRAM_CLIENT_SECRET"])).toEqual({ INSTAGRAM_CLIENT_SECRET: "secret-b" });
-    expect(await getWorkspaceCredentialValues(a, ["OPENROUTER_API_KEY"])).toEqual({ OPENROUTER_API_KEY: "other" });
+    expect(await getWorkspaceCredentialValues(a, ["OPENROUTER_API_KEY_ANALYSIS"])).toEqual({ OPENROUTER_API_KEY_ANALYSIS: "other" });
     const status = await getWorkspaceCredentialStatus(a);
     expect(status.INSTAGRAM_CLIENT_SECRET).toEqual({ configured: true });
     expect(status.YOUTUBE_CLIENT_ID).toEqual({ configured: false });
@@ -59,7 +59,7 @@ describe("workspace credentials", () => {
   });
   it("checks identity and ownership before admin, including getter", async () => {
     mocks.user = "intruder";
-    await expect(getWorkspaceCredentialValues(a, ["OPENROUTER_API_KEY"])).rejects.toMatchObject({ status: 404 });
+    await expect(getWorkspaceCredentialValues(a, ["OPENROUTER_API_KEY_ANALYSIS"])).rejects.toMatchObject({ status: 404 });
     await expect(saveWorkspaceCredentials(a, {})).rejects.toMatchObject({ status: 404 });
     mocks.user = "";
     await expect(getWorkspaceCredentialStatus(a)).rejects.toMatchObject({ status: 401 });

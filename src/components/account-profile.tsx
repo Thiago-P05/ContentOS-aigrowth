@@ -22,13 +22,23 @@ function cleanText(value: unknown, max = 254): string | null {
   return text && text.length <= max && !/[\u0000-\u001f\u007f-\u009f]/.test(text) ? text : null;
 }
 
-/** Only plain HTTPS images without credentials; anything else falls back to initials. */
+/** The one relative URL the client accepts: the signed-in user's own private avatar, with its canonical revision token. */
+const OWN_AVATAR_URL = /^\/api\/auth\/profile\/avatar\?v=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Plain HTTPS images without credentials (never SVG), plus the exact own-avatar route
+ * `/api/auth/profile/avatar?v=<uuid>`. Anything else (protocol-relative, extra query or hash, other
+ * paths) falls back to initials.
+ */
 export function safeAvatarUrl(value: unknown): string | null {
+  // Matched on the raw string on purpose: nothing is trimmed, normalized or appended for the relative route.
+  if (typeof value === "string" && OWN_AVATAR_URL.test(value)) return value;
   const candidate = cleanText(value, 2048);
   if (!candidate) return null;
   try {
     const url = new URL(candidate);
     if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (/\.svg(?:$|[?#])/i.test(decodeURIComponent(url.pathname) + url.search + url.hash)) return null;
     return url.toString();
   } catch {
     return null;
@@ -56,11 +66,18 @@ export function accountInitials(name: string | null | undefined): string {
   return letters.join("").toLocaleUpperCase("es");
 }
 
-const AccountProfileContext = createContext<(AccountProfileState & { reload: () => void }) | null>(null);
+export type AccountProfileContextValue = AccountProfileState & {
+  reload: () => void;
+  /** Publishes a profile the server just returned (e.g. after changing the photo): every consumer updates at once. */
+  replaceProfile: (profile: AccountProfile) => void;
+};
+
+const AccountProfileContext = createContext<AccountProfileContextValue | null>(null);
 
 /**
- * Loads the profile of the current session once and shares it between the desktop and mobile menus.
- * State lives in the provider (per mounted shell); nothing is cached globally or persisted.
+ * Loads the profile of the current session once and shares it between the desktop and mobile menus
+ * and the profile dialog. State lives in the provider (per mounted shell); nothing is cached globally
+ * or persisted. `replaceProfile` lets the dialog push a fresh profile without reloading the page.
  */
 export function AccountProfileProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AccountProfileState>({ status: "loading", profile: null });
@@ -84,7 +101,12 @@ export function AccountProfileProvider({ children }: { children: ReactNode }) {
     setAttempt((value) => value + 1);
   }, []);
 
-  const value = useMemo(() => ({ ...state, reload }), [state, reload]);
+  const replaceProfile = useCallback((profile: AccountProfile) => {
+    // Callers only have a profile to publish once the state is `ready`, so no GET is in flight to overwrite it.
+    setState({ status: "ready", profile });
+  }, []);
+
+  const value = useMemo<AccountProfileContextValue>(() => ({ ...state, reload, replaceProfile }), [state, reload, replaceProfile]);
   return <AccountProfileContext.Provider value={value}>{children}</AccountProfileContext.Provider>;
 }
 

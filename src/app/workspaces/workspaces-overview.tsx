@@ -9,12 +9,16 @@ import { WorkspaceLogoUploader } from "@/components/workspaces/workspace-logo-up
 import type { WorkspaceSummary } from "@/components/workspaces/workspace-model";
 import type { CredentialKey } from "@/lib/workspace-credential-types";
 import { CREDENTIALS_HREF } from "./credentials-model";
+import { isLegacyWorkspaceActive } from "./legacy-history-model";
 import { WorkspaceConnections } from "./workspace-connections";
 import { WorkspaceCredentials } from "./workspace-credentials";
+import { WorkspaceLegacyAccountsNote, WorkspaceLegacyHistory } from "./workspace-legacy-history";
 
 export type WorkspacesOverviewProps = {
   workspaces: readonly WorkspaceSummary[];
   activeWorkspaceId: string | null;
+  /** The workspace the server linked to the existing history. Compared with the active one, nothing else. */
+  legacyWorkspaceId?: string | null;
   /** A request or refresh is in flight: every action is blocked. */
   busy: boolean;
   /** Workspace being activated, to label that row. */
@@ -38,6 +42,7 @@ export type WorkspacesOverviewProps = {
 export function WorkspacesOverview({
   workspaces,
   activeWorkspaceId,
+  legacyWorkspaceId = null,
   busy,
   pendingId,
   headingRef,
@@ -50,6 +55,18 @@ export function WorkspacesOverview({
   onCredentialsSaved,
 }: WorkspacesOverviewProps) {
   const active = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
+  // Decided from the workspace that is really active (it is in the user's list), never from the URL.
+  const legacy = active !== null && isLegacyWorkspaceActive(active.id, legacyWorkspaceId);
+  const connections = active ? (
+    // key: the accounts belong to the active workspace; switching must remount, never reuse, this state.
+    <WorkspaceConnections
+      key={active.id}
+      workspaceId={active.id}
+      workspaceName={active.name}
+      onStale={onConnectionsStale}
+      revision={connectionsRevision}
+    />
+  ) : null;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
@@ -79,6 +96,8 @@ export function WorkspacesOverview({
         ) : null}
       </header>
 
+      {active && legacy ? <WorkspaceLegacyHistory workspaceName={active.name} /> : null}
+
       {active ? (
         <section aria-labelledby="workspace-logo-heading" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
@@ -95,16 +114,15 @@ export function WorkspacesOverview({
         </section>
       ) : null}
 
-      {active ? (
-        // key: the accounts belong to the active workspace; switching must remount, never reuse, this state.
-        <WorkspaceConnections
-          key={active.id}
-          workspaceId={active.id}
-          workspaceName={active.name}
-          onStale={onConnectionsStale}
-          revision={connectionsRevision}
-        />
-      ) : null}
+      {active && legacy ? (
+        // Prefixed key: the wrapper replaces the section as the sibling to remount per workspace.
+        <div key={`legacy-accounts:${active.id}`} className="flex flex-col gap-4">
+          <WorkspaceLegacyAccountsNote />
+          {connections}
+        </div>
+      ) : (
+        connections
+      )}
 
       {active ? (
         // key: credentials belong to the active workspace; switching must remount, never reuse, this state

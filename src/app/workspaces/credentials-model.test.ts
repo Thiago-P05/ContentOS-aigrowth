@@ -26,9 +26,9 @@ const group = (id: string) => {
 };
 
 describe("labels and groups", () => {
-  it("has exactly the 12 documented labels, all different, one per key", () => {
+  it("has exactly the 10 documented labels, all different, one per key", () => {
     expect(Object.keys(CREDENTIAL_LABELS).sort()).toEqual([...CREDENTIAL_KEYS].sort());
-    expect(CREDENTIAL_KEYS).toHaveLength(12);
+    expect(CREDENTIAL_KEYS).toHaveLength(10);
     expect(Object.values(CREDENTIAL_LABELS)).toEqual([
       "Client ID de Instagram",
       "Client secret de Instagram",
@@ -40,10 +40,8 @@ describe("labels and groups", () => {
       "Client secret de YouTube",
       "Clave para análisis de contenido",
       "Clave para transcripción de reels",
-      "Clave para análisis de competencia",
-      "Clave general (respaldo)",
     ]);
-    expect(new Set(Object.values(CREDENTIAL_LABELS)).size).toBe(12);
+    expect(new Set(Object.values(CREDENTIAL_LABELS)).size).toBe(10);
   });
 
   it("puts every key in exactly one group, in four groups, in a stable order", () => {
@@ -52,11 +50,11 @@ describe("labels and groups", () => {
   });
 
   it("builds sections whose field keys are the API's keys, with `configured` taken from the status", () => {
-    const sections = buildCredentialSections(status(["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY"]));
+    const sections = buildCredentialSections(status(["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY_ANALYSIS"]));
     expect(sections.map((section) => section.key)).toEqual(["instagram", "tiktok", "youtube", "openrouter"]);
     const fields = sections.flatMap((section) => section.fields);
     expect(fields.map((field) => field.key)).toEqual([...CREDENTIAL_KEYS]);
-    expect(fields.filter((field) => field.configured).map((field) => field.key)).toEqual(["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY"]);
+    expect(fields.filter((field) => field.configured).map((field) => field.key)).toEqual(["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY_ANALYSIS"]);
     for (const field of fields) expect(field.label).toBe(CREDENTIAL_LABELS[field.key as CredentialKey]);
   });
 
@@ -164,10 +162,8 @@ describe("pair state and honest group copy", () => {
     expect(fields.map((field) => field.label)).toEqual([
       "Clave para análisis de contenido",
       "Clave para transcripción de reels",
-      "Clave para análisis de competencia",
-      "Clave general (respaldo)",
     ]);
-    expect(fields.find((field) => field.key === "OPENROUTER_API_KEY")?.description).toContain("independiente");
+    expect(JSON.stringify(buildCredentialSections(status()).find((section) => section.key === "openrouter"))).not.toMatch(/respaldo|competencia/i);
   });
 
   it("never prints raw key names or anything that looks like a value", () => {
@@ -205,11 +201,14 @@ describe("parseCredentialStatus", () => {
         ...full(),
         INSTAGRAM_CLIENT_SECRET: { configured: true, value: "SECRET-LEAK", masked: "••••1234" },
         SOMETHING_ELSE: { configured: true },
+        OPENROUTER_API_KEY: { configured: true },
+        OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA: { configured: true },
       }),
     );
     expect(parsed?.INSTAGRAM_CLIENT_SECRET).toEqual({ configured: true });
     expect(JSON.stringify(parsed)).not.toContain("SECRET-LEAK");
     expect(JSON.stringify(parsed)).not.toContain("SOMETHING_ELSE");
+    expect(Object.keys(parsed ?? {})).toEqual([...CREDENTIAL_KEYS]);
     expect(JSON.stringify(parsed)).not.toContain("1234");
   });
 
@@ -251,22 +250,22 @@ describe("parseCredentialStatus", () => {
 
 describe("toCredentialValues, markSaved, affectsConnectionProviders", () => {
   it("keeps only known keys with non-blank values, as typed", () => {
-    expect(toCredentialValues({ INSTAGRAM_CLIENT_ID: "abc", UNKNOWN: "x", TIKTOK_CLIENT_KEY: "   ", OPENROUTER_API_KEY: "sk" })).toEqual({
+    expect(toCredentialValues({ INSTAGRAM_CLIENT_ID: "abc", UNKNOWN: "x", TIKTOK_CLIENT_KEY: "   ", OPENROUTER_API_KEY: "removed", OPENROUTER_API_KEY_ANALYSIS_COMPETENCIA: "removed", OPENROUTER_API_KEY_ANALYSIS: "sk" })).toEqual({
       INSTAGRAM_CLIENT_ID: "abc",
-      OPENROUTER_API_KEY: "sk",
+      OPENROUTER_API_KEY_ANALYSIS: "sk",
     });
     expect(toCredentialValues({})).toEqual({});
   });
 
   it("marks only the saved keys, leaving every other entry as it was", () => {
     const before = status(["TIKTOK_CLIENT_KEY"]);
-    const after = markSaved(before, ["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY"]);
+    const after = markSaved(before, ["INSTAGRAM_CLIENT_ID", "OPENROUTER_API_KEY_ANALYSIS"]);
     expect(after.INSTAGRAM_CLIENT_ID).toEqual({ configured: true });
-    expect(after.OPENROUTER_API_KEY).toEqual({ configured: true });
+    expect(after.OPENROUTER_API_KEY_ANALYSIS).toEqual({ configured: true });
     expect(Object.entries(after).filter(([, entry]) => entry.configured).map(([key]) => key)).toEqual([
       "INSTAGRAM_CLIENT_ID",
       "TIKTOK_CLIENT_KEY",
-      "OPENROUTER_API_KEY",
+      "OPENROUTER_API_KEY_ANALYSIS",
     ]);
     expect(after.INSTAGRAM_CLIENT_SECRET).toBe(before.INSTAGRAM_CLIENT_SECRET);
     expect(before.INSTAGRAM_CLIENT_ID.configured).toBe(false);
@@ -280,7 +279,7 @@ describe("toCredentialValues, markSaved, affectsConnectionProviders", () => {
       expect(affectsConnectionProviders([key])).toBe(false);
     }
     expect(affectsConnectionProviders([])).toBe(false);
-    expect(affectsConnectionProviders(["OPENROUTER_API_KEY", "TIKTOK_CLIENT_SECRET"])).toBe(true);
+    expect(affectsConnectionProviders(["OPENROUTER_API_KEY_ANALYSIS", "TIKTOK_CLIENT_SECRET"])).toBe(true);
   });
 });
 

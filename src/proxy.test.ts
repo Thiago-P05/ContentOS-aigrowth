@@ -155,6 +155,10 @@ describe("auth proxy", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
     expectPassThrough(await proxy(request("/api/auth/profile")));
+    expectPassThrough(await proxy(request("/api/auth/profile/avatar")));
+    expectPassThrough(await proxy(new NextRequest("http://localhost:3000/api/auth/profile/avatar", { method: "POST" })));
+    expect((await proxy(new NextRequest("http://localhost:3000/api/auth/profile/avatar", { method: "DELETE" }))).status).toBe(503);
+    expect((await proxy(request("/api/auth/profile/avatar/extra"))).status).toBe(503);
     expectPassThrough(await proxy(new NextRequest("http://localhost:3000/api/auth/password", { method: "POST" })));
     expect((await proxy(request("/api/auth/password"))).status).toBe(503);
     expect((await proxy(request("/api/auth/profile/extra"))).status).toBe(503);

@@ -441,3 +441,332 @@ describe("WorkspacesPage: the URL is untrusted", () => {
     expect(html).not.toContain("Volviste de");
   });
 });
+
+describe("WorkspacesApp: history of the workspace linked to the existing data", () => {
+  const STRANGER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const LINKED = [
+    { id: A, name: "AI Growth", logoUrl: null },
+    { id: B, name: "Marca B", logoUrl: null },
+  ];
+  /** Every destination of the access, in the order it is offered. */
+  const HISTORY_HREFS = ["/dashboard", "/content", "/scripts", "/calendar", "/account"];
+  const SECONDARY_HREFS = ["/audience", "/agents"];
+  const renderLinked = (props: Partial<React.ComponentProps<typeof WorkspacesApp>> = {}) =>
+    render({ workspaces: LINKED, activeWorkspaceId: A, legacyWorkspaceId: A, ...props });
+  const section = (html: string) => {
+    const start = html.indexOf('<section aria-labelledby="workspace-legacy-heading"');
+    return start === -1 ? "" : html.slice(start, html.indexOf("</section>", start) + "</section>".length);
+  };
+  const legacyHrefs = [...HISTORY_HREFS, ...SECONDARY_HREFS];
+  const expectNoHistory = (html: string) => {
+    expect(html).not.toContain('data-slot="legacy-history"');
+    expect(html).not.toContain('data-slot="legacy-accounts-note"');
+    expect(html).not.toContain("workspace-legacy-heading");
+    expect(html).not.toContain("Datos existentes");
+    expect(html).not.toContain("Historial de");
+    expect(html).not.toContain("Cuentas anteriores");
+    for (const href of legacyHrefs) expect(html).not.toContain(`href="${href}"`);
+  };
+
+  describe("active workspace is the linked one", () => {
+    const html = renderLinked();
+    const history = section(html);
+
+    it("shows the section once, named after the real workspace, with the «Datos existentes» badge", () => {
+      expect(count(html, 'data-slot="legacy-history"')).toBe(1);
+      expect(history).toMatch(/<h2 id="workspace-legacy-heading"[^>]*>Historial de AI Growth<\/h2>/);
+      expect(history).toContain('aria-labelledby="workspace-legacy-heading"');
+      expect(history).toMatch(/data-slot="badge"[^>]*>Datos existentes<\/span>/);
+      expect(html).toMatch(/<h1[^>]*>AI Growth<\/h1>/);
+    });
+
+    it("says it is the same history, with nothing copied and nothing to reconnect", () => {
+      expect(history).toContain("Este espacio de trabajo usa el mismo historial que ya tenías.");
+      expect(history).toContain("No copiamos ni movimos datos");
+      expect(history).toContain("no hace falta volver a conectar tus cuentas");
+      expect(html).not.toMatch(/sincroniz|migr|import(ó|amos)/i);
+    });
+
+    it("links Dashboard, Biblioteca, Guiones, Calendario and Cuentas anteriores, in that order, as plain same-tab anchors", () => {
+      const links = [...history.matchAll(/<a [^>]*data-slot="legacy-link"[^>]*>(.*?)<\/a>/g)];
+      expect(links.map((match) => match[0].match(/href="([^"]+)"/)?.[1])).toEqual(HISTORY_HREFS);
+      expect(links.map((match) => match[1].replace(/<[^>]+>/g, ""))).toEqual([
+        "Dashboard",
+        "Biblioteca",
+        "Guiones",
+        "Calendario",
+        "Cuentas anteriores",
+      ]);
+      for (const [anchor] of links) {
+        expect(anchor).not.toContain("target=");
+        expect(anchor).not.toContain("download");
+      }
+      // Not next/link: the legacy pages are not prefetched from here.
+      expect(history).not.toContain("data-prefetch");
+    });
+
+    it("keeps Público and Agentes as a compact secondary line, not as more buttons", () => {
+      const secondary = history.slice(history.indexOf('data-slot="legacy-secondary"'));
+      expect(secondary).toMatch(/También podés abrir[\s\S]*href="\/audience"[^>]*>Público<\/a>[\s\S]*y [\s\S]*href="\/agents"[^>]*>Agentes<\/a><\/span>\.<\/p>/);
+      expect(count(history, 'data-slot="legacy-link"')).toBe(5);
+    });
+
+    it("sits at the top (after the page header, before the logo) and does not replace any existing section", () => {
+      const order = [
+        html.indexOf("Este es tu espacio de trabajo activo."),
+        html.indexOf('data-slot="legacy-history"'),
+        html.indexOf("workspace-logo-heading"),
+        html.indexOf('data-slot="legacy-accounts-note"'),
+        html.indexOf('data-slot="workspace-connections"'),
+        html.indexOf('data-slot="workspace-credentials"'),
+        html.indexOf("Tus espacios de trabajo"),
+      ];
+      expect(order.every((index) => index > -1)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      expect(html).toContain("Subir logo");
+      expect(html).toContain('type="file"');
+      expect(html).toContain("Cargando cuentas conectadas…");
+      expect(html).toContain("Cargando credenciales…");
+      expect(html).toContain('aria-label="Activar Marca B"');
+    });
+
+    it("explains, right above the workspace's own accounts, that the earlier ones live in «Cuentas anteriores»", () => {
+      const note = html.slice(html.indexOf('data-slot="legacy-accounts-note"'), html.indexOf('data-slot="workspace-connections"'));
+      expect(note).toMatch(/Las cuentas que conectaste antes se siguen administrando en[\s\S]*<a href="\/account"[^>]*>Cuentas anteriores<\/a>/);
+      expect(note).toContain("solo muestra las que conectes desde este espacio de trabajo");
+      expect(note).toContain("puede aparecer vacía");
+      expect(note).toContain("no se copiaron cuentas ni credenciales");
+      // Same wrapper keeps the note and the section together, and the section is still the API's (loading here).
+      expect(html).not.toContain(">Conectada<");
+      expect(count(html, 'data-slot="workspace-connections"')).toBe(1);
+    });
+
+    it("keeps the sidebar, the header and the account menu workspace-scoped: no history link outside the page body", () => {
+      const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+      const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+      for (const href of legacyHrefs) {
+        expect(sidebar).not.toContain(`href="${href}"`);
+        expect(header).not.toContain(`href="${href}"`);
+      }
+      const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
+      expect(count(nav, "<a ")).toBe(2);
+      expect(count(html, "<aside")).toBe(1);
+      expect(count(html, "<main")).toBe(1);
+      expect(count(html, 'data-slot="account-menu-trigger"')).toBe(2);
+      expect(count(html, 'data-slot="workspace-switcher"')).toBe(2);
+    });
+
+    it("is accessible: one h1, a labelled region, named links, decorative icons hidden, unique ids, no extra landmark", () => {
+      expect(count(html, "<h1")).toBe(1);
+      const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(count(html, 'id="workspace-legacy-heading"')).toBe(1);
+      // The region is labelled by its own heading, which comes after the h1 and before the other h2s.
+      expect(html.indexOf("<h1")).toBeLessThan(html.indexOf('id="workspace-legacy-heading"'));
+      for (const [anchor, inner] of [...history.matchAll(/<a [^>]*data-slot="legacy-link"[^>]*>(.*?)<\/a>/g)].map((m) => [m[0], m[1]])) {
+        expect(inner.replace(/<[^>]+>/g, "").trim().length).toBeGreaterThan(0);
+        expect(inner).toContain('aria-hidden="true"');
+        expect(anchor).not.toContain("aria-label");
+      }
+      expect(history).not.toContain("<nav");
+      expect(history).not.toContain('role="alert"');
+      expect(history).not.toContain("tabindex");
+      // Keyboard: real anchors (focusable, Enter) styled through the shared Button (focus-visible ring) with a 44px mobile target.
+      expect(history).toContain("focus-visible:ring-3");
+      expect(history).toMatch(/class="[^"]*\bh-11\b[^"]*\bsm:h-9\b/);
+      expect(history).not.toMatch(/<button/);
+    });
+
+    it("gives the layout room on 375px: one column that becomes two from `sm`, the last link full width, a wrapping title", () => {
+      expect(history).toContain("grid-cols-1");
+      expect(history).toContain("sm:grid-cols-2");
+      expect(history).toMatch(/<li class="sm:col-span-2"><a [^>]*data-destination="accounts"|<li class="sm:col-span-2">[\s\S]*?data-destination="accounts"/);
+      expect(history).toMatch(/<h2 [^>]*class="[^"]*break-words/);
+      expect(history).toMatch(/class="[^"]*\bw-full\b[^"]*\bjustify-start\b/);
+    });
+
+    it("renders without React warnings, also when switching which workspace is active", () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        renderLinked();
+        renderLinked({ activeWorkspaceId: B });
+        renderLinked({ activeWorkspaceId: null });
+        expect(errors.mock.calls.map((args) => String(args[0]))).toEqual([]);
+        expect(warnings.mock.calls.map((args) => String(args[0]))).toEqual([]);
+      } finally {
+        errors.mockRestore();
+        warnings.mockRestore();
+      }
+    });
+  });
+
+  describe("the name is untrusted text", () => {
+    const hostile = `<img src=x onerror=alert(1)> & "AI" <script>1</script>`;
+    const html = renderLinked({ workspaces: [{ id: A, name: hostile, logoUrl: null }, LINKED[1]] });
+    const history = section(html);
+
+    it("is escaped in the heading, never parsed as markup", () => {
+      expect(history).toContain("Historial de &lt;img src=x onerror=alert(1)&gt; &amp; &quot;AI&quot; &lt;script&gt;1&lt;/script&gt;");
+      expect(html).not.toContain("<img src=x");
+      expect(html).not.toContain("<script>1");
+      expect(html).not.toContain("onerror=alert(1)>");
+    });
+
+    it("is not used for any URL or attribute of the section", () => {
+      const attributes = [...history.matchAll(/<[a-z0-9]+\s([^>]*)>/g)].map((match) => match[1]).join(" ");
+      expect(attributes).not.toContain("alert(1)");
+      for (const href of [...history.matchAll(/href="([^"]*)"/g)].map((match) => match[1])) {
+        expect(legacyHrefs).toContain(href);
+      }
+    });
+
+    it("lets a long name wrap instead of stretching the page", () => {
+      const long = renderLinked({ workspaces: [{ id: A, name: "A".repeat(80), logoUrl: null }, LINKED[1]] });
+      expect(section(long)).toContain(`Historial de ${"A".repeat(80)}`);
+      expect(section(long)).toMatch(/<h2 [^>]*class="[^"]*\bmin-w-0\b[^"]*\bbreak-words\b/);
+    });
+  });
+
+  describe("another workspace is active", () => {
+    const html = renderLinked({ activeWorkspaceId: B });
+
+    it("shows no link, no note and no indicator, and leaves the other workspace's page as it was", () => {
+      expectNoHistory(html);
+      expect(html).toMatch(/<h1[^>]*>Marca B<\/h1>/);
+      expect(count(html, ">Activo</span>")).toBe(1);
+      expect(html).toContain('aria-label="Activar AI Growth"');
+      expect(html).toContain("Cargando cuentas conectadas…");
+      expect(html).toContain("Cargando credenciales…");
+    });
+
+    it("does not mark the linked workspace in the list either", () => {
+      const list = html.slice(html.indexOf("Tus espacios de trabajo"));
+      expect(list).not.toContain("Datos existentes");
+      expect(count(list, 'data-slot="badge"')).toBe(1);
+    });
+
+    it("renders exactly the same page as an installation with no link at all", () => {
+      expect(html).toBe(renderLinked({ activeWorkspaceId: B, legacyWorkspaceId: null }));
+    });
+  });
+
+  describe("there is no link", () => {
+    it.each([
+      ["undefined", undefined],
+      ["null", null],
+      ["an empty string", ""],
+    ])("shows nothing when the linked id is %s, even for a workspace named after the history", (_label, legacyWorkspaceId) => {
+      const html = renderLinked({ legacyWorkspaceId });
+      expectNoHistory(html);
+      expect(html).toMatch(/<h1[^>]*>AI Growth<\/h1>/);
+      expect(html).toContain("Cargando cuentas conectadas…");
+    });
+
+    it("matches the page rendered before this prop existed", () => {
+      expect(renderLinked({ legacyWorkspaceId: undefined })).toBe(renderLinked({ legacyWorkspaceId: null }));
+      expect(render({ legacyWorkspaceId: null })).toBe(render());
+    });
+  });
+
+  describe("no active workspace", () => {
+    it("shows nothing even though a linked id came with the data, and still offers «Entrar»", () => {
+      const html = renderLinked({ activeWorkspaceId: null });
+      expectNoHistory(html);
+      expect(html).toMatch(/<h1[^>]*>Elegí un espacio de trabajo<\/h1>/);
+      expect(html).toContain('aria-label="Entrar a AI Growth"');
+      expect(html).not.toContain(">Activo</span>");
+      expect(html).not.toContain("Cuentas conectadas");
+      expect(count(html, 'data-slot="credentials-hint"')).toBe(1);
+    });
+
+    it("shows nothing on the first-workspace screen", () => {
+      const html = render({ workspaces: [], activeWorkspaceId: null, legacyWorkspaceId: A });
+      expectNoHistory(html);
+      expect(html).not.toContain("<aside");
+      expect(count(html, "<input")).toBe(1);
+    });
+  });
+
+  describe("the ids must match exactly and belong to the user's own list", () => {
+    it.each([
+      ["a linked id that is not in the list, with another workspace active", { activeWorkspaceId: B, legacyWorkspaceId: STRANGER }],
+      ["a linked id that is not in the list, with nothing active", { activeWorkspaceId: null, legacyWorkspaceId: STRANGER }],
+      ["an active id that is not in the list, even if it equals the linked one", { activeWorkspaceId: STRANGER, legacyWorkspaceId: STRANGER }],
+      ["surrounding whitespace", { legacyWorkspaceId: ` ${A} ` }],
+      ["a prefix of the id", { legacyWorkspaceId: A.slice(0, 8) }],
+      ["the id with a suffix", { legacyWorkspaceId: `${A}0` }],
+    ])("shows nothing for %s", (_label, props) => {
+      expectNoHistory(renderLinked(props));
+    });
+
+    it("shows nothing when only the letter case differs (ids with letters), in either direction", () => {
+      const LETTERS = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      const workspaces = (id: string) => [{ id, name: "AI Growth", logoUrl: null }, LINKED[1]];
+      // Sanity: the same spelling does link, so the two cases below fail only because of the case.
+      expect(renderLinked({ workspaces: workspaces(LETTERS), activeWorkspaceId: LETTERS, legacyWorkspaceId: LETTERS })).toContain("Historial de AI Growth");
+      expectNoHistory(renderLinked({ workspaces: workspaces(LETTERS), activeWorkspaceId: LETTERS, legacyWorkspaceId: LETTERS.toUpperCase() }));
+      expectNoHistory(renderLinked({ workspaces: workspaces(LETTERS.toUpperCase()), activeWorkspaceId: LETTERS.toUpperCase(), legacyWorkspaceId: LETTERS }));
+    });
+  });
+
+  describe("WorkspacesView and page hand the loader's value down, and only that", () => {
+    it("shows the access from `legacyWorkspaceId` in ready data", () => {
+      const html = renderToStaticMarkup(
+        <WorkspacesView data={{ status: "ready", workspaces: LINKED, activeWorkspaceId: A, legacyWorkspaceId: A }} />,
+      );
+      expect(html).toMatch(/<h2 id="workspace-legacy-heading"[^>]*>Historial de AI Growth<\/h2>/);
+    });
+
+    it("treats a missing or null `legacyWorkspaceId` as no link", () => {
+      expectNoHistory(renderToStaticMarkup(<WorkspacesView data={{ status: "ready", workspaces: LINKED, activeWorkspaceId: A }} />));
+      expectNoHistory(
+        renderToStaticMarkup(<WorkspacesView data={{ status: "ready", workspaces: LINKED, activeWorkspaceId: A, legacyWorkspaceId: null }} />),
+      );
+    });
+
+    it("shows nothing in the fallback states", () => {
+      expectNoHistory(renderToStaticMarkup(<WorkspacesView data={{ status: "unavailable" }} />));
+      expectNoHistory(renderToStaticMarkup(<WorkspacesView data={{ status: "unauthenticated" }} />));
+    });
+
+    const page = async (data: Record<string, unknown>, searchParams: Record<string, string | string[] | undefined> = {}) => {
+      loader.loadWorkspacesPage.mockResolvedValue({ status: "ready", workspaces: LINKED, ...data });
+      return renderToStaticMarkup(await WorkspacesPage({ searchParams: Promise.resolve(searchParams) }));
+    };
+
+    it("renders the access when the loader says the active workspace is the linked one", async () => {
+      expect(await page({ activeWorkspaceId: A, legacyWorkspaceId: A })).toContain("Historial de AI Growth");
+    });
+
+    it("never lets the URL link a workspace or choose which one is active", async () => {
+      const params = { legacyWorkspaceId: A, legacy: A, workspaceId: A, connected: "instagram" };
+      expectNoHistory(await page({ activeWorkspaceId: B }, params));
+      expectNoHistory(await page({ activeWorkspaceId: A }, params));
+      expectNoHistory(await page({ activeWorkspaceId: B, legacyWorkspaceId: A }, params));
+    });
+  });
+
+  it("keeps the overview's keyed siblings unique, with the history wrapper keyed per workspace", () => {
+    const overview = WorkspacesOverview({
+      workspaces: LINKED,
+      activeWorkspaceId: A,
+      legacyWorkspaceId: A,
+      busy: false,
+      pendingId: null,
+      onSelect: () => {},
+      onCreate: () => {},
+      onUploadLogo: async () => {},
+      onConnectionsStale: () => {},
+      connectionsRevision: 0,
+      onCredentialsStale: () => {},
+      onCredentialsSaved: () => {},
+    }) as React.ReactElement<{ children: unknown }>;
+    const children = [overview.props.children].flat(Infinity).filter(isValidElement);
+    const keys = children.map((child) => child.key).filter((key): key is string => key !== null);
+    expect(keys.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.every((key) => key.includes(A))).toBe(true);
+    expect(keys.some((key) => key.startsWith("legacy-accounts:"))).toBe(true);
+  });
+});

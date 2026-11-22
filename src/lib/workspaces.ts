@@ -6,13 +6,17 @@ import { requireWorkspaceUser } from "@/lib/workspace-auth";
 export const ACTIVE_WORKSPACE_COOKIE = "contentos_active_workspace";
 export const workspaceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function listWorkspaces() {
+export async function listWorkspacesForUser() {
   const { id, supabase } = await requireWorkspaceUser();
   const { data, error } = await supabase.from("workspaces")
     .select("id, name, logo_path, created_at, updated_at")
     .eq("owner_id", id).order("created_at");
   if (error) throw new Error("Workspace query failed");
-  return data;
+  return { ownerId: id, workspaces: data };
+}
+
+export async function listWorkspaces() {
+  return (await listWorkspacesForUser()).workspaces;
 }
 
 export async function createWorkspace(name: string) {

@@ -16,6 +16,12 @@ import { WorkspacesOverview } from "./workspaces-overview";
 export type WorkspacesAppProps = {
   workspaces: WorkspaceSummary[];
   activeWorkspaceId: string | null;
+  /**
+   * The user's workspace that the server linked to the history that already existed (resolved there from
+   * the authenticated owner, never from the URL). Only compared with the active one: the access to that
+   * history is shown when, and only when, both are the same id.
+   */
+  legacyWorkspaceId?: string | null;
   /** What the OAuth return left in the URL, already parsed on the server. Untrusted: see `describeCallback`. */
   callback?: OAuthCallback | null;
 };
@@ -25,7 +31,12 @@ export type WorkspacesAppProps = {
  * props; every mutation is "POST, then `router.refresh()`", so the list, the
  * switcher and the logo revision (`?v=`) are always re-read from one place.
  */
-export function WorkspacesApp({ workspaces, activeWorkspaceId, callback: initialCallback = null }: WorkspacesAppProps) {
+export function WorkspacesApp({
+  workspaces,
+  activeWorkspaceId,
+  legacyWorkspaceId = null,
+  callback: initialCallback = null,
+}: WorkspacesAppProps) {
   const router = useRouter();
   // Captured once: the URL is cleaned right after mount, and a later refresh must not bring it back or drop it.
   const [callback, setCallback] = useState<OAuthCallback | null>(initialCallback);
@@ -200,6 +211,7 @@ export function WorkspacesApp({ workspaces, activeWorkspaceId, callback: initial
         <WorkspacesOverview
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
+          legacyWorkspaceId={legacyWorkspaceId}
           busy={busy}
           pendingId={pendingId}
           headingRef={headingRef}

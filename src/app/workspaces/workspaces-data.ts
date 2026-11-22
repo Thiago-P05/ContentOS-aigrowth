@@ -2,9 +2,10 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import type { WorkspaceSummary } from "@/components/workspaces/workspace-model";
+import { resolveLegacyWorkspaceId } from "@/lib/legacy-workspace-binding";
 import { SecurityError } from "@/lib/security-error";
 import { workspaceLogoPath } from "@/lib/workspace-logo";
-import { ACTIVE_WORKSPACE_COOKIE, listWorkspaces, workspaceIdPattern } from "@/lib/workspaces";
+import { ACTIVE_WORKSPACE_COOKIE, listWorkspacesForUser, workspaceIdPattern } from "@/lib/workspaces";
 import type { WorkspacesPageData } from "./workspaces-types";
 
 /**
@@ -55,9 +56,18 @@ export function pickActiveWorkspaceId(workspaces: readonly WorkspaceSummary[], c
  */
 export async function loadWorkspacesPage(): Promise<WorkspacesPageData> {
   try {
-    const workspaces = toWorkspaceSummaries((await listWorkspaces()) ?? []);
+    const { ownerId, workspaces: rows } = await listWorkspacesForUser();
+    const workspaces = toWorkspaceSummaries(rows ?? []);
+    const legacyWorkspaceId = resolveLegacyWorkspaceId(
+      ownerId, workspaces, process.env.ALLOWED_USER_ID, process.env.CONTENTOS_LEGACY_WORKSPACE_ID,
+    );
     const cookieValue = (await cookies()).get(ACTIVE_WORKSPACE_COOKIE)?.value;
-    return { status: "ready", workspaces, activeWorkspaceId: pickActiveWorkspaceId(workspaces, cookieValue) };
+    return {
+      status: "ready",
+      workspaces,
+      activeWorkspaceId: pickActiveWorkspaceId(workspaces, cookieValue) ?? legacyWorkspaceId,
+      ...(legacyWorkspaceId ? { legacyWorkspaceId } : {}),
+    };
   } catch (error) {
     if (error instanceof SecurityError && error.status === 401) return { status: "unauthenticated" };
     console.error("[workspaces] page load failed:", error instanceof Error ? error.name : typeof error);

@@ -247,7 +247,9 @@ async function eventually(check, label, timeout = 4000) {
         assert.match(text, /Nombre\s+Ana Pérez/);
         assert.match(text, /Correo electrónico\s+ana\.perez@example\.com/);
         assert.match(text, /AP/);
-        assert.equal(await page.locator('[role="dialog"] input, [role="dialog"] textarea, [role="dialog"] [type="file"]').count(), 0, "read-only: nothing to edit or upload");
+        assert.equal(await page.locator('[role="dialog"] input:not([type="file"]), [role="dialog"] textarea').count(), 0, "name and email stay read-only: no text fields");
+        assert.equal(await page.locator('[role="dialog"] input[type="file"]').count(), 1, "the only editable thing is the photo, through one native picker");
+        assert.ok(await dialog.getByRole("button", { name: "Subir foto" }).isVisible(), "a visible «Subir foto» button (the profile has no photo)");
         assert.ok(await insideDialog(page), "focus moved into the dialog");
         await shot(ctx, "03-desktop-profile");
         await page.keyboard.press("Escape");

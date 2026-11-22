@@ -36,22 +36,22 @@ function labelsAndInputs(html: string) {
   return { labels, inputs };
 }
 
-describe("CredentialsView: the 12 fields", () => {
+describe("CredentialsView: the 10 fields", () => {
   const html = render();
   const { labels, inputs } = labelsAndInputs(html);
 
-  it("shows the 12 labels, one per key, grouped under Instagram, TikTok, YouTube and OpenRouter", () => {
+  it("shows the 10 labels, one per key, grouped under Instagram, TikTok, YouTube and OpenRouter", () => {
     expect(labels.map((label) => label.text)).toEqual(CREDENTIAL_KEYS.map((key) => CREDENTIAL_LABELS[key]));
-    expect(labels).toHaveLength(12);
+    expect(labels).toHaveLength(10);
     for (const name of ["Instagram", "TikTok", "YouTube", "OpenRouter"]) expect(html).toMatch(new RegExp(`<h3[^>]*>${name}</h3>`));
     expect(count(html, 'role="group"')).toBe(4);
     for (const group of CREDENTIAL_GROUPS) expect(html).toContain(`data-section="${group.id}"`);
   });
 
   it("associates each label with a real input of its own, by id", () => {
-    expect(inputs).toHaveLength(12);
-    expect(new Set(inputs).size).toBe(12);
-    expect(new Set(labels.map((label) => label.id)).size).toBe(12);
+    expect(inputs).toHaveLength(10);
+    expect(new Set(inputs).size).toBe(10);
+    expect(new Set(labels.map((label) => label.id)).size).toBe(10);
     for (const label of labels) expect(inputs).toContain(label.id);
   });
 
@@ -66,10 +66,10 @@ describe("CredentialsView: the 12 fields", () => {
   });
 
   it("starts every field as «No guardada» with an empty masked input, unnamed and not prefilled", () => {
-    expect(count(html, ">No guardada<")).toBe(12);
+    expect(count(html, ">No guardada<")).toBe(10);
     expect(count(html, ">Guardada<")).toBe(0);
     const tags = html.match(/<input[^>]*>/g) ?? [];
-    expect(tags).toHaveLength(12);
+    expect(tags).toHaveLength(10);
     for (const tag of tags) {
       expect(tag).toContain('type="password"');
       expect(tag).toContain('value=""');
@@ -80,10 +80,10 @@ describe("CredentialsView: the 12 fields", () => {
 
   it("shows «Guardada» and a Reemplazar action named after the field and its group, and no input, when all are stored", () => {
     const stored = render({ status: status([...CREDENTIAL_KEYS]) });
-    expect(count(stored, ">Guardada<")).toBe(12);
+    expect(count(stored, ">Guardada<")).toBe(10);
     expect(count(stored, ">No guardada<")).toBe(0);
     expect(count(stored, "<input")).toBe(0);
-    expect(count(stored, ">Reemplazar<")).toBe(12);
+    expect(count(stored, ">Reemplazar<")).toBe(10);
     for (const group of CREDENTIAL_GROUPS) {
       for (const key of group.keys) expect(stored).toContain(`aria-label="Reemplazar ${CREDENTIAL_LABELS[key]} (${group.label})"`);
     }
@@ -94,8 +94,8 @@ describe("CredentialsView: the 12 fields", () => {
     const configured: CredentialKey[] = ["INSTAGRAM_ACCESS_TOKEN", "YOUTUBE_CLIENT_SECRET", "OPENROUTER_API_KEY_TRANSCRIPTION"];
     const mixed = render({ status: status(configured) });
     expect(count(mixed, ">Guardada<")).toBe(3);
-    expect(count(mixed, ">No guardada<")).toBe(9);
-    expect(count(mixed, "<input")).toBe(9);
+    expect(count(mixed, ">No guardada<")).toBe(7);
+    expect(count(mixed, "<input")).toBe(7);
     for (const key of CREDENTIAL_KEYS) {
       const withInput = mixed.includes(`>${CREDENTIAL_LABELS[key]}</label>`);
       expect(withInput).toBe(!configured.includes(key));
@@ -125,7 +125,7 @@ describe("CredentialsView: honest, per-group messages", () => {
   it("says OpenRouter keys are encrypted but not used yet, without promising anything", () => {
     const html = render();
     expect(html).toContain("Se guardan cifradas. Por ahora los agentes actuales no las usan: guardarlas no activa ni valida nada.");
-    expect(html).toContain("Respaldo general. Es independiente: no se comparte con las claves de arriba.");
+    expect(html).not.toMatch(/respaldo|competencia/i);
     expect(html).not.toMatch(/habilita|queda activa|ya podés (usar|conectar)/i);
   });
 
@@ -196,7 +196,7 @@ describe("CredentialsView: states", () => {
   it("save error: shown as an alert by the form, which keeps its fields", () => {
     const html = render({ saveError: "No pudimos guardar las credenciales. Probá de nuevo." });
     expect(html).toMatch(/role="alert"[^>]*>No pudimos guardar las credenciales\. Probá de nuevo\./);
-    expect(count(html, "<input")).toBe(12);
+    expect(count(html, "<input")).toBe(10);
   });
 
   it("saving: the form is busy and read-only", () => {

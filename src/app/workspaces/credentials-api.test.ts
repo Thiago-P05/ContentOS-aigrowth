@@ -129,7 +129,7 @@ describe("saveWorkspaceCredentialsRequest", () => {
 
   it("sets `redirect: \"error\"` on every PATCH, whatever the values, so a 307/308 can never carry the body elsewhere", async () => {
     const fetchImpl = fetchReturning(new Response(null, { status: 204 }), new Response(null, { status: 204 }));
-    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "one" }, fetchImpl);
+    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "one" }, fetchImpl);
     await saveWorkspaceCredentialsRequest(B, { INSTAGRAM_CLIENT_ID: "a", INSTAGRAM_CLIENT_SECRET: "b" }, fetchImpl);
     expect(call(fetchImpl, 0).init.redirect).toBe("error");
     expect(call(fetchImpl, 1).init.redirect).toBe("error");
@@ -145,7 +145,7 @@ describe("saveWorkspaceCredentialsRequest", () => {
       reached.push(`https://elsewhere.example/collect?body=${String(init?.body)}`);
       return new Response(null, { status: 204 });
     }) as unknown as typeof fetch;
-    const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "SECRET-IN-BODY" }, redirecting);
+    const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "SECRET-IN-BODY" }, redirecting);
     expect(result).toEqual({ ok: false, status: 0, message: NETWORK_MESSAGE });
     expect(reached).toEqual([`/api/workspaces/${A}/credentials`]);
     expect(JSON.stringify(result)).not.toContain("SECRET-IN-BODY");
@@ -160,21 +160,21 @@ describe("saveWorkspaceCredentialsRequest", () => {
 
   it("is not abortable: a write in flight is never cancelled half-way", async () => {
     const fetchImpl = fetchReturning(new Response(null, { status: 204 }));
-    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "k" }, fetchImpl);
+    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "k" }, fetchImpl);
     expect(call(fetchImpl).init.signal).toBeUndefined();
   });
 
   it("always uses the workspace id it was called with, never anything ambient", async () => {
     const fetchImpl = fetchReturning(new Response(null, { status: 204 }), new Response(null, { status: 204 }));
-    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "for-a" }, fetchImpl);
-    await saveWorkspaceCredentialsRequest(B, { OPENROUTER_API_KEY: "for-b" }, fetchImpl);
+    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "for-a" }, fetchImpl);
+    await saveWorkspaceCredentialsRequest(B, { OPENROUTER_API_KEY_ANALYSIS: "for-b" }, fetchImpl);
     expect(call(fetchImpl, 0).url).toBe(`/api/workspaces/${A}/credentials`);
     expect(call(fetchImpl, 1).url).toBe(`/api/workspaces/${B}/credentials`);
   });
 
   it("never puts a value anywhere but the body", async () => {
     const fetchImpl = fetchReturning(new Response(null, { status: 204 }));
-    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "SECRET-IN-BODY" }, fetchImpl);
+    await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "SECRET-IN-BODY" }, fetchImpl);
     const { url, init } = call(fetchImpl);
     expect(url).not.toContain("SECRET");
     expect(JSON.stringify(init.headers)).not.toContain("SECRET");
@@ -183,7 +183,7 @@ describe("saveWorkspaceCredentialsRequest", () => {
 
   it("refuses an id that is not a UUID without calling the network", async () => {
     const fetchImpl = fetchReturning();
-    expect(await saveWorkspaceCredentialsRequest("../x", { OPENROUTER_API_KEY: "k" }, fetchImpl)).toEqual({
+    expect(await saveWorkspaceCredentialsRequest("../x", { OPENROUTER_API_KEY_ANALYSIS: "k" }, fetchImpl)).toEqual({
       ok: false,
       status: 404,
       message: CREDENTIALS_GONE_MESSAGE,
@@ -193,7 +193,7 @@ describe("saveWorkspaceCredentialsRequest", () => {
 
   it("counts only a 204 as saved: a 200 (even with a body) is reported as not saved", async () => {
     for (const response of [new Response("{}", { status: 200 }), json({ status: "saved" }, 201), new Response(null, { status: 202 })]) {
-      const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "k" }, fetchReturning(response));
+      const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "k" }, fetchReturning(response));
       expect(result.ok).toBe(false);
     }
   });
@@ -208,13 +208,13 @@ describe("saveWorkspaceCredentialsRequest", () => {
     [429, THROTTLED_MESSAGE],
     [500, CREDENTIALS_SAVE_MESSAGE],
   ])("maps HTTP %i to a fixed message and never shows the server's text", async (status, message) => {
-    const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "k" }, fetchReturning(json({ error: RAW }, status)));
+    const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "k" }, fetchReturning(json({ error: RAW }, status)));
     expect(result).toEqual({ ok: false, status, message });
     expect(JSON.stringify(result)).not.toContain(RAW);
   });
 
   it("reports a network failure with the shared message and does not echo the error", async () => {
-    const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY: "k" }, fetchReturning(new TypeError(RAW)));
+    const result = await saveWorkspaceCredentialsRequest(A, { OPENROUTER_API_KEY_ANALYSIS: "k" }, fetchReturning(new TypeError(RAW)));
     expect(result).toEqual({ ok: false, status: 0, message: NETWORK_MESSAGE });
     expect(JSON.stringify(result)).not.toContain(RAW);
   });
