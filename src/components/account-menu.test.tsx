@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { AccountAvatar as AvatarFromFile } from "./account-avatar";
 import { AccountAvatar, AccountMenu } from "./account-menu";
 import { MIN_PASSWORD_LENGTH, submitPasswordChange, validatePasswordValues } from "./account-password-dialog";
+import { AccountProfileDetails, PROFILE_LOAD_ERROR, PROFILE_NO_EMAIL } from "./account-profile-dialog";
 import { AccountProfileProvider, accountInitials, parseAccountProfile, safeAvatarUrl } from "./account-profile";
 
 describe("parseAccountProfile", () => {
@@ -58,6 +60,53 @@ describe("AccountAvatar (SSR)", () => {
   it("shows «?» without a profile", () => {
     expect(renderToStaticMarkup(<AccountAvatar name={null} avatarUrl={null} />)).toContain(">?<");
   });
+
+  it("is still exported by the menu, now living in its own file", () => {
+    expect(AccountAvatar).toBe(AvatarFromFile);
+  });
+});
+
+describe("AccountProfileDetails (SSR)", () => {
+  const ready = (profile: { name: string; email: string | null; avatarUrl: string | null }) =>
+    renderToStaticMarkup(<AccountProfileDetails state={{ status: "ready", profile }} onRetry={() => {}} />);
+
+  it("shows initials, name and email as labelled terms, read-only", () => {
+    const html = ready({ name: "Ana Pérez", email: "ana@example.com", avatarUrl: null });
+    expect(html).toContain('data-slot="account-profile-details"');
+    expect(html).toContain(">AP<");
+    expect(html).toMatch(/<dt[^>]*>Nombre<\/dt><dd[^>]*>Ana Pérez<\/dd>/);
+    expect(html).toMatch(/<dt[^>]*>Correo electrónico<\/dt><dd[^>]*>ana@example\.com<\/dd>/);
+    for (const control of ["<input", "<textarea", "<button", 'type="file"', "<form"]) expect(html).not.toContain(control);
+  });
+
+  it("says so when the account has no email, instead of leaving a blank", () => {
+    const html = ready({ name: "Ana", email: null, avatarUrl: null });
+    expect(html).toContain(PROFILE_NO_EMAIL);
+    expect(html).not.toContain("null");
+  });
+
+  it("keeps the initials in the markup even with a photo URL (the image only replaces them once loaded)", () => {
+    const html = ready({ name: "Ana Pérez", email: null, avatarUrl: "https://cdn.example.com/a.png" });
+    expect(html).toContain(">AP<");
+    expect(html).not.toContain("<img");
+  });
+
+  it("announces loading politely and offers nothing to click", () => {
+    const html = renderToStaticMarkup(<AccountProfileDetails state={{ status: "loading", profile: null }} onRetry={() => {}} />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("Cargando tu perfil…");
+    expect(html).not.toContain("<button");
+  });
+
+  it("reports a failure as an alert with a retry, never as an empty profile", () => {
+    const html = renderToStaticMarkup(<AccountProfileDetails state={{ status: "error", profile: null }} onRetry={() => {}} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(PROFILE_LOAD_ERROR);
+    expect(html).toContain(">Reintentar</button>");
+    expect(html).not.toContain("<dl");
+    expect(html).not.toContain("Mi cuenta");
+  });
 });
 
 describe("AccountMenu (SSR)", () => {
@@ -85,11 +134,13 @@ describe("AccountMenu (SSR)", () => {
     expect(html).toContain('title="Mi cuenta"');
   });
 
-  it("keeps the menu closed and the password dialog unmounted", () => {
+  it("keeps the menu closed and both dialogs unmounted", () => {
     const html = render();
     expect(html).not.toContain('role="menu"');
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain("Cambiar contraseña");
+    expect(html).not.toContain("Ver perfil");
+    expect(html).not.toContain("Tu perfil");
   });
 
   it("requires its provider", () => {

@@ -1,8 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Avatar as AvatarPrimitive } from "radix-ui";
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -12,39 +11,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/workspaces/workspace-menu";
+import { AccountAvatar } from "./account-avatar";
 import { ChangePasswordDialog } from "./account-password-dialog";
-import { FALLBACK_ACCOUNT_NAME, accountInitials, useAccountProfile } from "./account-profile";
+import { AccountProfileDialog } from "./account-profile-dialog";
+import { FALLBACK_ACCOUNT_NAME, useAccountProfile } from "./account-profile";
 
-export function AccountAvatar({
-  name,
-  avatarUrl,
-  className,
-}: {
-  name: string | null;
-  avatarUrl: string | null;
-  className?: string;
-}) {
-  return (
-    <AvatarPrimitive.Root
-      data-slot="account-avatar"
-      className={cn(
-        "relative flex size-7 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-surface-elevated text-[11px] font-medium text-foreground ring-1 ring-foreground/10",
-        className,
-      )}
-    >
-      {avatarUrl ? (
-        // Rendered straight from the validated HTTPS URL: no proxy, and no Referer sent to the image host.
-        <AvatarPrimitive.Image
-          src={avatarUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="aspect-square size-full object-cover"
-        />
-      ) : null}
-      <AvatarPrimitive.Fallback aria-hidden="true">{accountInitials(name)}</AvatarPrimitive.Fallback>
-    </AvatarPrimitive.Root>
-  );
-}
+export { AccountAvatar };
+
+type AccountDialog = "profile" | "password";
 
 export type AccountMenuProps = {
   /** `sidebar`: avatar + name filling the footer. `compact`: avatar only, for mobile headers. */
@@ -53,15 +27,26 @@ export type AccountMenuProps = {
 };
 
 /**
- * Account entry point: profile photo and name that open a menu with the user's identity,
- * «Cambiar contraseña» and «Salir». Logout stays a POST form; it is never triggered by a GET.
- * The menu keeps working (password and logout) when the profile could not be loaded.
+ * Account entry point: profile photo and name that open a menu with the user's identity and the
+ * explicit actions «Ver perfil», «Cambiar contraseña» and «Salir». Logout stays a POST form; it is
+ * never triggered by a GET. The menu keeps working (profile dialog, password and logout) when the
+ * profile could not be loaded: the dialog then offers to retry.
  */
 export function AccountMenu({ variant = "sidebar", className }: AccountMenuProps) {
   const { status, profile, reload } = useAccountProfile();
-  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [dialog, setDialog] = useState<AccountDialog | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
+
+  const openDialog = (next: AccountDialog) => {
+    openingDialog.current = true;
+    setDialog(next);
+  };
+  // Focus goes to the dialog while it opens; when it closes it comes back to the menu trigger.
+  const restoreTriggerFocus = (event: Event) => {
+    event.preventDefault();
+    triggerRef.current?.focus();
+  };
 
   const compact = variant === "compact";
   const name = profile?.name ?? FALLBACK_ACCOUNT_NAME;
@@ -70,7 +55,7 @@ export function AccountMenu({ variant = "sidebar", className }: AccountMenuProps
 
   return (
     <>
-      {/* modal={false}: the password dialog opens right after the menu closes (same handoff as the workspace switcher). */}
+      {/* modal={false}: the dialogs open right after the menu closes (same handoff as the workspace switcher). */}
       <DropdownMenu
         modal={false}
         onOpenChange={(open) => {
@@ -128,12 +113,11 @@ export function AccountMenu({ variant = "sidebar", className }: AccountMenuProps
           </div>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem
-              onSelect={() => {
-                openingDialog.current = true;
-                setPasswordOpen(true);
-              }}
-            >
+            <DropdownMenuItem onSelect={() => openDialog("profile")}>
+              <UserRound aria-hidden="true" className="text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">Ver perfil</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openDialog("password")}>
               <KeyRound aria-hidden="true" className="text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">Cambiar contraseña</span>
             </DropdownMenuItem>
@@ -150,13 +134,15 @@ export function AccountMenu({ variant = "sidebar", className }: AccountMenuProps
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <AccountProfileDialog
+        open={dialog === "profile"}
+        onOpenChange={(open) => setDialog(open ? "profile" : null)}
+        onCloseAutoFocus={restoreTriggerFocus}
+      />
       <ChangePasswordDialog
-        open={passwordOpen}
-        onOpenChange={setPasswordOpen}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          triggerRef.current?.focus();
-        }}
+        open={dialog === "password"}
+        onOpenChange={(open) => setDialog(open ? "password" : null)}
+        onCloseAutoFocus={restoreTriggerFocus}
       />
     </>
   );

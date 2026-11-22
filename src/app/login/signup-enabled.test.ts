@@ -15,9 +15,12 @@ describe("isSignupEnabled", () => {
     expect(isSignupEnabled({ ALLOWED_USER_ID: "abc", CONTENTOS_ENABLE_SIGNUP: "TRUE" })).toBe(false);
   });
 
-  it("is open when explicitly enabled, even with an allowlist", () => {
-    expect(isSignupEnabled({ ALLOWED_USER_ID: "abc", CONTENTOS_ENABLE_SIGNUP: "true" })).toBe(true);
-    expect(isSignupEnabled({ ALLOWED_USER_EMAIL: "a@b.co", CONTENTOS_ENABLE_SIGNUP: "true" })).toBe(true);
+  it("requires a valid owner UUID when explicitly enabled with a legacy allowlist", () => {
+    expect(isSignupEnabled({ ALLOWED_USER_ID: "abc", CONTENTOS_ENABLE_SIGNUP: "true" })).toBe(false);
+    expect(isSignupEnabled({ ALLOWED_USER_EMAIL: "a@b.co", CONTENTOS_ENABLE_SIGNUP: "true" })).toBe(false);
+    expect(isSignupEnabled({ ALLOWED_USER_ID: "12345678-1234-4234-8234-123456789ABC", CONTENTOS_ENABLE_SIGNUP: "true" })).toBe(false);
+    expect(isSignupEnabled({ ALLOWED_USER_EMAIL: "a@b.co", ALLOWED_USER_ID: " 12345678-1234-4234-8234-123456789abc ", CONTENTOS_ENABLE_SIGNUP: "true" })).toBe(true);
+    expect(isSignupEnabled({ CONTENTOS_ENABLE_SIGNUP: "false" })).toBe(true);
   });
 
   it("reads process.env by default", () => {

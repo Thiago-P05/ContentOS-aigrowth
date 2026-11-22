@@ -27,6 +27,21 @@ export const CREDENTIALS_SECTION_ID = "workspace-credentials";
 export const CREDENTIALS_HEADING_ID = "workspace-credentials-heading";
 export const CREDENTIALS_HREF = `#${CREDENTIALS_HEADING_ID}`;
 
+/**
+ * The legacy dashboard links here (`/workspaces#workspace-credentials-heading`). Without an active
+ * workspace the section does not exist yet, so the hash points at nothing until the user creates or
+ * enters one. When that happens, and the hash is still the credentials one, focus should follow the
+ * user to the section they came for. Never true on first render (nothing changed) and never when
+ * the active workspace was already there: then the browser has already handled the hash.
+ */
+export function shouldFocusCredentialsAfterActivation(
+  previousActiveId: string | null,
+  activeId: string | null,
+  hash: string,
+): boolean {
+  return previousActiveId === null && activeId !== null && hash === CREDENTIALS_HREF;
+}
+
 /** One label per key. A `Record` so adding a key to `CREDENTIAL_KEYS` fails the typecheck until it has one. */
 export const CREDENTIAL_LABELS: Record<CredentialKey, string> = {
   INSTAGRAM_CLIENT_ID: "Client ID de Instagram",

@@ -20,7 +20,8 @@ vi.mock("react", async (importOriginal) => ({
   },
 }));
 
-import { AppShell, isWorkspaceFlowPath } from "./app-shell";
+import { CREDENTIALS_HREF } from "@/app/workspaces/credentials-model";
+import { AppShell, CREDENTIALS_LINK_HREF, isWorkspaceFlowPath } from "./app-shell";
 
 const LEGACY_HREFS = ["/dashboard", "/content", "/calendar", "/scripts", "/audience", "/agents", "/account"];
 
@@ -104,6 +105,75 @@ describe("AppShell sidebar", () => {
 
     expect(nav.prefetch).toHaveBeenCalledTimes(LEGACY_HREFS.length);
     for (const href of LEGACY_HREFS) expect(nav.prefetch).toHaveBeenCalledWith(href);
+  });
+});
+
+describe("AppShell credentials entry (legacy owner)", () => {
+  const shell = () =>
+    renderToStaticMarkup(
+      <AppShell>
+        <p>contenido</p>
+      </AppShell>,
+    );
+  const tagOf = (html: string, slot: string) => html.match(new RegExp(`<a [^>]*data-slot="${slot}"[^>]*>`))?.[0] ?? "";
+
+  it("points at the credentials heading of /workspaces, the same anchor the workspace page exposes", () => {
+    expect(CREDENTIALS_LINK_HREF).toBe(`/workspaces${CREDENTIALS_HREF}`);
+    expect(CREDENTIALS_LINK_HREF).toBe("/workspaces#workspace-credentials-heading");
+  });
+
+  it("adds a visible «Credenciales» item to the desktop sidebar, ahead of Settings, as a plain anchor", () => {
+    const sidebar = sidebarMarkup();
+    const tag = tagOf(sidebar, "legacy-credentials-link");
+    expect(tag).toContain(`href="${CREDENTIALS_LINK_HREF}"`);
+    expect(sidebar).toMatch(/data-slot="legacy-credentials-link"[^>]*>.*?<span>Credenciales<\/span><\/a>/);
+    expect(sidebar.indexOf("legacy-credentials-link")).toBeLessThan(sidebar.indexOf('href="/account"'));
+    expect(sidebar.indexOf("System")).toBeLessThan(sidebar.indexOf("legacy-credentials-link"));
+    // The icon is decoration: the visible label is the accessible name.
+    expect(sidebar.slice(sidebar.indexOf("legacy-credentials-link"))).toMatch(/^[^]*?<svg[^>]*aria-hidden="true"/);
+  });
+
+  it("gives small screens a labelled link in the header, which only exists below lg", () => {
+    const html = shell();
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    const tag = tagOf(header, "legacy-credentials-mobile-link");
+    expect(tag).toContain(`href="${CREDENTIALS_LINK_HREF}"`);
+    expect(header).toMatch(/data-slot="legacy-credentials-mobile-link"[^>]*>.*?Credenciales<\/a>/);
+    // Button asChild puts its classes on the anchor itself.
+    expect(tag).toContain("lg:hidden");
+    expect(tag).toContain("h-10");
+    // Before the theme toggle and the account menu, so it is the first thing in the header.
+    expect(header.indexOf("legacy-credentials-mobile-link")).toBeLessThan(header.indexOf('aria-label="Cambiar a modo'));
+    expect(header.indexOf("legacy-credentials-mobile-link")).toBeLessThan(header.indexOf('data-slot="account-menu-trigger"'));
+  });
+
+  it("does not turn the mobile bottom bar into eight tabs", () => {
+    const html = shell();
+    const bottom = html.slice(html.lastIndexOf('<nav class="fixed'));
+    expect(bottom).toContain("grid-cols-7");
+    expect(bottom).not.toContain("Credenciales");
+    expect(bottom).not.toContain("/workspaces");
+    expect(bottom.split("<a ").length - 1).toBe(LEGACY_HREFS.length);
+  });
+
+  it("never prefetches the workspace flow from the legacy dashboard", () => {
+    shell();
+    expect(nav.prefetch).not.toHaveBeenCalledWith(CREDENTIALS_LINK_HREF);
+    expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces");
+  });
+
+  it("is not active on any legacy page and not offered inside the workspace flow", () => {
+    expect(sidebarMarkup()).not.toMatch(/data-slot="legacy-credentials-link"[^>]*aria-current/);
+    nav.pathname = "/workspaces";
+    const html = shell();
+    expect(html).not.toContain("legacy-credentials");
+    expect(html).toBe("<p>contenido</p>");
+  });
+
+  it("keeps the account menu entry points next to it", () => {
+    const html = shell();
+    expect(html.split('data-slot="account-menu-trigger"').length - 1).toBe(2);
+    expect(html).toContain('aria-label="Cambiar a modo oscuro"');
   });
 });
 

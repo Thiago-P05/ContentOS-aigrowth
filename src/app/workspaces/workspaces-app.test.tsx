@@ -276,19 +276,34 @@ describe("WorkspacesApp: credentials section and its navigation", () => {
     expect(count(html, "<main")).toBe(1);
   });
 
-  it("offers neither the section, the link nor the shortcut without an active workspace", () => {
+  it("offers neither the section, the link nor the shortcut without an active workspace, but explains how to get to it", () => {
     const none = render({ activeWorkspaceId: null });
-    expect(none).not.toContain("Credenciales");
+    expect(none).not.toContain(">Credenciales<");
     expect(none).not.toContain("workspace-credentials");
     expect(none).not.toContain("credentials-shortcut");
     expect(none).not.toContain("credentials-nav-link");
     expect(none).not.toContain("Cargando credenciales");
+    expect(count(none, 'data-slot="credentials-hint"')).toBe(1);
+    expect(none).toContain("Las credenciales se cargan dentro de cada espacio de trabajo. Entrá a uno de la lista");
+    // Explains only: nothing is selected, nothing is created.
+    expect(none).toMatch(/<h1[^>]*>Elegí un espacio de trabajo<\/h1>/);
+    expect(none).not.toContain(">Activo</span>");
   });
 
-  it("offers nothing of it on the first-workspace screen", () => {
+  it("offers nothing of the section on the first-workspace screen, only the explanation, and still creates nothing by itself", () => {
     const first = render({ workspaces: [], activeWorkspaceId: null });
-    expect(first).not.toContain("Credenciales");
+    expect(first).not.toContain(">Credenciales<");
     expect(first).not.toContain("workspace-credentials");
+    expect(count(first, 'data-slot="credentials-hint"')).toBe(1);
+    expect(first).toContain("Cuando crees el primero, la sección va a aparecer en esta página.");
+    // The only way to create is still the form the user submits.
+    expect(count(first, "<input")).toBe(1);
+    expect(count(first, "<form")).toBe(2);
+    expect(count(first, "<h1")).toBe(1);
+  });
+
+  it("does not show the explanation once a workspace is active", () => {
+    expect(count(render(), 'data-slot="credentials-hint"')).toBe(0);
   });
 
   it("adds no legacy link, no sync wording and no raw credential key names", () => {

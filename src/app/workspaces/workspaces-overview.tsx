@@ -60,6 +60,12 @@ export function WorkspacesOverview({
         <p className="text-sm text-muted-foreground">
           {active ? "Este es tu espacio de trabajo activo." : "Elegí con cuál querés trabajar ahora."}
         </p>
+        {active ? null : (
+          // Nothing is chosen for the user: credentials belong to a workspace, so say how to get to them.
+          <p data-slot="credentials-hint" className="text-sm text-muted-foreground">
+            Las credenciales se cargan dentro de cada espacio de trabajo. Entrá a uno de la lista y la sección va a aparecer en esta página.
+          </p>
+        )}
         {active ? (
           // The sidebar (with its «Credenciales» link) only exists from `lg`: on smaller screens this is the way in.
           <div className="mt-2 lg:hidden">

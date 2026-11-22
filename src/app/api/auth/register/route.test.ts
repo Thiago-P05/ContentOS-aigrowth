@@ -27,16 +27,28 @@ describe("registration", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
   it("requires same origin and opt-in for legacy installations", async () => {
-    expect((await POST(request({ email: "a@b.com", password: "12345678" }, "https://evil.test"))).status).toBe(403);
+    const crossOrigin = await POST(request({ email: "a@b.com", password: "12345678" }, "https://evil.test"));
+    expect(crossOrigin.status).toBe(403);
+    expect(crossOrigin.headers.get("cache-control")).toBe("no-store");
     vi.stubEnv("ALLOWED_USER_EMAIL", "owner@example.com");
+    for (const flag of ["", "false", "TRUE", "true"]) {
+      vi.stubEnv("CONTENTOS_ENABLE_SIGNUP", flag);
+      const response = await POST(request({ email: "a@b.com", password: "12345678" }));
+      expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+    vi.stubEnv("ALLOWED_USER_ID", "invalid");
     expect((await POST(request({ email: "a@b.com", password: "12345678" }))).status).toBe(403);
     expect(mocks.signUp).not.toHaveBeenCalled();
   });
   it("returns confirmation required and a canonical callback", async () => {
-    vi.stubEnv("ALLOWED_USER_ID", "legacy");
+    vi.stubEnv("ALLOWED_USER_EMAIL", "owner@example.com");
+    vi.stubEnv("ALLOWED_USER_ID", "12345678-1234-4234-8234-123456789abc");
     vi.stubEnv("CONTENTOS_ENABLE_SIGNUP", "true");
     mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
     const response = await POST(request({ email: "a@b.com", password: "12345678", next: "//evil.test" }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({ status: "confirmation_required", next: "/workspaces" });
     expect(mocks.signUp.mock.calls[0][0].options.emailRedirectTo).toBe("http://localhost:3000/auth/callback?next=%2Fworkspaces");
   });
@@ -46,7 +58,35 @@ describe("registration", () => {
     expect(await response.json()).toEqual({ status: "signed_in", next: "/workspaces" });
     expect(response.headers.get("set-cookie")).toContain("sb-test-auth-token=session");
   });
-  it("rejects short passwords", async () => {
-    expect((await POST(request({ email: "a@b.com", password: "short" }))).status).toBe(400);
+  it("rejects invalid and oversized payloads without invoking Supabase", async () => {
+    const inputs = [
+      request({ email: "a@b.com", password: "short" }),
+      request({ email: "bad", password: "12345678" }),
+      request({ email: "a@b.com", password: "x".repeat(1025) }),
+      request({ email: "a@b.com", password: "12345678", extra: "é".repeat(3000) }),
+      new NextRequest("http://localhost:3000/api/auth/register", {
+        method: "POST", headers: { origin: "http://localhost:3000", "content-length": "2" },
+        body: "x".repeat(5000),
+      }),
+      new NextRequest("http://localhost:3000/api/auth/register", {
+        method: "POST", headers: { origin: "http://localhost:3000" }, body: "{",
+      }),
+    ];
+    for (const input of inputs) {
+      const response = await POST(input);
+      expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(mocks.signUp).not.toHaveBeenCalled();
+  });
+  it("does not cache Supabase failures or configuration failures", async () => {
+    mocks.signUp.mockResolvedValue({ data: null, error: new Error("failure") });
+    let response = await POST(request({ email: "a@b.com", password: "12345678" }));
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    vi.stubEnv("APP_URL", "not a url");
+    response = await POST(request({ email: "a@b.com", password: "12345678" }));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });

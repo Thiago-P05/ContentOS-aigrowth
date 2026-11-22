@@ -11,6 +11,7 @@ import {
   markSaved,
   oauthPairState,
   parseCredentialStatus,
+  shouldFocusCredentialsAfterActivation,
   toCredentialValues,
 } from "./credentials-model";
 
@@ -280,5 +281,30 @@ describe("toCredentialValues, markSaved, affectsConnectionProviders", () => {
     }
     expect(affectsConnectionProviders([])).toBe(false);
     expect(affectsConnectionProviders(["OPENROUTER_API_KEY", "TIKTOK_CLIENT_SECRET"])).toBe(true);
+  });
+});
+
+describe("shouldFocusCredentialsAfterActivation", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+
+  it("follows the user to the section when they arrived through the credentials link and a workspace just became active", () => {
+    expect(shouldFocusCredentialsAfterActivation(null, A, CREDENTIALS_HREF)).toBe(true);
+  });
+
+  it("does nothing on first render, when nothing changed, or when the browser already handled the hash", () => {
+    expect(shouldFocusCredentialsAfterActivation(null, null, CREDENTIALS_HREF)).toBe(false);
+    expect(shouldFocusCredentialsAfterActivation(A, A, CREDENTIALS_HREF)).toBe(false);
+  });
+
+  it("does not steal focus when the user switches workspace or deactivates one", () => {
+    expect(shouldFocusCredentialsAfterActivation(A, B, CREDENTIALS_HREF)).toBe(false);
+    expect(shouldFocusCredentialsAfterActivation(A, null, CREDENTIALS_HREF)).toBe(false);
+  });
+
+  it("only reacts to exactly the credentials hash", () => {
+    for (const hash of ["", "#", "#workspace-credentials", "#workspace-credentials-heading2", "#WORKSPACE-CREDENTIALS-HEADING", "?x=1"]) {
+      expect(shouldFocusCredentialsAfterActivation(null, A, hash)).toBe(false);
+    }
   });
 });

@@ -4,8 +4,10 @@ import {
   CalendarDays,
   FolderKanban,
   FileText,
+  KeyRound,
   LayoutDashboard,
   Moon,
+  type LucideIcon,
   PanelRightClose,
   PanelRightOpen,
   Puzzle,
@@ -20,8 +22,26 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
 import { AccountMenu } from "@/components/account-menu";
 import { AccountProfileProvider } from "@/components/account-profile";
+import { Button } from "@/components/ui/button";
 
-const NAV_SECTIONS = [
+type NavItem = { href: string; label: string; icon: LucideIcon; isActive: (pathname: string) => boolean };
+type NavSection = {
+  title: string;
+  /** Adds the «Credenciales» entry (a link to the workspace flow, not a legacy section) ahead of the items. */
+  credentialsLink?: boolean;
+  items: NavItem[];
+};
+
+/**
+ * Credentials belong to a workspace and are loaded in the workspace flow, which the legacy dashboard
+ * never reaches by itself. The anchor is the heading of that section (`CREDENTIALS_HREF` in
+ * `app/workspaces/credentials-model.ts`; a test keeps both in sync). It is a plain anchor on purpose:
+ * `/workspaces` renders its own chrome, so this is a full page load that lands on the heading, and
+ * the route is not prefetched (it reads the user's workspaces).
+ */
+export const CREDENTIALS_LINK_HREF = "/workspaces#workspace-credentials-heading";
+
+const NAV_SECTIONS: NavSection[] = [
   {
     title: "Platform",
     items: [
@@ -70,6 +90,7 @@ const NAV_SECTIONS = [
   },
   {
     title: "System",
+    credentialsLink: true,
     items: [
       {
         href: "/account",
@@ -178,6 +199,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {section.title}
               </div>
               <ul className="space-y-0">
+                {section.credentialsLink ? (
+                  <li>
+                    <a
+                      href={CREDENTIALS_LINK_HREF}
+                      data-slot="legacy-credentials-link"
+                      className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
+                    >
+                      <KeyRound className="size-4 shrink-0" aria-hidden="true" />
+                      <span>Credenciales</span>
+                    </a>
+                  </li>
+                ) : null}
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = item.isActive(pathname);
@@ -215,6 +248,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top header */}
         <header className="flex h-14 shrink-0 items-center border-b border-border bg-background px-4">
+          {/* Below lg the sidebar is gone and the bottom bar is full: this is the way in to the credentials. */}
+          <Button asChild variant="outline" size="lg" className="h-10 lg:hidden">
+            <a href={CREDENTIALS_LINK_HREF} data-slot="legacy-credentials-mobile-link">
+              <KeyRound data-icon="inline-start" aria-hidden="true" />
+              Credenciales
+            </a>
+          </Button>
           {sidebarHidden ? (
             <button
               type="button"

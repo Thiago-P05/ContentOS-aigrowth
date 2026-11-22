@@ -7,7 +7,7 @@ import type { WorkspaceSummary } from "@/components/workspaces/workspace-model";
 import type { CredentialKey } from "@/lib/workspace-credential-types";
 import { CallbackNotice } from "./callback-notice";
 import { OAUTH_CALLBACK_PARAMS, describeCallback, type OAuthCallback } from "./connections-model";
-import { affectsConnectionProviders } from "./credentials-model";
+import { CREDENTIALS_HEADING_ID, affectsConnectionProviders, shouldFocusCredentialsAfterActivation } from "./credentials-model";
 import { NewWorkspaceDialog } from "./new-workspace-dialog";
 import { activateWorkspaceRequest, createWorkspaceRequest, uploadWorkspaceLogoRequest } from "./workspaces-api";
 import { WorkspaceOnboardingFrame, WorkspaceShell } from "./workspace-shell";
@@ -41,6 +41,7 @@ export function WorkspacesApp({ workspaces, activeWorkspaceId, callback: initial
   const openerRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousCount = useRef(workspaces.length);
+  const previousActiveId = useRef(activeWorkspaceId);
 
   // `submitting` covers the POSTs, `isRefreshing` the re-render that follows: the UI
   // never goes idle between them, which is what prevents a double create.
@@ -53,6 +54,17 @@ export function WorkspacesApp({ workspaces, activeWorkspaceId, callback: initial
     if (previousCount.current === 0 && workspaces.length > 0) headingRef.current?.focus();
     previousCount.current = workspaces.length;
   }, [workspaces.length]);
+
+  // Arrived through «Credenciales» (legacy dashboard) without an active workspace: the section did not
+  // exist, so the hash had no target. Once the user creates or enters one, follow them to it. Declared
+  // after the effect above so, when both apply (first workspace), this focus is the one that stays.
+  useEffect(() => {
+    const previous = previousActiveId.current;
+    previousActiveId.current = activeWorkspaceId;
+    if (shouldFocusCredentialsAfterActivation(previous, activeWorkspaceId, window.location.hash)) {
+      document.getElementById(CREDENTIALS_HEADING_ID)?.focus();
+    }
+  }, [activeWorkspaceId]);
 
   // The OAuth return parameters are consumed once: strip them so a reload, a refresh or the back
   // button can never replay the notice. The native History API is integrated with the Next router.
@@ -157,7 +169,13 @@ export function WorkspacesApp({ workspaces, activeWorkspaceId, callback: initial
   if (workspaces.length === 0) {
     return (
       <WorkspaceOnboardingFrame>
-        <WorkspaceOnboarding mode="first" onSubmit={handleCreate} isSubmitting={busy} errorMessage={createError} />
+        <div className="flex w-full max-w-sm flex-col gap-4">
+          <WorkspaceOnboarding mode="first" onSubmit={handleCreate} isSubmitting={busy} errorMessage={createError} />
+          {/* Credentials live inside a workspace: say so here, where the «Credenciales» link from the dashboard lands. */}
+          <p data-slot="credentials-hint" className="text-sm text-muted-foreground">
+            Las credenciales se cargan dentro de cada espacio de trabajo. Cuando crees el primero, la sección va a aparecer en esta página.
+          </p>
+        </div>
       </WorkspaceOnboardingFrame>
     );
   }
