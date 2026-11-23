@@ -2,6 +2,7 @@
 /* Renders the real ScriptsLinearPreview on the server (SSR), hydrates it in Chromium and drives the real UI. */
 /* The "backend" is an ephemeral in-memory fake living in this process: it dies with the harness and never touches the network or Supabase. */
 /* Set SCRIPTS_HARNESS_SCREENSHOTS=<dir> to also write screenshots. */
+/* Set SCRIPTS_HARNESS_ONLY_STATES=1 to skip the already-green list/filter phases and run only the workflow-state phases (faster iteration). */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { build } = require("esbuild");
 const { chromium } = require("playwright");
@@ -283,6 +284,7 @@ function createBackend(serverModule) {
     };
     const scriptsOf = (scenario) => backend.storeFor(scenario).scripts;
 
+    if (process.env.SCRIPTS_HARNESS_ONLY_STATES !== "1") {
     const context = await countingContext();
     const page = await newPage(context);
 
@@ -490,6 +492,7 @@ function createBackend(serverModule) {
     await blockedPage.getByRole("button", { name: "Ocultar columna Listo" }).click();
     await expectKanban(blockedPage, { Ideas: ["Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"], Publicado: [] }, "ocultar columna con storage bloqueado");
     await blocked.close();
+    }
 
     // ─── Estados de los guiones: crear / renombrar / borrar desde Guiones ───────────────────────────────────────────
     const wfContext = await countingContext();
@@ -694,7 +697,9 @@ function createBackend(serverModule) {
     console.log("[phase:states-reassign-persist]");
     await wf.getByRole("button", { name: "Kanban" }).click();
     await expectView(wf, "Kanban", "Kanban para reasignar");
-    await cardIn(wf, "none", "Guion 01").dragTo(kanbanSection(wf, "wf-ready"));
+    // Se apunta a un punto del destino que ya está en pantalla: si Playwright tuviera que desplazar la página entre el mousedown y el
+    // dragstart (la columna ocupa todo el alto), Chromium resolvería la fuente del arrastre en la posición ya desplazada y movería otro guion.
+    await cardIn(wf, "none", "Guion 01").dragTo(kanbanSection(wf, "wf-ready"), { targetPosition: { x: 120, y: 120 } });
     await expectKanban(wf, { [NO_STATE]: TEN.slice(1), Listo: ["Guion 01"] }, "arrastre a Listo");
     const move1 = await requestsMatching(wf, "PATCH", /\/api\/scripts\/g01$/);
     assert.equal(move1.length, 1);
