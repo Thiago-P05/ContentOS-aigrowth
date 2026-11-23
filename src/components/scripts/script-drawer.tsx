@@ -1,12 +1,13 @@
 "use client";
 
 import { CalendarDays, Check, Expand, LoaderCircle, Minimize2, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
 import { fingerprintWithSavedAssociation, flushAfterPendingSave } from "@/components/scripts/script-save-helpers";
@@ -14,6 +15,9 @@ import { activeWorkflowColumns, resolveWorkflowColumnId, workflowStateOptions } 
 import { formatAccountName } from "@/lib/format";
 import { SCRIPT_FORMATS, normalizeScriptDocument, type ScriptWorkflowColumn } from "@/lib/scripts";
 import type { ContentScript, PlatformConnection } from "@/lib/types";
+
+/** Valor de UI de «Sin estado» en el Select (Radix no admite `value=""`). Nunca se envía ni se guarda: el guion usa `null`. */
+const NO_STATE_SELECT_VALUE = "__no-workflow-state__";
 
 function localDate(value: string | null) {
   return value ? value.slice(0, 10) : "";
@@ -198,7 +202,12 @@ function ScriptDrawerContent({
     setDraft(next);
   };
 
+  const stateTriggerId = useId();
   const activeColumns = activeWorkflowColumns(workflowColumns);
+  const activeColumnIds = new Set(activeColumns.map((column) => column.id));
+  const stateOptions = workflowStateOptions(activeColumns).map((option) => ({ value: option.id ?? NO_STATE_SELECT_VALUE, label: option.name }));
+  // Una columna que ya no está activa se muestra como «Sin estado» sin reescribir el guion.
+  const stateSelectValue = resolveWorkflowColumnId(draft.workflowColumnId, activeColumnIds) ?? NO_STATE_SELECT_VALUE;
   const scheduledDate = draft.scheduledAt ? new Date(`${localDate(draft.scheduledAt)}T12:00:00`) : undefined;
 
   const togglePlatform = (platform: ContentScript["targetPlatforms"][number]) => {
@@ -318,16 +327,37 @@ function ScriptDrawerContent({
             />
 
             {!areDetailsHidden ? <div className="mt-7 grid gap-x-5 gap-y-3 border-y border-line py-5 text-sm sm:grid-cols-[128px_1fr]">
-              <span className="text-muted-foreground">Estado</span>
-              {/* Solo columnas activas con su nombre configurado; «Sin estado» (`null`) siempre está disponible. */}
-              <select
-                value={resolveWorkflowColumnId(draft.workflowColumnId, new Set(activeColumns.map((column) => column.id))) ?? ""}
-                onChange={(event) => update({ workflowColumnId: event.target.value || null })}
-                aria-label="Estado"
-                className="w-fit max-w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong"
-              >
-                {workflowStateOptions(activeColumns).map((option) => <option key={option.id ?? "none"} value={option.id ?? ""}>{option.name}</option>)}
-              </select>
+              <label htmlFor={stateTriggerId} className="text-muted-foreground">Estado</label>
+              <div className="min-w-0">
+                {/* Solo columnas activas con su nombre configurado; «Sin estado» (`null`) siempre está disponible. */}
+                <Select
+                  value={stateSelectValue}
+                  onValueChange={(value) => {
+                    // El centinela es solo de UI (Radix no admite items con value ""): al guardar siempre es `null` o el id de una columna activa.
+                    if (value === NO_STATE_SELECT_VALUE) update({ workflowColumnId: null });
+                    else if (activeColumnIds.has(value)) update({ workflowColumnId: value });
+                  }}
+                  disabled={closing}
+                >
+                  <SelectTrigger id={stateTriggerId} size="sm" className="max-w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  {/* Portal z-50 del Select vs. drawer z-[60]: mismo patrón que el calendario de este drawer (`z-[70]`), solo para este menú. */}
+                  <SelectContent
+                    position="popper"
+                    align="start"
+                    collisionPadding={8}
+                    className="z-[70] max-w-(--radix-select-content-available-width)"
+                    // Escape con el menú abierto cierra solo la lista: Radix la cierra en `document` (captura) y este stop evita que el
+                    // listener de `window` del drawer también lo cierre y guarde. El Escape siguiente (lista cerrada) cierra el drawer como siempre.
+                    onEscapeKeyDown={(event) => event.stopPropagation()}
+                  >
+                    <SelectGroup>
+                      {stateOptions.map((option) => <SelectItem key={option.value} value={option.value} className="[overflow-wrap:anywhere]">{option.label}</SelectItem>)}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
 
               <span className="text-muted-foreground">Redes destino</span>
               <div className="flex flex-wrap gap-2">

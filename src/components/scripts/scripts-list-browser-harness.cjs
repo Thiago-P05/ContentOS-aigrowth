@@ -39,7 +39,7 @@ async function compileCss() {
 function createBackend(serverModule) {
   const stores = {};
   const log = [];
-  const control = { failNext: null, gate: null };
+  const control = { failNext: null, gate: null, patchGate: null };
   let sequence = 0;
   const reset = (scenario) => { stores[scenario] = serverModule.exports.createFixtureState(scenario); return stores[scenario]; };
   const storeFor = (scenario) => stores[scenario] ?? reset(scenario);
@@ -50,6 +50,13 @@ function createBackend(serverModule) {
     const promise = new Promise((resolve) => { release = resolve; });
     control.gate = { promise };
     return () => { control.gate = null; release(); };
+  };
+  /** Los PATCH de guiones quedan retenidos (con el cuerpo ya registrado) hasta llamar a la función devuelta. */
+  const holdScriptPatches = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    control.patchGate = { promise };
+    return () => { control.patchGate = null; release(); };
   };
   const readBody = (req) => new Promise((resolve) => {
     let data = "";
@@ -142,6 +149,7 @@ function createBackend(serverModule) {
 
     const scriptMatch = /^\/api\/scripts\/([^/]+)$/.exec(url.pathname);
     if (scriptMatch && req.method === "PATCH") {
+      if (control.patchGate) await control.patchGate.promise;
       const target = store.scripts.find((script) => script.id === scriptMatch[1]);
       if (!target) return send(res, 404, { error: "Guion no encontrado." });
       if (!body || !Object.keys(body).length) return send(res, 400, { error: "Los cambios del guion no son validos." });
@@ -153,7 +161,7 @@ function createBackend(serverModule) {
     return send(res, 404, { error: "No implementado en la fixture." });
   }
 
-  return { reset, storeFor, log, failNext, holdNextColumnDelete, handle };
+  return { reset, storeFor, log, failNext, holdNextColumnDelete, holdScriptPatches, handle };
 }
 
 (async () => {
@@ -273,10 +281,25 @@ function createBackend(serverModule) {
     const drawer = (page) => page.getByRole("dialog", { name: "Editor de guion" });
     const openDrawer = async (page, title) => { await page.getByRole("button", { name: title, exact: true }).click(); await drawer(page).waitFor(); };
     const closeDrawer = async (page) => { await page.keyboard.press("Escape"); await drawer(page).waitFor({ state: "detached" }); };
-    const stateSelect = (page) => drawer(page).getByLabel("Estado", { exact: true });
-    // El select «Pieza publicada» del panel no tiene etiqueta asociada: se ubica por su opción asociada.
+    // El selector Estado del panel es un Select de Radix (no nativo): trigger `combobox` + lista `listbox` con items `option`.
+    const stateTrigger = (page) => drawer(page).getByRole("combobox", { name: "Estado", exact: true });
+    const stateListbox = (page) => page.getByRole("listbox");
+    const openStateMenu = async (page) => { await stateTrigger(page).click(); const listbox = stateListbox(page); await listbox.waitFor(); return listbox; };
+    const closeStateMenu = async (page) => { await page.keyboard.press("Escape"); await stateListbox(page).waitFor({ state: "detached" }); };
+    const listedStates = async (listbox) => (await listbox.getByRole("option").allInnerTexts()).map((text) => text.trim());
+    // Con el menú abierto: nombre de la opción marcada (Radix la marca con data-state="checked").
+    const checkedState = async (listbox) => (await listbox.locator('[role="option"][data-state="checked"]').allInnerTexts()).map((text) => text.trim());
+    const chooseState = async (page, name) => { const listbox = await openStateMenu(page); await listbox.getByRole("option", { name, exact: true }).click(); await listbox.waitFor({ state: "detached" }); };
+    const shownState = async (page) => (await stateTrigger(page).innerText()).trim();
+    // Abre el menú, devuelve opciones y marcada, y lo cierra con Escape (que además prueba que Escape solo cierra la lista).
+    const inspectStateMenu = async (page) => {
+      const listbox = await openStateMenu(page);
+      const result = { options: await listedStates(listbox), checked: await checkedState(listbox) };
+      await closeStateMenu(page);
+      return result;
+    };
+    // El select «Pieza publicada» del panel sigue siendo nativo y sin etiqueta asociada: se ubica por su opción asociada.
     const publishedPieceSelect = (page) => drawer(page).locator("select", { has: page.locator('option[value="post-1"]') });
-    const selectOptions = (select) => select.locator("option").allInnerTexts();
     const bulkMenuOptions = async (page) => {
       await page.locator("footer").getByRole("button", { name: "Estado", exact: true }).click();
       const options = (await page.getByRole("dialog").getByRole("button").allInnerTexts()).map((text) => text.trim());
@@ -578,8 +601,11 @@ function createBackend(serverModule) {
     await wf.getByRole("dialog").waitFor({ state: "detached" });
     await wf.getByRole("button", { name: "Limpiar selección" }).click();
     await openDrawer(wf, "Guion 01");
-    assert.deepEqual(await selectOptions(stateSelect(wf)), [NO_STATE, "Ideas", "Listo", "Publicado", "En revisión"], "el panel del guion usa las mismas opciones");
-    assert.equal(await stateSelect(wf).inputValue(), "wf-ideas");
+    const drawerStates = await inspectStateMenu(wf);
+    assert.deepEqual(drawerStates.options, [NO_STATE, "Ideas", "Listo", "Publicado", "En revisión"], "el panel del guion usa las mismas opciones");
+    assert.deepEqual(drawerStates.checked, ["Ideas"], "el panel marca el estado actual del guion");
+    assert.equal(await shownState(wf), "Ideas");
+    assert.equal(await drawer(wf).isVisible(), true, "Escape con el menú abierto cierra solo la lista");
     await closeDrawer(wf);
     await openDrawer(wf, "Guion 03");
     assert.equal(await publishedPieceSelect(wf).inputValue(), "post-1");
@@ -688,8 +714,10 @@ function createBackend(serverModule) {
     await expectFooter(wf, /^10 guiones en vista/, "contador con «Sin estado»");
     await chooseFilter(wf, "Estado", "Todas");
     await openDrawer(wf, "Guion 03");
-    assert.equal(await stateSelect(wf).inputValue(), "", "el panel del guion muestra «Sin estado»");
-    assert.deepEqual(await selectOptions(stateSelect(wf)), [NO_STATE, "Listo", "Publicado", "En revisión"]);
+    assert.equal(await shownState(wf), NO_STATE, "el panel del guion muestra «Sin estado»");
+    const afterDeleteStates = await inspectStateMenu(wf);
+    assert.deepEqual(afterDeleteStates.checked, [NO_STATE]);
+    assert.deepEqual(afterDeleteStates.options, [NO_STATE, "Listo", "Publicado", "En revisión"]);
     assert.equal(await publishedPieceSelect(wf).inputValue(), "post-1", "la asociación a la pieza se conserva en el cliente");
     await closeDrawer(wf);
     assert.equal((await requestsMatching(wf, "PATCH", /\/api\/scripts\//)).length, 0, "el cliente no guardó guiones por su cuenta al borrar el estado");
@@ -751,13 +779,97 @@ function createBackend(serverModule) {
 
     // Panel del guion: cambiar a un estado y volver a «Sin estado» guarda lo elegido.
     await openDrawer(wf, "Guion 06");
-    await stateSelect(wf).selectOption({ label: "Listo" });
+    await chooseState(wf, "Listo");
     await until(async () => { const actual = scriptsOf("workflow").find((script) => script.id === "g06").workflowColumnId; return { ok: actual === "wf-ready", actual, expected: "wf-ready" }; }, "el panel guarda Listo");
-    await stateSelect(wf).selectOption({ label: NO_STATE });
+    await chooseState(wf, NO_STATE);
     await until(async () => { const actual = scriptsOf("workflow").find((script) => script.id === "g06").workflowColumnId; return { ok: actual === null, actual, expected: null }; }, "el panel guarda «Sin estado» (null)");
     await closeDrawer(wf);
     await open(wf, "workflow");
     await expectStates(wf, Array(10).fill(NO_STATE), "el panel persiste tras recargar");
+    assert.deepEqual(await wf.evaluate(() => window.recoverableErrors), []);
+
+    console.log("[phase:states-select-ui]");
+    // El Estado del panel es el Select del sistema (Radix): ni nativo, ni detrás del drawer, ni cierra/guarda el drawer con Escape.
+    const STATE_SENTINEL = "__no-workflow-state__";
+    const patchesTo = (scriptId) => requestsMatching(wf, "PATCH", new RegExp(`/api/scripts/${scriptId}$`));
+    await open(wf, "workflow");
+    await openDrawer(wf, "Guion 08");
+    assert.equal(await drawer(wf).locator("label", { hasText: /^Estado$/ }).count(), 1, "la etiqueta visible «Estado» se mantiene");
+    assert.equal(await drawer(wf).locator('[data-slot="select-trigger"]').count(), 1, "el Estado usa el SelectTrigger del sistema");
+    assert.equal(await drawer(wf).locator('select[aria-label="Estado"]').count(), 0, "ya no hay un select nativo de Estado");
+    assert.equal(await drawer(wf).locator("select").count(), 2, "solo Estado cambió: «Pieza publicada» y «Creado por» siguen nativos");
+    assert.equal(await wf.getByRole("combobox", { name: "Estado", exact: true }).count(), 1, "nombre accesible «Estado»");
+    assert.equal(await shownState(wf), NO_STATE);
+
+    // Apilado: la lista queda por encima del drawer (z-60) y es clicable; no hay desborde horizontal.
+    let listbox = await openStateMenu(wf);
+    const stacking = await listbox.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + Math.min(rect.height / 2, 40));
+      return { inside: Boolean(hit && hit.closest('[role="listbox"]')), left: rect.left, right: rect.right, innerWidth: window.innerWidth, pageOverflow: document.documentElement.scrollWidth > window.innerWidth };
+    });
+    assert.equal(stacking.inside, true, "la lista está por encima del drawer y recibe los clics");
+    assert.ok(stacking.left >= 0 && stacking.right <= stacking.innerWidth && !stacking.pageOverflow, `la lista cabe en el viewport: ${JSON.stringify(stacking)}`);
+    await shot(wf, "estado-select-open");
+
+    // Escape: cierra solo la lista, devuelve el foco al trigger y no guarda ni cierra el drawer; el siguiente Escape sí cierra el drawer.
+    const patchesBeforeEscape = (await patchesTo("g08")).length;
+    await wf.keyboard.press("Escape");
+    await listbox.waitFor({ state: "detached" });
+    assert.equal(await drawer(wf).isVisible(), true, "Escape con la lista abierta no cierra el drawer");
+    await until(async () => { const actual = await wf.evaluate(() => ({ role: document.activeElement?.getAttribute("role"), slot: document.activeElement?.getAttribute("data-slot") })); return { ok: actual.role === "combobox" && actual.slot === "select-trigger", actual, expected: "foco en el trigger" }; }, "el foco vuelve al trigger del Estado");
+    await wf.waitForTimeout(900);
+    assert.equal((await patchesTo("g08")).length, patchesBeforeEscape, "Escape con la lista abierta no guarda nada (ni por autosave)");
+    assert.equal(await shownState(wf), NO_STATE, "cerrar con Escape no cambia el valor");
+    await wf.keyboard.press("Escape");
+    await drawer(wf).waitFor({ state: "detached" });
+    assert.equal((await patchesTo("g08")).length, patchesBeforeEscape, "el segundo Escape cierra el drawer sin cambios que guardar");
+
+    // Selección: estado personalizado activo y vuelta a «Sin estado»; el centinela de UI nunca se guarda.
+    await openDrawer(wf, "Guion 08");
+    await chooseState(wf, "En revisión");
+    await until(async () => { const actual = scriptsOf("workflow").find((script) => script.id === "g08").workflowColumnId; return { ok: actual === newColumnId, actual, expected: newColumnId }; }, "se guarda el id del estado personalizado");
+    assert.equal(await shownState(wf), "En revisión");
+    assert.deepEqual((await patchesTo("g08")).at(-1).body.workflowColumnId, newColumnId, "el cuerpo lleva el id de la columna, no el nombre");
+    listbox = await openStateMenu(wf);
+    assert.deepEqual(await checkedState(listbox), ["En revisión"]);
+    await closeStateMenu(wf);
+    await chooseState(wf, NO_STATE);
+    await until(async () => { const actual = scriptsOf("workflow").find((script) => script.id === "g08").workflowColumnId; return { ok: actual === null, actual, expected: null }; }, "«Sin estado» se guarda como null");
+    assert.equal((await patchesTo("g08")).at(-1).body.workflowColumnId, null, "el cuerpo lleva null, no el centinela");
+
+    // Teclado: Enter abre, flechas mueven, Enter elige; Ctrl+S guarda una sola vez (sin duplicar con el autosave).
+    await stateTrigger(wf).focus();
+    await wf.keyboard.press("Enter");
+    await stateListbox(wf).waitFor();
+    // Radix enfoca la opción seleccionada de forma asíncrona (al terminar de posicionar la lista): hay que esperarlo antes de navegar.
+    const focusedOption = () => wf.evaluate(() => (document.activeElement?.getAttribute("role") === "option" ? document.activeElement.textContent.trim() : null));
+    await until(async () => { const actual = await focusedOption(); return { ok: actual === NO_STATE, actual, expected: NO_STATE }; }, "al abrir con el teclado el foco cae en la opción actual");
+    await wf.keyboard.press("ArrowDown");
+    await until(async () => { const actual = await focusedOption(); return { ok: actual === "Listo", actual, expected: "Listo" }; }, "ArrowDown mueve el foco a la opción siguiente");
+    await wf.keyboard.press("Enter");
+    await stateListbox(wf).waitFor({ state: "detached" });
+    assert.equal(await shownState(wf), "Listo", "el teclado elige la opción siguiente");
+    const patchesBeforeShortcut = (await patchesTo("g08")).length;
+    await wf.keyboard.press("Control+S");
+    await until(async () => { const actual = (await patchesTo("g08")).length; return { ok: actual === patchesBeforeShortcut + 1, actual, expected: patchesBeforeShortcut + 1 }; }, "Ctrl+S guarda el cambio");
+    await wf.waitForTimeout(1000);
+    assert.equal((await patchesTo("g08")).length, patchesBeforeShortcut + 1, "el autosave no vuelve a guardar lo ya guardado por Ctrl+S");
+    assert.equal(scriptsOf("workflow").find((script) => script.id === "g08").workflowColumnId, "wf-ready");
+
+    // Deshabilitado al cerrar: mientras el drawer guarda para cerrarse el selector no se puede usar.
+    const releasePatches = backend.holdScriptPatches();
+    await chooseState(wf, "Publicado");
+    await wf.keyboard.press("Escape");
+    await until(async () => { const actual = await stateTrigger(wf).isDisabled(); return { ok: actual === true, actual, expected: true }; }, "el selector se deshabilita mientras el drawer se cierra");
+    await stateTrigger(wf).click({ force: true, timeout: 1000 }).catch(() => undefined);
+    assert.equal(await stateListbox(wf).count(), 0, "un selector deshabilitado no abre la lista");
+    releasePatches();
+    await drawer(wf).waitFor({ state: "detached" });
+    assert.equal(scriptsOf("workflow").find((script) => script.id === "g08").workflowColumnId, "wf-done", "al cerrar se guardó el último cambio");
+    const stateUpdates = backend.log.filter((entry) => entry.method === "PATCH" && entry.path.startsWith("/api/scripts/") && entry.body && "workflowColumnId" in entry.body);
+    assert.ok(stateUpdates.length > 0 && stateUpdates.every((entry) => entry.body.workflowColumnId === null || /^wf-/.test(entry.body.workflowColumnId)), "los PATCH solo llevan null o un id de columna");
+    assert.ok(!JSON.stringify(backend.log).includes(STATE_SENTINEL), "el centinela de UI nunca llega al servidor");
     assert.deepEqual(await wf.evaluate(() => window.recoverableErrors), []);
 
     console.log("[phase:states-empty]");
@@ -775,8 +887,10 @@ function createBackend(serverModule) {
     await drawer(wf).waitFor();
     const createdNull = await requestsMatching(wf, "POST", /^\/api\/scripts$/);
     assert.deepEqual(createdNull.map((request) => request.body), [{ workflowColumnId: null }], "sin columnas «Nuevo guion» crea con workflowColumnId null");
-    assert.deepEqual(await selectOptions(stateSelect(wf)), [NO_STATE]);
-    assert.equal(await stateSelect(wf).inputValue(), "");
+    const emptyStates = await inspectStateMenu(wf);
+    assert.deepEqual(emptyStates.options, [NO_STATE]);
+    assert.deepEqual(emptyStates.checked, [NO_STATE]);
+    assert.equal(await shownState(wf), NO_STATE);
     await closeDrawer(wf);
     await expectTable(wf, ["Sin titulo", "Guion libre A", "Guion libre B"], "el guion nuevo aparece");
     await expectStates(wf, [NO_STATE, NO_STATE, NO_STATE], "el nuevo guion está sin estado");
@@ -817,6 +931,65 @@ function createBackend(serverModule) {
     await deleteDialog(mobile).getByRole("button", { name: "Cancelar" }).click();
     await deleteDialog(mobile).waitFor({ state: "detached" });
     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "móvil: sin desborde horizontal de la página");
+
+    // Selector Estado del panel en móvil con nombres muy largos (uno con espacios y otro de una sola palabra).
+    const longName = "Revisión legal y de marca con aprobación final de dirección y cumplimiento";
+    const unbrokenName = "Superlargosinespaciosparaverificarquenodesbordeelmenudelselector";
+    const extraColumn = (id, name, position) => ({ id, name, position, lifecycle: "active", isDefault: false, legacyStatus: null, createdAt: "2026-11-23T10:00:00.000Z", updatedAt: "2026-11-23T10:00:00.000Z" });
+    backend.storeFor("workflow").columns.push(extraColumn("wf-long", longName, 500), extraColumn("wf-unbroken", unbrokenName, 600));
+    await open(mobile, "workflow");
+    await openDrawer(mobile, "Guion 01");
+    const mobileTriggerBox = await stateTrigger(mobile).boundingBox();
+    assert.ok(mobileTriggerBox && mobileTriggerBox.x >= 0 && mobileTriggerBox.x + mobileTriggerBox.width <= 390, `el selector Estado cabe en el móvil: ${JSON.stringify(mobileTriggerBox)}`);
+    const drawerScrolls = () => drawer(mobile).locator("div.overflow-y-auto").first().evaluate((element) => element.scrollWidth <= element.clientWidth);
+    for (const [name, id] of [[unbrokenName, "wf-unbroken"], [longName, "wf-long"]]) {
+      const menu = await openStateMenu(mobile);
+      assert.ok((await listedStates(menu)).includes(name), "el nombre completo aparece en la lista");
+      const metrics = await menu.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + Math.min(rect.height / 2, 40));
+        return { inside: Boolean(hit && hit.closest('[role="listbox"]')), left: rect.left, right: rect.right, clipped: element.scrollWidth > element.clientWidth + 1, pageOverflow: document.documentElement.scrollWidth > window.innerWidth };
+      });
+      assert.equal(metrics.inside, true, "móvil: la lista queda por encima del drawer");
+      assert.ok(metrics.left >= 0 && metrics.right <= 390 && !metrics.clipped && !metrics.pageOverflow, `móvil: la lista cabe sin desborde horizontal con «${name.slice(0, 20)}…»: ${JSON.stringify(metrics)}`);
+      if (id === "wf-unbroken") await shot(mobile, "mobile-estado-select-open");
+      await menu.getByRole("option", { name, exact: true }).click();
+      await menu.waitFor({ state: "detached" });
+      await until(async () => { const actual = scriptsOf("workflow").find((script) => script.id === "g01").workflowColumnId; return { ok: actual === id, actual, expected: id }; }, `móvil: se guarda ${id}`);
+      const chosenBox = await stateTrigger(mobile).boundingBox();
+      assert.ok(chosenBox && chosenBox.x >= 0 && chosenBox.x + chosenBox.width <= 390, `móvil: el selector con un nombre largo sigue dentro del viewport: ${JSON.stringify(chosenBox)}`);
+      assert.ok(await drawerScrolls(), "móvil: el drawer no scrollea en horizontal");
+      assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "móvil: sin desborde horizontal de la página");
+    }
+    // Tema oscuro: la lista usa los tokens del sistema (fondo oscuro, texto claro), no un menú nativo claro.
+    // Luminancia (0–1) de un color computado: el canvas normaliza cualquier sintaxis CSS (oklch, color(), rgb…).
+    const luminanceOf = (page, selector, property) => page.evaluate(([target, name]) => {
+      const colorOf = getComputedStyle(document.querySelector(target))[name];
+      const context = document.createElement("canvas").getContext("2d");
+      context.fillStyle = "rgb(1, 2, 3)";
+      context.fillStyle = colorOf;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+      if (red === 1 && green === 2 && blue === 3) throw new Error(`color no interpretable: ${colorOf}`);
+      return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+    }, [selector, property]);
+    const menuColors = async (page) => ({
+      background: await luminanceOf(page, '[role="listbox"]', "backgroundColor"),
+      text: await luminanceOf(page, '[role="listbox"] [role="option"]', "color"),
+    });
+    await openStateMenu(mobile);
+    const lightColors = await menuColors(mobile);
+    await closeStateMenu(mobile);
+    assert.ok(lightColors.background > 0.8 && lightColors.text < 0.4, `tema claro: fondo claro y texto oscuro ${JSON.stringify(lightColors)}`);
+    await mobile.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await openStateMenu(mobile);
+    const darkColors = await menuColors(mobile);
+    await shot(mobile, "mobile-estado-select-dark");
+    await closeStateMenu(mobile);
+    assert.ok(darkColors.background < 0.35 && darkColors.text > 0.6, `tema oscuro: fondo oscuro y texto claro ${JSON.stringify(darkColors)}`);
+    await mobile.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+    await closeDrawer(mobile);
+    assert.deepEqual(await mobile.evaluate(() => window.recoverableErrors), []);
     await mobileContext.close();
 
     assert.deepEqual(problems, [], "sin errores de página ni de consola");
