@@ -403,29 +403,33 @@ export async function upsertPlatformConnectionBrief(
 }
 
 export async function updatePlatformConnectionTokens(
-  connectionId: string,
+  snapshot: { id: string; updatedAt: string },
   payload: {
     accessToken: string;
     refreshToken: string | null;
     tokenExpiresAt: string | null;
     refreshTokenExpiresAt: string | null;
   },
-) {
+): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   const updatePayload = {
     access_token_encrypted: encryptSecret(payload.accessToken),
     refresh_token_encrypted: payload.refreshToken ? encryptSecret(payload.refreshToken) : null,
     token_expires_at: payload.tokenExpiresAt,
     refresh_token_expires_at: payload.refreshTokenExpiresAt,
-    status: "active",
-    disconnected_at: null,
   } as never;
-  const { error } = await supabase
+  // A refresh must not overwrite a reconnect/opt-in or revive a disconnected account.
+  const { data, error } = await supabase
     .from("platform_connections")
     .update(updatePayload)
-    .eq("id", connectionId);
+    .eq("id", snapshot.id)
+    .eq("status", "active")
+    .eq("updated_at", snapshot.updatedAt)
+    .select("id")
+    .maybeSingle<Pick<ConnectionRow, "id">>();
 
   assertNoError(error);
+  return data?.id === snapshot.id;
 }
 
 export async function updatePlatformConnectionAgentSettings(

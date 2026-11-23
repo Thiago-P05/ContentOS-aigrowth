@@ -233,8 +233,10 @@ async function getConnectionWithFreshTokens(connection: PlatformConnection) {
     throw error;
   }
 
-  if (!fullConnection) {
-    throw new Error(`No se encontro la conexion ${connection.id}.`);
+  if (!fullConnection || fullConnection.status !== "active" ||
+      fullConnection.id !== connection.id || fullConnection.platform !== connection.platform ||
+      fullConnection.accountExternalId !== connection.accountExternalId) {
+    throw new Error("La conexion ya no esta activa o cambio. Volve a sincronizar.");
   }
 
   const refreshedTokens = await refreshPlatformConnectionTokens(fullConnection);
@@ -243,7 +245,10 @@ async function getConnectionWithFreshTokens(connection: PlatformConnection) {
     return fullConnection;
   }
 
-  await updatePlatformConnectionTokens(fullConnection.id, refreshedTokens);
+  const { id, updatedAt } = fullConnection;
+  if (!await updatePlatformConnectionTokens({ id, updatedAt }, refreshedTokens)) {
+    throw new Error("La conexion cambio durante el refresh. Volve a sincronizar.");
+  }
 
   return {
     ...fullConnection,
