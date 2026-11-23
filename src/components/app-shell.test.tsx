@@ -35,6 +35,7 @@ vi.mock("@/components/workspaces/use-app-shell-workspaces", async (importOrigina
 
 import { AppShell, isWorkspaceFlowPath } from "./app-shell";
 import { CredentialsApp } from "@/app/workspaces/credentials-app";
+import { SettingsApp } from "@/app/workspaces/settings-app";
 import { WorkspacesApp } from "@/app/workspaces/workspaces-app";
 
 const LEGACY_HREFS = ["/dashboard", "/content", "/calendar", "/scripts", "/audience", "/agents", "/account"];
@@ -262,7 +263,26 @@ describe("AppShell workspace switcher (legacy chrome)", () => {
       expect(html).not.toContain('data-slot="workspace-switcher"');
       expect(html).toContain('href="/credentials"');
       expect(html).toContain("contenido");
+      for (const href of LEGACY_HREFS) expect(html).toContain(`href="${href}"`);
     }
+  });
+
+  it("preserves historical links and /account after a ready response without a binding, even with a workspace selected", () => {
+    hook.override = () => hookState({
+      navigation: { ...hookState().navigation, activeWorkspaceId: B, legacyWorkspaceId: null },
+    });
+    const sidebar = sidebarMarkup();
+    expect(sidebar).toContain('aria-label="Espacio de trabajo: Marca B"');
+    for (const href of LEGACY_HREFS) expect(sidebar).toContain(`href="${href}"`);
+    expect(sidebar).not.toContain('href="/workspaces/settings"');
+  });
+
+  it.each([B, null])("filters historical links for active=%s when a binding is known", (activeWorkspaceId) => {
+    hook.override = () => hookState({ navigation: { ...hookState().navigation, activeWorkspaceId } });
+    const html = shell();
+    for (const href of LEGACY_HREFS) expect(html).not.toContain(`href="${href}"`);
+    expect(html).toContain('href="/workspaces/settings"');
+    expect(nav.prefetch).not.toHaveBeenCalled();
   });
 
   it("puts the switcher where the brand was, plus the compact one in the header, once they are known", () => {
@@ -441,13 +461,22 @@ describe("AppChrome across the legacy and workspace surfaces", () => {
   it.each([
     [B, A], [A, null], [null, null], ["missing", "missing"],
   ])("filters all historical links when active=%s and linked=%s", (activeWorkspaceId, legacyWorkspaceId) => {
-    nav.pathname = "/credentials";
     const { workspaces } = hookState().navigation;
-    const html = shell(<CredentialsApp {...{ workspaces, activeWorkspaceId, legacyWorkspaceId }} />);
-    for (const href of LEGACY_HREFS) expect(html).not.toContain(`href="${href}"`);
-    expect(html).toContain('href="/workspaces/settings"');
-    expect(html).toContain('aria-label="Ocultar navegación"');
-    expect(headerOf(html)).toContain('data-slot="workspace-shortcuts"');
+    const legacyHook = vi.fn(() => hookState({ navigation: { workspaces, activeWorkspaceId: B, legacyWorkspaceId: null } }));
+    hook.override = legacyHook;
+    for (const [pathname, Page] of [
+      ["/credentials", CredentialsApp], ["/workspaces", WorkspacesApp], ["/workspaces/settings", SettingsApp],
+    ] as const) {
+      nav.pathname = pathname;
+      // This fixture runs effects inline; Settings inspects the URL for an OAuth return.
+      vi.stubGlobal("window", { location: { href: `https://example.test${pathname}` } });
+      const html = shell(<Page {...{ workspaces, activeWorkspaceId, legacyWorkspaceId }} />);
+      for (const href of LEGACY_HREFS) expect(html).not.toContain(`href="${href}"`);
+      expect(html).toContain('href="/workspaces/settings"');
+      expect(html).toContain('aria-label="Ocultar navegación"');
+      expect(headerOf(html)).toContain('data-slot="workspace-shortcuts"');
+    }
+    expect(legacyHook).not.toHaveBeenCalled();
     expect(nav.prefetch).not.toHaveBeenCalled();
   });
 });

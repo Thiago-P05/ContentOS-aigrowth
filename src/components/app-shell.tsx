@@ -158,10 +158,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 function LegacyAppShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const workspaces = useAppShellWorkspaces(pathname, true);
   const navigation = workspaces.phase === "ready" ? workspaces.navigation : null;
-  // Until the GET answers, keep the links for the legacy surface the server already admitted.
-  const showLegacyNavigation = navigation
-    ? offersLegacyNavigation(navigation.workspaces, navigation.activeWorkspaceId, navigation.legacyWorkspaceId)
-    : true;
+  // The server already admitted this legacy page. Only a known binding can narrow its navigation.
+  const showLegacyNavigation =
+    !navigation ||
+    navigation.legacyWorkspaceId === null ||
+    offersLegacyNavigation(navigation.workspaces, navigation.activeWorkspaceId, navigation.legacyWorkspaceId);
   const switcher =
     navigation && navigation.workspaces.length > 0
       ? {
