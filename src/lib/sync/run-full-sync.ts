@@ -1,5 +1,6 @@
 import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
 import { resolveAutomaticAgentSettings } from "@/lib/agent-settings";
+import { createLegacyOpenRouterConfigResolver, type OpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
 import { fetchTikTokVideos } from "@/lib/clients/tiktok";
 import { fetchTikTokDailyInsights } from "@/lib/clients/tiktok-daily";
@@ -56,6 +57,7 @@ type SyncExecutionMode = "full" | "dashboard";
 
 type SyncExecutionOptions = {
   mode: SyncExecutionMode;
+  resolveConfig?: OpenRouterConfigResolver;
 };
 
 type FetchedConnectionContent = {
@@ -163,9 +165,10 @@ async function persistItem(item: NormalizedContentInput) {
 async function updateTranscriptionWithoutBlockingSync(
   persisted: Awaited<ReturnType<typeof persistItem>>,
   transcriptionStats: ReturnType<typeof createReelTranscriptionStats>,
+  resolveConfig?: OpenRouterConfigResolver,
 ) {
   try {
-    const transcriptionResult = await maybeTranscribeReel(persisted);
+    const transcriptionResult = await maybeTranscribeReel(persisted, { resolveConfig });
     updateReelTranscriptionStats(transcriptionStats, persisted, transcriptionResult);
   } catch (error) {
     const message = getErrorMessage(error);
@@ -186,9 +189,10 @@ async function updateTranscriptionWithoutBlockingSync(
 async function updateAnalysisWithoutBlockingSync(
   persisted: Awaited<ReturnType<typeof persistItem>>,
   analysisStats: ReturnType<typeof createContentAnalysisStats>,
+  resolveConfig?: OpenRouterConfigResolver,
 ) {
   try {
-    const analysisResult = await maybeAnalyzeContentItem(persisted);
+    const analysisResult = await maybeAnalyzeContentItem(persisted, { resolveConfig });
     updateContentAnalysisStats(analysisStats, persisted, analysisResult);
 
     if (analysisResult.outcome === "failed" && analysisResult.error) {
@@ -348,13 +352,13 @@ async function syncConnection(
       // Transcription/analysis run on full sync and AI backfill paths.
       if (runAi) {
         if (agentSettings.autoTranscriptionEnabled) {
-          await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
+          await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats, options.resolveConfig);
         } else {
           transcriptionStats.disabled += 1;
         }
 
         if (agentSettings.autoAnalysisEnabled) {
-          await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+          await updateAnalysisWithoutBlockingSync(persisted, analysisStats, options.resolveConfig);
         } else {
           analysisStats.disabled += 1;
         }
@@ -484,6 +488,7 @@ async function runSync(
   } | undefined,
   options: SyncExecutionOptions,
 ) {
+  options = { ...options, resolveConfig: createLegacyOpenRouterConfigResolver() };
   const lockOwnerId = randomUUID();
   const acquired = await acquireSyncExecutionLock(lockOwnerId);
 

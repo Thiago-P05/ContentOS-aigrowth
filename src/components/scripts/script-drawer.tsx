@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
 import { fingerprintWithSavedAssociation, flushAfterPendingSave } from "@/components/scripts/script-save-helpers";
+import { activeWorkflowColumns, resolveWorkflowColumnId, workflowStateOptions } from "@/components/scripts/workflow-states";
 import { formatAccountName } from "@/lib/format";
 import { SCRIPT_FORMATS, normalizeScriptDocument, type ScriptWorkflowColumn } from "@/lib/scripts";
 import type { ContentScript, PlatformConnection } from "@/lib/types";
@@ -197,6 +198,7 @@ function ScriptDrawerContent({
     setDraft(next);
   };
 
+  const activeColumns = activeWorkflowColumns(workflowColumns);
   const scheduledDate = draft.scheduledAt ? new Date(`${localDate(draft.scheduledAt)}T12:00:00`) : undefined;
 
   const togglePlatform = (platform: ContentScript["targetPlatforms"][number]) => {
@@ -317,8 +319,14 @@ function ScriptDrawerContent({
 
             {!areDetailsHidden ? <div className="mt-7 grid gap-x-5 gap-y-3 border-y border-line py-5 text-sm sm:grid-cols-[128px_1fr]">
               <span className="text-muted-foreground">Estado</span>
-              <select value={draft.workflowColumnId} onChange={(event) => update({ workflowColumnId: event.target.value })} className="w-fit rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong">
-                {workflowColumns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+              {/* Solo columnas activas con su nombre configurado; «Sin estado» (`null`) siempre está disponible. */}
+              <select
+                value={resolveWorkflowColumnId(draft.workflowColumnId, new Set(activeColumns.map((column) => column.id))) ?? ""}
+                onChange={(event) => update({ workflowColumnId: event.target.value || null })}
+                aria-label="Estado"
+                className="w-fit max-w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong"
+              >
+                {workflowStateOptions(activeColumns).map((option) => <option key={option.id ?? "none"} value={option.id ?? ""}>{option.name}</option>)}
               </select>
 
               <span className="text-muted-foreground">Redes destino</span>

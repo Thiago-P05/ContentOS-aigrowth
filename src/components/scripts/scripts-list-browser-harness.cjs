@@ -1,5 +1,6 @@
 /* Standalone local fixture: node scripts-list-browser-harness.cjs. No application server or credentials. */
 /* Renders the real ScriptsLinearPreview on the server (SSR), hydrates it in Chromium and drives the real UI. */
+/* The "backend" is an ephemeral in-memory fake living in this process: it dies with the harness and never touches the network or Supabase. */
 /* Set SCRIPTS_HARNESS_SCREENSHOTS=<dir> to also write screenshots. */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { build } = require("esbuild");
@@ -10,9 +11,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const VIEW_KEY = "content-os:scripts-view:v1";
+const HIDDEN_KEY = "content-os:script-kanban-hidden-columns:v1";
+const NO_STATE = "Sin estado";
+const KEEPS_SCRIPTS = "Los guiones de este estado no se eliminan: pasarán a «Sin estado».";
 const src = path.resolve(__dirname, "../../");
 const shared = { bundle: true, write: false, alias: { "@": src }, define: { "process.env.NODE_ENV": '"development"' } };
 const ALL = ["Reel de lanzamiento", "Idea multired", "Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"];
+const TEN = Array.from({ length: 10 }, (_, index) => `Guion ${String(index + 1).padStart(2, "0")}`);
 
 async function compileCss() {
   try {
@@ -29,9 +34,130 @@ async function compileCss() {
   }
 }
 
+/** Backend efímero: estado por escenario, registro de peticiones y fallas/esperas inyectables. */
+function createBackend(serverModule) {
+  const stores = {};
+  const log = [];
+  const control = { failNext: null, gate: null };
+  let sequence = 0;
+  const reset = (scenario) => { stores[scenario] = serverModule.exports.createFixtureState(scenario); return stores[scenario]; };
+  const storeFor = (scenario) => stores[scenario] ?? reset(scenario);
+  const failNext = (method, match, status, error) => { control.failNext = { method, match, status, error }; };
+  /** La próxima eliminación de un estado queda retenida hasta llamar a la función devuelta. */
+  const holdNextColumnDelete = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    control.gate = { promise };
+    return () => { control.gate = null; release(); };
+  };
+  const readBody = (req) => new Promise((resolve) => {
+    let data = "";
+    req.on("data", (chunk) => { data += chunk; });
+    req.on("end", () => resolve(data ? JSON.parse(data) : null));
+  });
+  const send = (res, status, body) => {
+    if (body === undefined) { res.writeHead(status); res.end(); return; }
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+  const summary = (script) => { const copy = { ...script }; delete copy.document; return copy; };
+  const columnExists = (store, id) => id === null || store.columns.some((item) => item.id === id);
+
+  async function handle(req, res) {
+    const url = new URL(req.url, "http://fixture");
+    const scenario = req.headers["x-fixture-scenario"] ?? "default";
+    const store = storeFor(scenario);
+    const body = await readBody(req);
+    log.push({ scenario, method: req.method, path: url.pathname, body });
+    const failure = control.failNext;
+    if (failure && failure.method === req.method && failure.match.test(url.pathname)) {
+      control.failNext = null;
+      return send(res, failure.status, { error: failure.error });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/script-workflow-columns") {
+      const name = String(body?.name ?? "").trim();
+      if (!name || name.length > 80 || /^sin\s+estado$/iu.test(name)) return send(res, 400, { error: "El nombre de la columna debe tener entre 1 y 80 caracteres." });
+      const created = {
+        id: `wf-new-${++sequence}`, name, position: Math.max(0, ...store.columns.map((item) => item.position)) + 100, lifecycle: "active",
+        isDefault: false, legacyStatus: null, createdAt: "2026-11-23T10:00:00.000Z", updatedAt: "2026-11-23T10:00:00.000Z",
+      };
+      store.columns.push(created);
+      return send(res, 201, created);
+    }
+
+    const columnMatch = /^\/api\/script-workflow-columns\/([^/]+)$/.exec(url.pathname);
+    if (columnMatch) {
+      const target = store.columns.find((item) => item.id === columnMatch[1]);
+      if (req.method === "PATCH") {
+        const name = String(body?.name ?? "").trim();
+        if (!name || name.length > 80 || /^sin\s+estado$/iu.test(name)) return send(res, 400, { error: "El nombre de la columna debe tener entre 1 y 80 caracteres." });
+        if (!target) return send(res, 404, { error: "Columna no encontrada." });
+        target.name = name;
+        return send(res, 200, target);
+      }
+      if (req.method === "DELETE") {
+        if (control.gate) await control.gate.promise;
+        if (!target) return send(res, 404, { error: "Columna no encontrada." });
+        // Igual que la FK de PostgreSQL: los guiones se conservan y quedan con workflowColumnId = null; no cambia nada más.
+        store.columns = store.columns.filter((item) => item.id !== target.id);
+        store.scripts.forEach((script) => { if (script.workflowColumnId === target.id) script.workflowColumnId = null; });
+        return send(res, 204);
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scripts") {
+      const requested = body?.workflowColumnId;
+      const defaultColumn = store.columns.find((item) => item.isDefault) ?? store.columns[0];
+      const workflowColumnId = requested === undefined ? defaultColumn?.id ?? null : requested;
+      if (!columnExists(store, workflowColumnId)) return send(res, 400, { error: "La columna del guion no esta disponible." });
+      const created = {
+        id: `new-${++sequence}`, title: "Sin titulo", status: "idea", workflowColumnId, format: null, scheduledAt: null, sourceContentItemId: null,
+        targetPlatforms: [], targetConnectionIds: [], creatorKind: "manual", creatorName: null, creatorAgentId: null,
+        createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
+        document: { blocks: [{ id: `new-${sequence}-block`, type: "paragraph", content: "" }], images: [] },
+      };
+      store.scripts.unshift(created);
+      return send(res, 201, created);
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/scripts/bulk") {
+      const results = body.ids.map((id) => {
+        const target = store.scripts.find((script) => script.id === id);
+        if (!target) return { id, outcome: "not_found" };
+        if (body.action === "delete") {
+          store.scripts = store.scripts.filter((script) => script.id !== id);
+          return { id, outcome: "deleted", assetCleanup: "not_needed" };
+        }
+        if (body.action === "set_workflow_column") {
+          if (!columnExists(store, body.workflowColumnId)) return { id, outcome: "failed", code: "invalid_column", message: "La columna del guion no esta disponible." };
+          target.workflowColumnId = body.workflowColumnId;
+          return { id, outcome: "updated", script: summary(target) };
+        }
+        return { id, outcome: "failed", code: "unsupported", message: "Acción no implementada en la fixture." };
+      });
+      return send(res, 200, { results });
+    }
+
+    const scriptMatch = /^\/api\/scripts\/([^/]+)$/.exec(url.pathname);
+    if (scriptMatch && req.method === "PATCH") {
+      const target = store.scripts.find((script) => script.id === scriptMatch[1]);
+      if (!target) return send(res, 404, { error: "Guion no encontrado." });
+      if (!body || !Object.keys(body).length) return send(res, 400, { error: "Los cambios del guion no son validos." });
+      if ("workflowColumnId" in body && !columnExists(store, body.workflowColumnId)) return send(res, 400, { error: "La columna del guion no esta disponible." });
+      Object.assign(target, body);
+      return send(res, 200, target);
+    }
+
+    return send(res, 404, { error: "No implementado en la fixture." });
+  }
+
+  return { reset, storeFor, log, failNext, holdNextColumnDelete, handle };
+}
+
 (async () => {
   let browser, server;
-  const deadline = setTimeout(() => { console.error("[phase:timeout]"); process.exit(1); }, 150000);
+  const deadline = setTimeout(() => { console.error("[phase:timeout]"); process.exit(1); }, 240000);
   try {
     console.log("[phase:bundle]");
     const client = await build({ ...shared, entryPoints: [path.join(__dirname, "scripts-list-browser-client.tsx")], platform: "browser", format: "iife", outfile: path.join(__dirname, "client.js") });
@@ -39,13 +165,20 @@ async function compileCss() {
     const clientJs = client.outputFiles.find((file) => file.path.endsWith(".js")).text;
     const serverModule = { exports: {} };
     new Function("module", "exports", "require", serverBundle.outputFiles[0].text)(serverModule, serverModule.exports, require);
-    const ssrHtml = serverModule.exports.renderFixtureHtml();
+    const backend = createBackend(serverModule);
     const css = await compileCss();
-    const page_html = `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground"><div id="app">${ssrHtml}</div><script src="/bundle.js"></script></body></html>`;
+    const pageHtml = (scenario) => {
+      const state = backend.storeFor(scenario);
+      const ssrHtml = serverModule.exports.renderFixtureHtml(state);
+      const stateJson = JSON.stringify(state).replace(/</g, "\\u003c");
+      return `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground"><div id="app">${ssrHtml}</div><script id="fixture-state" type="application/json">${stateJson}</script><script src="/bundle.js"></script></body></html>`;
+    };
     server = http.createServer((req, res) => {
-      if (req.url === "/bundle.js") { res.writeHead(200, { "content-type": "text/javascript" }); res.end(clientJs); }
-      else if (req.url === "/favicon.ico") { res.writeHead(204); res.end(); }
-      else { res.writeHead(200, { "content-type": "text/html" }); res.end(page_html); }
+      const url = new URL(req.url, "http://fixture");
+      if (url.pathname === "/bundle.js") { res.writeHead(200, { "content-type": "text/javascript" }); res.end(clientJs); }
+      else if (url.pathname === "/favicon.ico") { res.writeHead(204); res.end(); }
+      else if (url.pathname.startsWith("/api/")) { backend.handle(req, res).catch((error) => { console.error("[fixture-api]", error); res.writeHead(500); res.end(); }); }
+      else { res.writeHead(200, { "content-type": "text/html" }); res.end(pageHtml(url.searchParams.get("scenario") ?? "default")); }
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const origin = `http://127.0.0.1:${server.address().port}`;
@@ -55,7 +188,13 @@ async function compileCss() {
     const problems = [];
     const track = (page) => {
       page.on("pageerror", (error) => { problems.push(`pageerror: ${error.message}`); console.error("[pageerror]", error.message); });
-      page.on("console", (message) => { if (message.type() === "error") { problems.push(`console.error: ${message.text()}`); console.error("[console.error]", message.text()); } });
+      page.on("console", (message) => {
+        if (message.type() !== "error") return;
+        // Las fallas HTTP inyectadas a propósito (500/400 de la fixture) dejan un "Failed to load resource" del navegador: no son errores de la UI.
+        if (/^Failed to load resource/.test(message.text()) && (message.location().url ?? "").includes("/api/")) return;
+        problems.push(`console.error: ${message.text()}`);
+        console.error("[console.error]", message.text());
+      });
     };
     const newPage = async (context) => { const page = await context.newPage(); track(page); return page; };
     const countingContext = async () => {
@@ -78,27 +217,71 @@ async function compileCss() {
       const button = document.querySelector("section button");
       return Boolean(button) && Object.keys(button).some((key) => key.startsWith("__reactFiber"));
     });
-    const open = async (page) => { await page.goto(origin); await hydrated(page); };
+    const open = async (page, scenario = "default") => { await page.goto(scenario === "default" ? origin : `${origin}/?scenario=${scenario}`); await hydrated(page); };
     const tableTitles = (page) => page.evaluate(() => [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td:nth-child(2) button").textContent.trim()));
+    const tableStates = (page) => page.evaluate(() => [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td:nth-child(3)").textContent.trim()));
+    // Todo lo que muestra una fila salvo la columna Estado (3.ª celda): debe ser idéntico antes y después de borrar un estado.
+    const tableRowsWithoutState = (page) => page.evaluate(() => [...document.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].filter((_, index) => index !== 2).map((cell) => cell.textContent.trim())));
     const kanbanColumns = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("section")]
       .filter((section) => section.querySelector(":scope > header"))
       .map((section) => [section.querySelector(":scope > header > span").textContent.trim(), [...section.querySelectorAll("button[draggable]")].map((card) => card.querySelector("p").textContent.trim())])));
     const expectTable = (page, expected, label) => until(async () => { const actual = await tableTitles(page); return { ok: JSON.stringify(actual) === JSON.stringify(expected), actual, expected }; }, label);
-    const expectKanban = (page, expected, label) => until(async () => { const actual = await kanbanColumns(page); return { ok: JSON.stringify(actual) === JSON.stringify(expected), actual, expected }; }, label);
+    // «Sin estado» siempre es la primera columna del tablero, esté vacía o no.
+    const expectKanban = (page, expected, label) => until(async () => {
+      const actual = await kanbanColumns(page);
+      const wanted = { [NO_STATE]: [], ...expected };
+      return { ok: JSON.stringify(actual) === JSON.stringify(wanted), actual, expected: wanted };
+    }, label);
+    const expectStates = (page, expected, label) => until(async () => { const actual = await tableStates(page); return { ok: JSON.stringify(actual) === JSON.stringify(expected), actual, expected }; }, label);
     const footer = (page) => page.locator("footer").innerText();
     const expectFooter = (page, pattern, label) => until(async () => { const actual = await footer(page); return { ok: pattern.test(actual), actual, expected: String(pattern) }; }, label);
     const pressedView = (page) => page.evaluate(() => [...document.querySelectorAll('button[aria-pressed="true"]')].map((button) => button.textContent.trim()).filter((text) => text === "Tabla" || text === "Kanban"));
     const expectView = (page, name, label) => until(async () => { const actual = await pressedView(page); return { ok: actual.length === 1 && actual[0] === name, actual, expected: [name] }; }, label);
+    const filterChip = (page, label) => page.locator("section").first().getByRole("button", { name: new RegExp(`^${label}\\b`) });
     const chooseFilter = async (page, label, option) => {
-      await page.locator("section").first().getByRole("button", { name: new RegExp(`^${label}`) }).click();
+      await filterChip(page, label).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: option, exact: true }).click();
       await dialog.waitFor({ state: "detached" });
     };
+    const filterOptions = async (page, label) => {
+      await filterChip(page, label).click();
+      const options = (await page.getByRole("dialog").getByRole("button").allInnerTexts()).map((text) => text.trim());
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      return options;
+    };
     const viewKeyWrites = (page) => page.evaluate((key) => window.__setItemCalls.filter(([name]) => name === key), VIEW_KEY);
     const stored = (page) => page.evaluate((key) => window.localStorage.getItem(key), VIEW_KEY);
+    const storedHidden = (page) => page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) ?? "[]"), HIDDEN_KEY);
+    const requestsMatching = (page, method, pattern) => page.evaluate(([wantedMethod, source]) => window.requests.filter((request) => request.method === wantedMethod && new RegExp(source).test(request.url)), [method, pattern.source]);
+    const activeText = (page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
     const shots = process.env.SCRIPTS_HARNESS_SCREENSHOTS;
     const shot = async (page, name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
+
+    // Gestor de estados (popover) y menús auxiliares.
+    const managerTrigger = (page) => page.getByRole("button", { name: "Estados", exact: true });
+    const managerPanel = (page) => page.getByRole("dialog", { name: "Configurar estados de los guiones" });
+    const openManager = async (page) => { await managerTrigger(page).click(); const panel = managerPanel(page); await panel.waitFor(); return panel; };
+    const closeManager = async (page) => { await page.keyboard.press("Escape"); await managerPanel(page).waitFor({ state: "detached" }); };
+    const managerNames = (panel) => panel.locator("label").allInnerTexts().then((names) => names.map((name) => name.trim()));
+    const deleteDialog = (page) => page.getByRole("alertdialog");
+    const kanbanSection = (page, id) => page.locator(`section[data-workflow-state="${id}"]`);
+    const dropTargets = (page) => page.evaluate(() => [...document.querySelectorAll("[data-drop-target]")].map((section) => section.getAttribute("data-workflow-state")));
+    const cardIn = (page, id, title) => kanbanSection(page, id).locator("button[draggable]", { hasText: title });
+    const drawer = (page) => page.getByRole("dialog", { name: "Editor de guion" });
+    const openDrawer = async (page, title) => { await page.getByRole("button", { name: title, exact: true }).click(); await drawer(page).waitFor(); };
+    const closeDrawer = async (page) => { await page.keyboard.press("Escape"); await drawer(page).waitFor({ state: "detached" }); };
+    const stateSelect = (page) => drawer(page).getByLabel("Estado", { exact: true });
+    // El select «Pieza publicada» del panel no tiene etiqueta asociada: se ubica por su opción asociada.
+    const publishedPieceSelect = (page) => drawer(page).locator("select", { has: page.locator('option[value="post-1"]') });
+    const selectOptions = (select) => select.locator("option").allInnerTexts();
+    const bulkMenuOptions = async (page) => {
+      await page.locator("footer").getByRole("button", { name: "Estado", exact: true }).click();
+      const options = (await page.getByRole("dialog").getByRole("button").allInnerTexts()).map((text) => text.trim());
+      return options;
+    };
+    const scriptsOf = (scenario) => backend.storeFor(scenario).scripts;
 
     const context = await countingContext();
     const page = await newPage(context);
@@ -117,6 +300,7 @@ async function compileCss() {
     console.log("[phase:filter-ui]");
     const chips = await page.locator("section").first().evaluate((section) => [...section.querySelectorAll("button")].map((button) => button.querySelector("span")?.textContent).filter(Boolean));
     assert.deepEqual(chips, ["Estado", "Formato", "Red social", "Cuenta", "Orden"], "Red social va junto a los filtros existentes");
+    assert.equal(await managerTrigger(page).count(), 1, "el gestor de estados está disponible también en Tabla");
     await page.locator("section").first().getByRole("button", { name: /^Red social/ }).click();
     const options = await page.getByRole("dialog").getByRole("button").allInnerTexts();
     assert.deepEqual(options.map((text) => text.trim()), ["Todas", "Instagram", "TikTok", "YouTube", "LinkedIn", "Sin red"]);
@@ -124,6 +308,7 @@ async function compileCss() {
     await shot(page, "table-red-social-open");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.deepEqual(await filterOptions(page, "Estado"), ["Todas", NO_STATE, "Ideas", "Listo", "Publicado"], "el filtro Estado ofrece «Sin estado» y solo los nombres configurados");
 
     console.log("[phase:filter-table]");
     await chooseFilter(page, "Red social", "Instagram");
@@ -156,6 +341,10 @@ async function compileCss() {
     await chooseFilter(page, "Cuenta", "Todas");
     await chooseFilter(page, "Red social", "Todas");
     await expectTable(page, ALL, "filtros limpios");
+    await chooseFilter(page, "Estado", NO_STATE);
+    await expectTable(page, [], "ningún guion de la fixture está sin estado");
+    await chooseFilter(page, "Estado", "Todas");
+    await expectTable(page, ALL, "Todas vuelve a mostrar todo");
 
     console.log("[phase:filter-kanban]");
     await page.getByRole("button", { name: "Kanban" }).click();
@@ -163,6 +352,7 @@ async function compileCss() {
     assert.deepEqual(await viewKeyWrites(page), [[VIEW_KEY, "kanban"]], "elegir Kanban guarda la preferencia");
     assert.equal(await stored(page), "kanban");
     await expectKanban(page, { Ideas: ["Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"], Listo: ["Reel de lanzamiento", "Idea multired"], Publicado: [] }, "Kanban sin filtros");
+    assert.equal(await kanbanSection(page, "none").getByRole("button", { name: /Ocultar columna/ }).count(), 0, "«Sin estado» no se puede ocultar");
     await chooseFilter(page, "Red social", "Instagram");
     await expectKanban(page, { Ideas: [], Listo: ["Reel de lanzamiento", "Idea multired"], Publicado: [] }, "Kanban Instagram");
     await chooseFilter(page, "Red social", "LinkedIn");
@@ -280,6 +470,7 @@ async function compileCss() {
     await context.close();
 
     console.log("[phase:restricted-storage]");
+    backend.reset("default");
     const blocked = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await blocked.addInitScript(() => {
       Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } });
@@ -299,6 +490,329 @@ async function compileCss() {
     await blockedPage.getByRole("button", { name: "Ocultar columna Listo" }).click();
     await expectKanban(blockedPage, { Ideas: ["Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"], Publicado: [] }, "ocultar columna con storage bloqueado");
     await blocked.close();
+
+    // ─── Estados de los guiones: crear / renombrar / borrar desde Guiones ───────────────────────────────────────────
+    const wfContext = await countingContext();
+    const wf = await newPage(wfContext);
+
+    console.log("[phase:states-initial]");
+    backend.reset("workflow");
+    await open(wf, "workflow");
+    assert.deepEqual(await wf.evaluate(() => window.recoverableErrors), [], "sin errores de hidratación (escenario con 10 guiones)");
+    await expectTable(wf, TEN, "10 guiones simulados");
+    await expectStates(wf, Array(10).fill("Ideas"), "los 10 guiones están en un solo estado");
+    await expectFooter(wf, /^10 guiones en vista/, "contador inicial");
+    const rowsBefore = await tableRowsWithoutState(wf);
+    const serverScriptsBefore = JSON.parse(JSON.stringify(scriptsOf("workflow")));
+
+    console.log("[phase:states-manager]");
+    let panel = await openManager(wf);
+    assert.deepEqual(await managerNames(panel), ["Ideas", "Listo", "Publicado"], "el gestor lista las columnas configuradas");
+    const fixedRow = panel.locator("[data-fixed-state]");
+    assert.equal(await fixedRow.count(), 1);
+    assert.match(await fixedRow.innerText(), /Sin estado/);
+    assert.equal(await fixedRow.locator("button, input").count(), 0, "«Sin estado» es una fila fija: sin renombrar, eliminar ni ocultar");
+    assert.equal(await panel.getByRole("button", { name: /Sin estado/ }).count(), 0, "no hay acciones sobre «Sin estado»");
+    for (const name of ["Ideas", "Listo", "Publicado"]) {
+      assert.equal(await panel.getByRole("button", { name: `Renombrar ${name}` }).count(), 1);
+      assert.equal(await panel.getByRole("button", { name: `Eliminar ${name}` }).count(), 1);
+    }
+    await shot(wf, "states-manager-table");
+
+    console.log("[phase:states-create]");
+    await panel.getByLabel("Nombre del nuevo estado").fill("  sin   ESTADO ");
+    await panel.getByRole("button", { name: "Crear estado" }).click();
+    assert.match(await panel.getByRole("alert").innerText(), /reservado/, "«Sin estado» está reservado");
+    assert.equal((await requestsMatching(wf, "POST", /\/api\/script-workflow-columns$/)).length, 0, "un nombre reservado no llega al servidor");
+    backend.failNext("POST", /\/api\/script-workflow-columns$/, 500, "No se pudo crear el estado (simulado).");
+    await panel.getByLabel("Nombre del nuevo estado").fill("Revisión");
+    await panel.getByRole("button", { name: "Crear estado" }).click();
+    await until(async () => { const actual = await panel.getByRole("alert").allInnerTexts(); return { ok: actual.some((text) => text.includes("(simulado)")), actual, expected: "(simulado)" }; }, "falla de creación visible");
+    assert.deepEqual(await managerNames(panel), ["Ideas", "Listo", "Publicado"], "una creación fallida no agrega columnas");
+    assert.equal(await panel.getByLabel("Nombre del nuevo estado").inputValue(), "Revisión", "el nombre escrito se conserva para reintentar");
+    await panel.getByRole("button", { name: "Crear estado" }).click();
+    await until(async () => { const actual = await managerNames(panel); return { ok: actual.includes("Revisión"), actual, expected: "incluye Revisión" }; }, "estado creado");
+    assert.deepEqual(await managerNames(panel), ["Ideas", "Listo", "Publicado", "Revisión"]);
+    assert.equal(await panel.getByLabel("Nombre del nuevo estado").inputValue(), "", "al crear se limpia el campo");
+    const created = await requestsMatching(wf, "POST", /\/api\/script-workflow-columns$/);
+    assert.deepEqual(created.map((request) => request.body), [{ name: "Revisión" }, { name: "Revisión" }], "falló una vez y se reintentó");
+    await closeManager(wf);
+    assert.deepEqual(await filterOptions(wf, "Estado"), ["Todas", NO_STATE, "Ideas", "Listo", "Publicado", "Revisión"], "el estado nuevo aparece en el filtro");
+
+    console.log("[phase:states-rename]");
+    panel = await openManager(wf);
+    await panel.getByRole("button", { name: "Renombrar Revisión" }).click();
+    await panel.getByLabel("Nuevo nombre para Revisión").fill("En revisión");
+    await wf.keyboard.press("Escape");
+    assert.equal(await managerPanel(wf).count(), 1, "Escape cancela el renombrado sin cerrar el panel");
+    assert.equal(await panel.getByLabel("Nuevo nombre para Revisión").count(), 0);
+    assert.deepEqual(await managerNames(panel), ["Ideas", "Listo", "Publicado", "Revisión"], "cancelar no cambia el nombre");
+    assert.equal((await requestsMatching(wf, "PATCH", /\/api\/script-workflow-columns\//)).length, 0);
+    await panel.getByRole("button", { name: "Renombrar Revisión" }).click();
+    await panel.getByLabel("Nuevo nombre para Revisión").fill("sin estado");
+    await wf.keyboard.press("Enter");
+    assert.match(await panel.getByRole("alert").innerText(), /reservado/);
+    backend.failNext("PATCH", /\/api\/script-workflow-columns\//, 500, "No se pudo renombrar el estado (simulado).");
+    await panel.getByLabel("Nuevo nombre para Revisión").fill("En revisión");
+    await wf.keyboard.press("Enter");
+    await until(async () => { const actual = await panel.getByRole("alert").allInnerTexts(); return { ok: actual.some((text) => text.includes("(simulado)")), actual, expected: "(simulado)" }; }, "falla de renombrado visible");
+    // La fila sigue en edición (muestra el input, no el label): conserva lo escrito y el nombre guardado no cambió.
+    assert.deepEqual(await managerNames(panel), ["Ideas", "Listo", "Publicado"], "la fila en edición no se cuenta como label");
+    assert.equal(await panel.getByLabel("Nuevo nombre para Revisión").inputValue(), "En revisión", "un renombrado fallido conserva lo escrito para reintentar");
+    assert.equal(backend.storeFor("workflow").columns.find((column) => column.id.startsWith("wf-new-")).name, "Revisión", "el servidor conserva el nombre anterior");
+    await wf.keyboard.press("Enter");
+    await until(async () => { const actual = await managerNames(panel); return { ok: actual.includes("En revisión"), actual, expected: "incluye En revisión" }; }, "estado renombrado");
+    const renamed = await requestsMatching(wf, "PATCH", /\/api\/script-workflow-columns\//);
+    assert.equal(renamed.at(-1).body.name, "En revisión");
+    await closeManager(wf);
+    assert.deepEqual(await filterOptions(wf, "Estado"), ["Todas", NO_STATE, "Ideas", "Listo", "Publicado", "En revisión"], "el filtro usa el nombre actual");
+    const newColumnId = backend.storeFor("workflow").columns.find((column) => column.name === "En revisión").id;
+
+    console.log("[phase:states-selectors]");
+    await wf.getByRole("checkbox", { name: "Seleccionar Guion 01" }).check();
+    assert.deepEqual(await bulkMenuOptions(wf), [NO_STATE, "Ideas", "Listo", "Publicado", "En revisión"], "el menú masivo ofrece «Sin estado» y los nombres configurados");
+    await wf.keyboard.press("Escape");
+    await wf.getByRole("dialog").waitFor({ state: "detached" });
+    await wf.getByRole("button", { name: "Limpiar selección" }).click();
+    await openDrawer(wf, "Guion 01");
+    assert.deepEqual(await selectOptions(stateSelect(wf)), [NO_STATE, "Ideas", "Listo", "Publicado", "En revisión"], "el panel del guion usa las mismas opciones");
+    assert.equal(await stateSelect(wf).inputValue(), "wf-ideas");
+    await closeDrawer(wf);
+    await openDrawer(wf, "Guion 03");
+    assert.equal(await publishedPieceSelect(wf).inputValue(), "post-1");
+    await closeDrawer(wf);
+    assert.equal((await requestsMatching(wf, "PATCH", /\/api\/scripts\//)).length, 0, "abrir y cerrar un guion sin cambios no guarda nada");
+
+    console.log("[phase:states-kanban-hidden]");
+    await chooseFilter(wf, "Estado", "Ideas");
+    await expectTable(wf, TEN, "filtro Ideas muestra los 10");
+    await wf.getByRole("button", { name: "Kanban" }).click();
+    await expectView(wf, "Kanban", "Kanban para borrar");
+    await expectKanban(wf, { Ideas: TEN, Listo: [], Publicado: [], "En revisión": [] }, "Kanban con los 10 en Ideas");
+    assert.equal(await kanbanSection(wf, "none").getByRole("button", { name: /Ocultar columna/ }).count(), 0);
+    for (const name of ["Publicado", "En revisión", "Ideas"]) await wf.getByRole("button", { name: `Ocultar columna ${name}` }).click();
+    assert.deepEqual((await storedHidden(wf)).sort(), ["wf-done", "wf-ideas", newColumnId].sort());
+    await wf.getByRole("button", { name: /^Mostrar 3 columnas/ }).click();
+    assert.deepEqual((await wf.getByRole("dialog").getByRole("button").allInnerTexts()).map((text) => text.trim()), ["Ideas", "Publicado", "En revisión"], "las ocultas se listan con el nombre configurado actual");
+    await wf.keyboard.press("Escape");
+    await wf.getByRole("dialog").waitFor({ state: "detached" });
+    await expectKanban(wf, { Listo: [] }, "solo quedan «Sin estado» y Listo");
+
+    console.log("[phase:states-delete-cancel]");
+    await shot(wf, "kanban-before-delete");
+    panel = await openManager(wf);
+    await panel.getByRole("button", { name: "Eliminar Ideas" }).click();
+    const alertDialog = deleteDialog(wf);
+    await alertDialog.waitFor();
+    await managerPanel(wf).waitFor({ state: "detached" });
+    const dialogText = await alertDialog.innerText();
+    assert.match(dialogText, /¿Eliminar el estado «Ideas»\?/);
+    assert.ok(dialogText.includes(KEEPS_SCRIPTS), `el diálogo dice que los guiones no se borran y pasan a «Sin estado»: ${dialogText}`);
+    assert.match(dialogText, /Ahora hay 10 guiones en «Ideas»/);
+    await until(async () => { const actual = await activeText(wf); return { ok: actual === "Cancelar", actual, expected: "Cancelar" }; }, "el foco inicial va a la acción segura");
+    assert.equal((await requestsMatching(wf, "DELETE", /script-workflow-columns/)).length, 0, "abrir el diálogo no borra nada");
+    await shot(wf, "delete-dialog");
+    await wf.keyboard.press("Escape");
+    await alertDialog.waitFor({ state: "detached" });
+    await until(async () => { const actual = await activeText(wf); return { ok: actual === "Estados", actual, expected: "Estados" }; }, "Escape devuelve el foco al gestor");
+    assert.equal((await requestsMatching(wf, "DELETE", /script-workflow-columns/)).length, 0, "Escape no borra");
+    panel = await openManager(wf);
+    assert.deepEqual(await managerNames(panel), ["Ideas", "Listo", "Publicado", "En revisión"], "tras Escape siguen todas las columnas");
+    await panel.getByRole("button", { name: "Eliminar Ideas" }).click();
+    await alertDialog.waitFor();
+    await alertDialog.getByRole("button", { name: "Cancelar" }).click();
+    await alertDialog.waitFor({ state: "detached" });
+    assert.equal((await requestsMatching(wf, "DELETE", /script-workflow-columns/)).length, 0, "Cancelar no borra");
+    assert.equal(backend.storeFor("workflow").columns.length, 4, "el servidor conserva las 4 columnas");
+
+    console.log("[phase:states-delete-failure-pending]");
+    panel = await openManager(wf);
+    await panel.getByRole("button", { name: "Eliminar Ideas" }).click();
+    await alertDialog.waitFor();
+    backend.failNext("DELETE", /\/api\/script-workflow-columns\//, 500, "No se pudo eliminar el estado (simulado).");
+    await alertDialog.getByRole("button", { name: "Eliminar estado" }).click();
+    await until(async () => { const actual = await alertDialog.getByRole("alert").allInnerTexts(); return { ok: actual.some((text) => text.includes("(simulado)")), actual, expected: "(simulado)" }; }, "la falla se muestra dentro del diálogo");
+    assert.equal(await alertDialog.count(), 1, "una falla deja el diálogo abierto");
+    assert.equal(await alertDialog.getByRole("button", { name: "Reintentar" }).count(), 1, "se puede reintentar");
+    assert.equal(await alertDialog.getByRole("button", { name: "Cancelar" }).isDisabled(), false);
+    assert.equal(backend.storeFor("workflow").columns.length, 4, "tras la falla el servidor sigue con las 4 columnas");
+    assert.ok(scriptsOf("workflow").every((script) => script.workflowColumnId === "wf-ideas"), "tras la falla ningún guion cambió de estado");
+    const releaseDelete = backend.holdNextColumnDelete();
+    await alertDialog.getByRole("button", { name: "Reintentar" }).click();
+    await alertDialog.getByRole("button", { name: "Eliminando…" }).waitFor();
+    assert.equal(await alertDialog.getByRole("button", { name: "Cancelar" }).isDisabled(), true, "mientras borra no se puede cancelar");
+    assert.equal(await alertDialog.getAttribute("aria-busy"), "true");
+    await wf.keyboard.press("Escape");
+    assert.equal(await alertDialog.count(), 1, "Escape no cierra mientras hay una petición en curso");
+    assert.equal(await wf.locator("button", { hasText: "Nuevo guion" }).isDisabled(), true, "no se puede crear un guion durante el borrado");
+    await alertDialog.getByRole("button", { name: "Eliminando…" }).dispatchEvent("click");
+    assert.equal((await requestsMatching(wf, "DELETE", /script-workflow-columns/)).length, 2, "un segundo clic durante el borrado no envía otra petición");
+    assert.equal(backend.storeFor("workflow").columns.length, 4, "mientras la petición está en curso el cliente y el servidor no cambian");
+    assert.deepEqual(await kanbanColumns(wf), { [NO_STATE]: [], Listo: [] }, "el tablero local tampoco cambia hasta la respuesta 204");
+
+    console.log("[phase:states-delete-success]");
+    releaseDelete();
+    await alertDialog.waitFor({ state: "detached" });
+    await until(async () => { const actual = await activeText(wf); return { ok: actual === "Estados", actual, expected: "Estados" }; }, "tras borrar el foco vuelve al gestor");
+    const deletes = await requestsMatching(wf, "DELETE", /script-workflow-columns/);
+    assert.equal(deletes.length, 2);
+    assert.ok(deletes.every((request) => request.url === "/api/script-workflow-columns/wf-ideas"));
+    await expectKanban(wf, { [NO_STATE]: TEN, Listo: [] }, "los 10 guiones pasan a «Sin estado» en el tablero");
+    await shot(wf, "kanban-after-delete");
+    assert.match(await wf.getByRole("status").first().innerText(), /Estado «Ideas» eliminado\. 10 guiones pasaron a «Sin estado»\./);
+    assert.match(await filterChip(wf, "Estado").innerText(), /Todas/, "el filtro que apuntaba al estado borrado vuelve a «Todas»");
+    assert.deepEqual((await storedHidden(wf)).sort(), ["wf-done", newColumnId].sort(), "las ocultas guardadas no conservan el id borrado");
+    await wf.getByRole("button", { name: /^Mostrar 2 columnas/ }).click();
+    assert.deepEqual((await wf.getByRole("dialog").getByRole("button").allInnerTexts()).map((text) => text.trim()), ["Publicado", "En revisión"]);
+    await wf.keyboard.press("Escape");
+    await wf.getByRole("dialog").waitFor({ state: "detached" });
+    panel = await openManager(wf);
+    assert.deepEqual(await managerNames(panel), ["Listo", "Publicado", "En revisión"], "el estado borrado desaparece del gestor");
+    assert.equal(await panel.locator("[data-fixed-state]").count(), 1, "«Sin estado» sigue como fila fija");
+    await closeManager(wf);
+    assert.deepEqual(await filterOptions(wf, "Estado"), ["Todas", NO_STATE, "Listo", "Publicado", "En revisión"], "los selectores ya no ofrecen el estado borrado");
+    const serverAfter = backend.storeFor("workflow");
+    assert.deepEqual(serverAfter.scripts.map((script) => script.workflowColumnId), Array(10).fill(null), "el servidor deja los 10 guiones en null");
+    assert.deepEqual(serverAfter.scripts, serverScriptsBefore.map((script) => ({ ...script, workflowColumnId: null })), "el borrado no tocó texto, asociación, fechas ni nada más que el estado");
+    assert.equal(backend.log.filter((entry) => entry.method === "DELETE" && entry.path.startsWith("/api/scripts")).length, 0, "ningún guion se borró");
+    await wf.getByRole("button", { name: "Tabla" }).click();
+    await expectView(wf, "Tabla", "Tabla tras borrar");
+    await expectTable(wf, TEN, "los 10 guiones siguen en la tabla");
+    await expectStates(wf, Array(10).fill(NO_STATE), "pill «Sin estado» en la tabla");
+    assert.deepEqual(await tableRowsWithoutState(wf), rowsBefore, "el cliente conserva título, formato, cuentas, autor y fechas de cada fila");
+    await chooseFilter(wf, "Estado", NO_STATE);
+    await expectTable(wf, TEN, "el filtro «Sin estado» los muestra");
+    await expectFooter(wf, /^10 guiones en vista/, "contador con «Sin estado»");
+    await chooseFilter(wf, "Estado", "Todas");
+    await openDrawer(wf, "Guion 03");
+    assert.equal(await stateSelect(wf).inputValue(), "", "el panel del guion muestra «Sin estado»");
+    assert.deepEqual(await selectOptions(stateSelect(wf)), [NO_STATE, "Listo", "Publicado", "En revisión"]);
+    assert.equal(await publishedPieceSelect(wf).inputValue(), "post-1", "la asociación a la pieza se conserva en el cliente");
+    await closeDrawer(wf);
+    assert.equal((await requestsMatching(wf, "PATCH", /\/api\/scripts\//)).length, 0, "el cliente no guardó guiones por su cuenta al borrar el estado");
+
+    console.log("[phase:states-reassign-persist]");
+    await wf.getByRole("button", { name: "Kanban" }).click();
+    await expectView(wf, "Kanban", "Kanban para reasignar");
+    await cardIn(wf, "none", "Guion 01").dragTo(kanbanSection(wf, "wf-ready"));
+    await expectKanban(wf, { [NO_STATE]: TEN.slice(1), Listo: ["Guion 01"] }, "arrastre a Listo");
+    const move1 = await requestsMatching(wf, "PATCH", /\/api\/scripts\/g01$/);
+    assert.equal(move1.length, 1);
+    assert.deepEqual(move1[0].body, { workflowColumnId: "wf-ready" }, "el arrastre envía solo el estado");
+    assert.equal(scriptsOf("workflow").find((script) => script.id === "g01").workflowColumnId, "wf-ready");
+    assert.equal(scriptsOf("workflow").find((script) => script.id === "g01").document.blocks[0].content, "Texto original del guion 01", "el arrastre no pisa el texto");
+    await open(wf, "workflow");
+    await expectView(wf, "Kanban", "Kanban tras recargar");
+    await expectKanban(wf, { [NO_STATE]: TEN.slice(1), Listo: ["Guion 01"] }, "la reasignación persiste tras recargar");
+
+    // Arrastre con el mouse: el hover sobre «Sin estado» (columnId null) no se confunde con «sin hover».
+    const source = cardIn(wf, "wf-ready", "Guion 01");
+    const sourceBox = await source.boundingBox();
+    await wf.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
+    await wf.mouse.down();
+    await wf.mouse.move(sourceBox.x + sourceBox.width / 2 + 6, sourceBox.y + sourceBox.height / 2 + 6, { steps: 4 });
+    await until(async () => { const actual = await dropTargets(wf); return { ok: JSON.stringify(actual) === JSON.stringify(["wf-ready"]), actual, expected: ["wf-ready"] }; }, "al arrastrar solo resalta la columna sobre la que está");
+    const noneBox = await kanbanSection(wf, "none").boundingBox();
+    await wf.mouse.move(noneBox.x + noneBox.width / 2, noneBox.y + 120, { steps: 8 });
+    await until(async () => { const actual = await dropTargets(wf); return { ok: JSON.stringify(actual) === JSON.stringify(["none"]), actual, expected: ["none"] }; }, "«Sin estado» se resalta como destino");
+    await wf.mouse.up();
+    await expectKanban(wf, { [NO_STATE]: TEN, Listo: [] }, "arrastre de Listo a «Sin estado»");
+    assert.deepEqual(await dropTargets(wf), [], "al soltar no queda ningún destino resaltado");
+    const move2 = await requestsMatching(wf, "PATCH", /\/api\/scripts\/g01$/);
+    assert.deepEqual(move2.at(-1).body, { workflowColumnId: null }, "mover a «Sin estado» envía null y solo el estado");
+    assert.equal(scriptsOf("workflow").find((script) => script.id === "g01").workflowColumnId, null);
+    await open(wf, "workflow");
+    await expectKanban(wf, { [NO_STATE]: TEN, Listo: [] }, "«Sin estado» persiste tras recargar");
+
+    // Tabla: acción masiva hacia un estado y de vuelta a «Sin estado».
+    await wf.getByRole("button", { name: "Tabla" }).click();
+    await wf.getByRole("checkbox", { name: "Seleccionar Guion 04" }).check();
+    await wf.getByRole("checkbox", { name: "Seleccionar Guion 05" }).check();
+    await wf.locator("footer").getByRole("button", { name: "Estado", exact: true }).click();
+    await wf.getByRole("dialog").getByRole("button", { name: "Publicado", exact: true }).click();
+    await until(async () => { const actual = await tableStates(wf); return { ok: actual[3] === "Publicado" && actual[4] === "Publicado", actual, expected: "Guion 04/05 Publicado" }; }, "bulk a Publicado");
+    const bulkSet = await requestsMatching(wf, "POST", /\/api\/scripts\/bulk$/);
+    assert.deepEqual({ ...bulkSet.at(-1).body, ids: [...bulkSet.at(-1).body.ids].sort() }, { action: "set_workflow_column", ids: ["g04", "g05"], workflowColumnId: "wf-done" });
+    await open(wf, "workflow");
+    await expectStates(wf, TEN.map((_, index) => (index === 3 || index === 4 ? "Publicado" : NO_STATE)), "el bulk persiste tras recargar");
+    await wf.getByRole("checkbox", { name: "Seleccionar Guion 04" }).check();
+    await wf.getByRole("checkbox", { name: "Seleccionar Guion 05" }).check();
+    await wf.locator("footer").getByRole("button", { name: "Estado", exact: true }).click();
+    await wf.getByRole("dialog").getByRole("button", { name: NO_STATE, exact: true }).click();
+    await expectStates(wf, Array(10).fill(NO_STATE), "bulk de vuelta a «Sin estado»");
+    const bulkNull = await requestsMatching(wf, "POST", /\/api\/scripts\/bulk$/);
+    assert.equal(bulkNull.at(-1).body.workflowColumnId, null, "el bulk a «Sin estado» envía null");
+    assert.ok(scriptsOf("workflow").every((script) => script.workflowColumnId === null));
+
+    // Panel del guion: cambiar a un estado y volver a «Sin estado» guarda lo elegido.
+    await openDrawer(wf, "Guion 06");
+    await stateSelect(wf).selectOption({ label: "Listo" });
+    await until(async () => { const actual = scriptsOf("workflow").find((script) => script.id === "g06").workflowColumnId; return { ok: actual === "wf-ready", actual, expected: "wf-ready" }; }, "el panel guarda Listo");
+    await stateSelect(wf).selectOption({ label: NO_STATE });
+    await until(async () => { const actual = scriptsOf("workflow").find((script) => script.id === "g06").workflowColumnId; return { ok: actual === null, actual, expected: null }; }, "el panel guarda «Sin estado» (null)");
+    await closeDrawer(wf);
+    await open(wf, "workflow");
+    await expectStates(wf, Array(10).fill(NO_STATE), "el panel persiste tras recargar");
+    assert.deepEqual(await wf.evaluate(() => window.recoverableErrors), []);
+
+    console.log("[phase:states-empty]");
+    backend.reset("empty");
+    await open(wf, "empty");
+    await expectTable(wf, ["Guion libre A", "Guion libre B"], "escenario sin columnas");
+    await expectStates(wf, [NO_STATE, NO_STATE], "sin columnas todo está en «Sin estado»");
+    assert.deepEqual(await filterOptions(wf, "Estado"), ["Todas", NO_STATE]);
+    panel = await openManager(wf);
+    assert.deepEqual(await managerNames(panel), []);
+    assert.equal(await panel.locator("[data-fixed-state]").count(), 1);
+    assert.match(await panel.innerText(), /Todavía no hay estados propios/);
+    await closeManager(wf);
+    await wf.getByRole("button", { name: "Nuevo guion" }).click();
+    await drawer(wf).waitFor();
+    const createdNull = await requestsMatching(wf, "POST", /^\/api\/scripts$/);
+    assert.deepEqual(createdNull.map((request) => request.body), [{ workflowColumnId: null }], "sin columnas «Nuevo guion» crea con workflowColumnId null");
+    assert.deepEqual(await selectOptions(stateSelect(wf)), [NO_STATE]);
+    assert.equal(await stateSelect(wf).inputValue(), "");
+    await closeDrawer(wf);
+    await expectTable(wf, ["Sin titulo", "Guion libre A", "Guion libre B"], "el guion nuevo aparece");
+    await expectStates(wf, [NO_STATE, NO_STATE, NO_STATE], "el nuevo guion está sin estado");
+    await wf.getByRole("button", { name: "Kanban" }).click();
+    await expectKanban(wf, { [NO_STATE]: ["Sin titulo", "Guion libre A", "Guion libre B"] }, "el tablero solo tiene «Sin estado»");
+    panel = await openManager(wf);
+    await panel.getByLabel("Nombre del nuevo estado").fill("Primero");
+    await panel.getByRole("button", { name: "Crear estado" }).click();
+    await until(async () => { const actual = await managerNames(panel); return { ok: actual.length === 1 && actual[0] === "Primero", actual, expected: ["Primero"] }; }, "primer estado creado");
+    await closeManager(wf);
+    await expectKanban(wf, { [NO_STATE]: ["Sin titulo", "Guion libre A", "Guion libre B"], Primero: [] }, "la columna nueva aparece junto a «Sin estado»");
+    await wf.getByRole("button", { name: "Nuevo guion" }).click();
+    await drawer(wf).waitFor();
+    const afterFirst = await requestsMatching(wf, "POST", /^\/api\/scripts$/);
+    assert.equal(afterFirst.at(-1).body.workflowColumnId, backend.storeFor("empty").columns[0].id, "con estados, «Nuevo guion» usa el primero");
+    await closeDrawer(wf);
+    await wfContext.close();
+
+    console.log("[phase:states-mobile]");
+    backend.reset("workflow");
+    const mobileContext = await browser.newContext({ viewport: { width: 390, height: 800 } });
+    const mobile = await newPage(mobileContext);
+    await open(mobile, "workflow");
+    await expectTable(mobile, TEN, "móvil: lista");
+    const trigger = managerTrigger(mobile);
+    await trigger.waitFor();
+    const triggerBox = await trigger.boundingBox();
+    assert.ok(triggerBox && triggerBox.x >= 0 && triggerBox.x + triggerBox.width <= 390, `el botón de estados cabe en el móvil: ${JSON.stringify(triggerBox)}`);
+    panel = await openManager(mobile);
+    const panelBox = await panel.boundingBox();
+    assert.ok(panelBox && panelBox.x >= 0 && panelBox.x + panelBox.width <= 390, `el panel de estados cabe en el móvil: ${JSON.stringify(panelBox)}`);
+    await shot(mobile, "mobile-states-manager");
+    await panel.getByRole("button", { name: "Eliminar Ideas" }).click();
+    await deleteDialog(mobile).waitFor();
+    const dialogBox = await deleteDialog(mobile).boundingBox();
+    assert.ok(dialogBox && dialogBox.x >= 0 && dialogBox.x + dialogBox.width <= 390 && dialogBox.y >= 0 && dialogBox.y + dialogBox.height <= 800, `el diálogo cabe en el móvil: ${JSON.stringify(dialogBox)}`);
+    await shot(mobile, "mobile-delete-dialog");
+    await deleteDialog(mobile).getByRole("button", { name: "Cancelar" }).click();
+    await deleteDialog(mobile).waitFor({ state: "detached" });
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "móvil: sin desborde horizontal de la página");
+    await mobileContext.close();
 
     assert.deepEqual(problems, [], "sin errores de página ni de consola");
     console.log("[phase:done]");

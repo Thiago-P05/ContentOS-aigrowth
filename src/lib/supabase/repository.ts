@@ -35,6 +35,7 @@ export {
   claimContentTranscriptionProcessing,
   deleteContentItemsByExternalIds,
   deleteContentScript,
+  deleteScriptWorkflowColumn,
   deletePlatformConnectionAndData,
   disconnectPlatformConnection,
   disconnectTikTokConnectionByExternalId,

@@ -55,7 +55,7 @@ export type ContentScriptRow = {
   title: string;
   document: ScriptDocument;
   status: ScriptStatus;
-  workflow_column_id: string;
+  workflow_column_id: string | null;
   format: string | null;
   scheduled_at: string | null;
   source_content_item_id: string | null;

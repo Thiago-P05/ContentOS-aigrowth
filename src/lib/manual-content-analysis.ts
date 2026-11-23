@@ -10,6 +10,7 @@ import {
 import { isVideoEligibleForTranscript } from "@/lib/content-media";
 import type { ContentItem } from "@/lib/types";
 import { setAnalysisState } from "@/lib/supabase/repository";
+import { createLegacyOpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown error";
@@ -23,6 +24,7 @@ export async function runManualContentAnalysis(item: ContentItem): Promise<{
   claimed: false;
   reason?: "transcription_processing";
 }> {
+  const resolveConfig = createLegacyOpenRouterConfigResolver();
   const claimToken = await claimContentAnalysisItem(item);
   if (!claimToken) {
     return { claimed: false };
@@ -31,7 +33,7 @@ export async function runManualContentAnalysis(item: ContentItem): Promise<{
   let transcription: ReelTranscriptionResult;
 
   try {
-    transcription = await maybeTranscribeReel(item, { retryFailed: true });
+    transcription = await maybeTranscribeReel(item, { retryFailed: true, resolveConfig });
   } catch (error) {
     transcription = {
       eligible: isVideoEligibleForTranscript(item),
@@ -50,9 +52,18 @@ export async function runManualContentAnalysis(item: ContentItem): Promise<{
     return { claimed: false, reason: "transcription_processing" };
   }
 
-  const analysis = await maybeAnalyzeContentItem(item, {
-    retryFailed: true,
-    claimToken,
-  });
-  return { claimed: true, transcription, analysis };
+  try {
+    const analysis = await maybeAnalyzeContentItem(item, {
+      retryFailed: true,
+      claimToken,
+      resolveConfig,
+    });
+    return { claimed: true, transcription, analysis };
+  } catch (error) {
+    await setAnalysisState(item.id, {
+      analysisStatus: item.analysisStatus === "failed" ? "failed" : "pending",
+      expectedProcessingStartedAt: claimToken,
+    });
+    throw error;
+  }
 }

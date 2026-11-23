@@ -465,7 +465,7 @@ export interface ContentScriptSummary {
   id: string;
   title: string;
   status: import("@/lib/scripts").ScriptStatus;
-  workflowColumnId: string;
+  workflowColumnId: string | null;
   format: string | null;
   scheduledAt: string | null;
   sourceContentItemId: string | null;

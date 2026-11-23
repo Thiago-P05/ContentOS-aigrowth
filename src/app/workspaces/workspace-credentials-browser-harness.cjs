@@ -1,5 +1,5 @@
 /* Standalone local fixture: node src/app/workspaces/workspace-credentials-browser-harness.cjs (from the repo root). */
-/* Server-renders the REAL CredentialsApp (shell, nav, credentials page and form), hydrates it in Chromium and drives it. */
+/* Server-renders the REAL CredentialsApp (shell, nav, credentials page and form, and the «Modelos de OpenRouter» section), hydrates it in Chromium and drives it. */
 /* Isolated: no application server, backend, database, OAuth or real credentials. Every request goes to an in-process     */
 /* Playwright route on a fake origin; only `next/link` and `next/navigation` are replaced (they need the Next runtime).    */
 /* Set WORKSPACES_HARNESS_SCREENSHOTS=<dir> to also write screenshots. */
@@ -50,6 +50,35 @@ const MSG = {
   save: "No pudimos guardar las credenciales. Probá de nuevo.",
 };
 
+// «Modelos de OpenRouter»: the endpoint's answer, spelled out here on purpose (not imported from the app).
+const DEFAULT_IDS = { analysis: "vendor/default-analysis", transcription: "vendor/default-transcription" };
+const LONG_ID = "vendor/a-very-long-model-identifier-with-many-segments-and-variants-2026-11-23-preview:thinking-extended";
+const CATALOG = {
+  analysis: [
+    { id: "google/gemini-flash", name: "Gemini Flash" },
+    { id: "google/gemini-flash:free", name: "Gemini Flash" },
+    { id: "vendor/default-analysis", name: "Default Analysis" },
+    { id: "vendor/otro-analisis", name: "Modelo Único de Análisis" },
+    { id: LONG_ID, name: "Modelo con ID larguísimo" },
+  ],
+  transcription: [
+    { id: "vendor/default-transcription", name: "Default Transcription" },
+    { id: "vendor/audio-pro", name: "Audio Pro" },
+    { id: "vendor/audio-lite", name: "Audio Lite" },
+  ],
+};
+const MODELS_MSG = {
+  load: "No pudimos cargar los modelos de OpenRouter. Probá de nuevo.",
+  save: "No pudimos guardar los modelos. Probá de nuevo.",
+  invalid: "Alguno de los modelos ya no está disponible. Elegí otro e intentá de nuevo.",
+  catalogDown: "La lista de modelos no está disponible ahora y no pudimos validar tu elección. Probá de nuevo en un rato.",
+  mismatch: "El servidor tiene guardados otros modelos que los que elegiste. Mostramos los que tiene guardados ahora.",
+  applies: "Los cambios se aplican a nuevos análisis y transcripciones; no reprocesan lo guardado.",
+  notExecuted: "Los modelos quedan guardados; este espacio todavía no ejecuta análisis ni transcripción.",
+};
+const ANALYSIS_LABEL = "Modelo para análisis de contenido";
+const TRANSCRIPTION_LABEL = "Modelo para transcripción de reels";
+
 const COMMON = `
 import { useEffect, useState } from "react";
 import { CredentialsApp } from "@/app/workspaces/credentials-app";
@@ -59,8 +88,9 @@ const WORKSPACES = [
   { id: "${B}", name: "Marca B", logoUrl: null },
 ];
 
-export function Harness({ initialActive }) {
+export function Harness({ initialActive, initialLegacy }) {
   const [active, setActive] = useState(typeof window === "undefined" ? initialActive : window.__INITIAL_ACTIVE);
+  const legacy = typeof window === "undefined" ? initialLegacy : window.__LEGACY;
   if (typeof window !== "undefined") {
     // What router.refresh() does in the real app: the server data (cookie) decides the active workspace.
     window.__refresh = () => {
@@ -69,12 +99,12 @@ export function Harness({ initialActive }) {
     };
   }
   useEffect(() => { window.__hydrated = true; }, []);
-  return <CredentialsApp workspaces={WORKSPACES} activeWorkspaceId={active} />;
+  return <CredentialsApp workspaces={WORKSPACES} activeWorkspaceId={active} legacyWorkspaceId={legacy ?? null} />;
 }
 `;
 const SERVER_ENTRY = `${COMMON}
 import { renderToString } from "react-dom/server";
-export const renderHtml = (active) => renderToString(<Harness initialActive={active} />);
+export const renderHtml = (active, legacy) => renderToString(<Harness initialActive={active} initialLegacy={legacy} />);
 `;
 const CLIENT_ENTRY = `${COMMON}
 import { hydrateRoot } from "react-dom/client";
@@ -169,21 +199,32 @@ async function eventually(check, label, timeout = 4000) {
     console.log(`[phase:bundle] browser bundle: ${client.inputs.length} modules, no server-only, no server credentials modules`);
 
     const css = await compileCss();
-    const documentHtml = (active) =>
-      `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground"><div id="app">${serverModule.exports.renderHtml(active)}</div><script>window.__INITIAL_ACTIVE = ${JSON.stringify(active)};</script><script src="/bundle.js"></script></body></html>`;
+    const documentHtml = (active, legacy = null) =>
+      `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground"><div id="app">${serverModule.exports.renderHtml(active, legacy)}</div><script>window.__INITIAL_ACTIVE = ${JSON.stringify(active)}; window.__LEGACY = ${JSON.stringify(legacy)};</script><script src="/bundle.js"></script></body></html>`;
 
     console.log("[phase:launch]");
     browser = await chromium.launch({ headless: true });
     if (shots) fs.mkdirSync(shots, { recursive: true });
 
     /** One isolated page with its own mock API, request log and console log. */
-    async function env({ viewport = { width: 1280, height: 700 }, active = A, configured = {}, providers, getMode = {}, holdGet = [] } = {}) {
+    async function env({
+      viewport = { width: 1280, height: 700 }, active = A, configured = {}, providers, getMode = {}, holdGet = [],
+      legacy = null, models = {}, modelsGetMode = {}, holdModels = [], catalog = CATALOG,
+    } = {}) {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
       const api = {
         configured: { [A]: new Set(configured[A] ?? []), [B]: new Set(configured[B] ?? ["TIKTOK_CLIENT_KEY"]) },
         getMode: { [A]: getMode[A] ?? "ok", [B]: getMode[B] ?? "ok" },
         patchMode: "ok",
+        // «Modelos de OpenRouter»: what the server has saved per workspace, how its GET/PATCH answer, and the catalog it lists.
+        models: {
+          [A]: { analysis: null, transcription: null, ...(models[A] ?? {}) },
+          [B]: { analysis: null, transcription: null, ...(models[B] ?? {}) },
+        },
+        modelsGetMode: { [A]: modelsGetMode[A] ?? "ok", [B]: modelsGetMode[B] ?? "ok" },
+        modelsPatchMode: "ok",
+        catalog,
         providers: providers ?? { instagram: true, tiktok: true, youtube: false },
         holds: {},
         log: [],
@@ -197,6 +238,7 @@ async function eventually(check, label, timeout = 4000) {
         return api.holds[name];
       };
       for (const id of holdGet) api.hold(`GET:${id}`);
+      for (const id of holdModels) api.hold(`MGET:${id}`);
       const consoleTexts = [];
       const problems = [];
 
@@ -220,6 +262,35 @@ async function eventually(check, label, timeout = 4000) {
           if (url.pathname === "/favicon.ico") return route.fulfill({ status: 204 });
           if (url.pathname === "/api/auth/profile") return json(200, { profile: { name: "Ana Pérez", email: null, avatarUrl: null } });
           if (url.pathname === "/api/workspaces/active" && method === "POST") return route.fulfill({ status: 204 });
+
+          const modelsMatch = /^\/api\/workspaces\/([^/]+)\/openrouter-models$/.exec(url.pathname);
+          if (modelsMatch) {
+            const id = modelsMatch[1];
+            if (method === "GET") {
+              const hold = api.holds[`MGET:${id}`];
+              if (hold) await hold.promise;
+              const mode = api.modelsGetMode[id];
+              if (mode === "fail500") return json(500, { error: RAW });
+              if (mode === "unreadable") return json(200, { settings: {} });
+              if (mode === "network") return route.abort("failed");
+              return json(200, { settings: api.models[id], defaults: DEFAULT_IDS, catalog: mode === "nocatalog" ? null : api.catalog });
+            }
+            if (method === "PATCH") {
+              const hold = api.holds.MPATCH;
+              if (hold) await hold.promise;
+              const mode = api.modelsPatchMode;
+              if (mode === "network") return route.abort("failed");
+              if (mode === "redirect") return route.fulfill({ status: 307, headers: { location: "http://other.test/collect" } });
+              if (mode === "200") return json(200, {});
+              if (mode === "400") return json(400, { error: RAW });
+              if (mode === "401") return json(401, { error: RAW });
+              if (mode === "500") return json(500, { error: RAW });
+              if (mode === "503") return json(503, { error: RAW });
+              // «ignored»: a clean 204 that persists nothing, so the confirming re-read disagrees with it.
+              if (mode !== "ignored") Object.assign(api.models[id], JSON.parse(entry.body));
+              return route.fulfill({ status: 204, headers: { "cache-control": "private, no-store" } });
+            }
+          }
 
           const match = /^\/api\/workspaces\/([^/]+)\/(credentials|connections)$/.exec(url.pathname);
           if (match) {
@@ -248,7 +319,7 @@ async function eventually(check, label, timeout = 4000) {
               return route.fulfill({ status: 204, headers: { "cache-control": "private, no-store" } });
             }
           }
-          return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml(active) });
+          return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml(active, legacy) });
         } catch {
           /* the page cancelled this request (workspace switch / unmount): there is nobody left to answer */
         }
@@ -300,8 +371,38 @@ async function eventually(check, label, timeout = 4000) {
         await page.getByRole("menuitemradio", { name, exact: true }).click();
       };
       e.focusedId = () => page.evaluate(() => document.activeElement?.id ?? null);
+
+      // «Modelos de OpenRouter»: its own section, form and status, never mixed with the credentials locators above.
+      e.models = page.locator('[data-slot="workspace-openrouter-models"]');
+      e.modelsForm = () => e.models.locator("form").waitFor();
+      e.picker = (task) => e.models.locator(`[data-slot="openrouter-model-picker"][data-task="${task}"]`);
+      e.select = (task) => e.picker(task).locator("select");
+      e.search = (task) => e.picker(task).locator('input[type="search"]');
+      e.modelsSave = e.models.locator('button[type="submit"]');
+      e.modelsStatus = e.models.locator('[data-slot="workspace-openrouter-models-status"]');
+      e.modelsAlert = e.models.getByRole("alert");
+      e.modelOptions = (task) => e.select(task).locator("option").evaluateAll((nodes) => nodes.map((node) => [node.value, node.textContent.trim()]));
+      e.modelValue = (task) => e.select(task).inputValue();
+      e.badges = (task) => e.picker(task).locator('[data-slot="badge"]').allInnerTexts();
+      e.modelRequests = (method) => e.requests(method, /openrouter-models$/);
+      e.patchBodies = () => e.modelRequests("PATCH").map((entry) => JSON.parse(entry.body));
+      e.modelsText = () => e.models.innerText();
       return e;
     }
+
+    /** Nothing about the models is kept anywhere: no storage, no cookie, nothing in the URL or in a query. */
+    const nothingPersisted = async (e) => {
+      const state = await e.page.evaluate(() => ({
+        local: Object.keys(localStorage).length,
+        session: Object.keys(sessionStorage).length,
+        cookie: document.cookie,
+        search: location.search,
+        hash: location.hash,
+      }));
+      assert.deepEqual(state, { local: 0, session: 0, cookie: "", search: "", hash: "" }, "nothing persisted, nothing in the URL");
+      for (const entry of e.api.log.filter((request) => request.path.startsWith("/api/"))) assert.equal(entry.search, "", `${entry.method} ${entry.path} must have no query`);
+      assert.equal(e.api.log.some((request) => request.path.includes("openrouter-models") && request.method !== "GET" && request.method !== "PATCH"), false);
+    };
 
     const noSecretsLeft = async (e, secrets) => {
       const leaks = await e.page.evaluate((needles) => {
@@ -703,6 +804,593 @@ async function eventually(check, label, timeout = 4000) {
       assert.equal(await page.locator('[data-slot="workspace-credentials"] form').count(), 0, "the form only exists once a status was read in the browser");
       assert.equal(await page.locator('[data-slot="workspace-credentials"] input').count(), 0);
       assert.equal(seen.every((request) => request.method === "GET" && !request.url.includes("?")), true);
+      await context.close();
+    });
+
+    // -----------------------------------------------------------------------------------------------------------------
+    // «Modelos de OpenRouter»: its own section under the credentials. Same mock origin, same real components.
+    // -----------------------------------------------------------------------------------------------------------------
+    const DEFAULT_ANALYSIS = ["", "Predeterminado (vendor/default-analysis)"];
+    const DEFAULT_TRANSCRIPTION = ["", "Predeterminado (vendor/default-transcription)"];
+    const ANALYSIS_ALL = [
+      DEFAULT_ANALYSIS,
+      ["google/gemini-flash", "Gemini Flash (google/gemini-flash)"],
+      ["google/gemini-flash:free", "Gemini Flash (google/gemini-flash:free)"],
+      ["vendor/default-analysis", "Default Analysis"],
+      ["vendor/otro-analisis", "Modelo Único de Análisis"],
+      [LONG_ID, "Modelo con ID larguísimo"],
+    ];
+    const TRANSCRIPTION_ALL = [
+      DEFAULT_TRANSCRIPTION,
+      ["vendor/default-transcription", "Default Transcription"],
+      ["vendor/audio-pro", "Audio Pro"],
+      ["vendor/audio-lite", "Audio Lite"],
+    ];
+    const countText = (e, task) => e.picker(task).locator('[data-slot="openrouter-model-count"]').innerText().then((text) => text.trim());
+    const idLine = (e, task) => e.picker(task).locator('[data-slot="openrouter-model-id"]').innerText().then((text) => text.trim());
+    /** A screenshot of the models section itself (the page's scroll area keeps the credentials on top otherwise). */
+    const shotModels = async (e, name) => {
+      if (!shots) return;
+      await e.models.evaluate((node) => node.scrollIntoView({ block: "start" }));
+      await shot(e, name);
+    };
+    const switchTo = async (e, id, name) => {
+      await e.activate(id, name);
+      await eventually(async () => (await e.page.locator("h1").innerText()).trim() === name, `${name} is active`);
+    };
+
+    await test("models: «Modelos de OpenRouter» is its own section after the credentials, with two labelled and searchable pickers; the ten secrets are untouched", async () => {
+      const e = await env();
+      await e.form();
+      await e.modelsForm();
+      assert.equal((await e.models.locator("h2").innerText()).trim(), "Modelos de OpenRouter");
+      const [credentialsBox, modelsBox] = [await e.section.boundingBox(), await e.models.boundingBox()];
+      assert.equal(modelsBox.y >= credentialsBox.y + credentialsBox.height - 1, true, "after the credentials, not inside them");
+      assert.equal(await e.section.locator('[data-slot="workspace-openrouter-models"]').count(), 0);
+
+      // The secrets: same ten labels, same ten unnamed password inputs, nothing from the models mixed in.
+      assert.deepEqual(await e.section.locator("label").evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())), LABELS);
+      assert.equal(await e.section.locator('input[type="password"]').count(), 10);
+      assert.equal(await e.section.locator("select, input[type=search]").count(), 0);
+      assert.equal(await e.models.locator('input[type="password"]').count(), 0, "a model is not a credential: no secret input here");
+      assert.equal(await e.unsaved(), 10);
+
+      for (const [task, label] of [["analysis", ANALYSIS_LABEL], ["transcription", TRANSCRIPTION_LABEL]]) {
+        const select = e.page.getByRole("combobox", { name: label, exact: true });
+        assert.equal(await select.count(), 1, `${label}: one select named by its label`);
+        assert.equal(await select.evaluate((node) => node.tagName), "SELECT");
+        assert.equal(await e.page.getByRole("searchbox", { name: `Buscar: ${label}`, exact: true }).count(), 1, `${label}: its own search`);
+        assert.equal(await e.page.getByRole("group", { name: label, exact: true }).count(), 1);
+        assert.equal(await e.select(task).evaluate((node) => node.labels[0]?.textContent.trim()), label, "the visible label points at the select");
+        assert.equal(await e.select(task).getAttribute("name"), null, "unnamed: nothing could be part of a native submission");
+      }
+      assert.deepEqual(await e.modelOptions("analysis"), ANALYSIS_ALL);
+      assert.deepEqual(await e.modelOptions("transcription"), TRANSCRIPTION_ALL);
+      assert.equal(await e.modelValue("analysis"), "");
+      assert.equal(await e.modelValue("transcription"), "");
+      assert.deepEqual(await e.badges("analysis"), ["Predeterminado"]);
+      assert.deepEqual(await e.badges("transcription"), ["Predeterminado"]);
+      assert.equal(await idLine(e, "analysis"), "ID: vendor/default-analysis (predeterminado)");
+      assert.equal(await idLine(e, "transcription"), "ID: vendor/default-transcription (predeterminado)");
+      assert.equal(await countText(e, "analysis"), "5 modelos compatibles.");
+      assert.equal(await countText(e, "transcription"), "3 modelos compatibles.");
+
+      const text = (await e.modelsText()).replace(/\s+/g, " ");
+      assert.equal(text.includes(MODELS_MSG.applies), true, "new runs only, nothing is reprocessed");
+      assert.equal(text.includes(MODELS_MSG.notExecuted), true, "no linked workspace: stored, not executed");
+      assert.match(text, /Elegir un modelo no carga ninguna clave y guardar una clave no elige un modelo/);
+      for (const key of KEYS) assert.equal(text.includes(key), false, `${key} must not be shown`);
+      assert.equal(await e.modelsSave.getAttribute("aria-disabled"), "true");
+      assert.equal((await e.modelsSave.innerText()).trim(), "Guardar modelos");
+      assert.equal(e.modelRequests("GET").length, 1);
+      assert.equal(e.modelRequests("PATCH").length, 0, "nothing is sent until the user saves");
+      assert.equal(e.requests("PATCH", /credentials$/).length, 0);
+      // The native select looks like the rest of the form: it inherits the same font as the inputs around it.
+      const fonts = await e.page.evaluate(() => {
+        const family = (node) => getComputedStyle(node).fontFamily;
+        const models = document.querySelector('[data-slot="workspace-openrouter-models"]');
+        return { select: family(models.querySelector("select")), search: family(models.querySelector("input[type=search]")), credential: family(document.querySelector('[data-slot="workspace-credentials"] input')) };
+      });
+      assert.equal(fonts.select === fonts.search && fonts.search === fonts.credential, true, `the select must inherit the form's font: ${JSON.stringify(fonts)}`);
+      await nothingPersisted(e);
+      await shotModels(e, "desktop-models");
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: the search narrows by name or id (accent- and case-insensitive), keeps «Predeterminado» and the current choice, counts what is left, and Enter never saves", async () => {
+      const e = await env({ models: { [A]: { analysis: "google/gemini-flash" } } });
+      await e.modelsForm();
+      const search = e.search("analysis");
+      await search.fill("UNICO");
+      assert.deepEqual(await e.modelOptions("analysis"), [
+        DEFAULT_ANALYSIS,
+        ["google/gemini-flash", "Gemini Flash (google/gemini-flash)"],
+        ["vendor/otro-analisis", "Modelo Único de Análisis"],
+      ]);
+      assert.equal(await e.modelValue("analysis"), "google/gemini-flash", "searching never changes the selection");
+      assert.equal(await countText(e, "analysis"), "1 modelo coincide con la búsqueda.");
+      assert.equal(await e.modelsSave.getAttribute("aria-disabled"), "true", "searching is not a change");
+
+      await search.fill("flash free");
+      assert.deepEqual((await e.modelOptions("analysis")).map((option) => option[0]), ["", "google/gemini-flash", "google/gemini-flash:free"]);
+      await search.fill("default-");
+      assert.deepEqual((await e.modelOptions("analysis")).map((option) => option[0]), ["", "google/gemini-flash", "vendor/default-analysis"], "by id");
+      await search.fill("zzzz");
+      assert.equal(await countText(e, "analysis"), "Ningún modelo coincide con la búsqueda.");
+      assert.deepEqual((await e.modelOptions("analysis")).map((option) => option[0]), ["", "google/gemini-flash"], "still can reset or keep");
+
+      // The other picker has its own list and its own search.
+      assert.deepEqual(await e.modelOptions("transcription"), TRANSCRIPTION_ALL);
+      assert.equal(await e.search("transcription").inputValue(), "");
+      assert.equal(await countText(e, "transcription"), "3 modelos compatibles.");
+
+      await search.fill("");
+      assert.deepEqual(await e.modelOptions("analysis"), [ANALYSIS_ALL[0], ["google/gemini-flash", "Gemini Flash (google/gemini-flash)"], ...ANALYSIS_ALL.slice(2)]);
+      assert.equal(await countText(e, "analysis"), "5 modelos compatibles.");
+
+      // A pending pick survives a search that hides it, and Enter in the search box does not submit it.
+      await e.select("analysis").selectOption("vendor/otro-analisis");
+      await search.fill("audio");
+      assert.equal(await e.modelValue("analysis"), "vendor/otro-analisis");
+      assert.equal((await e.modelOptions("analysis")).some((option) => option[0] === "vendor/otro-analisis"), true);
+      await search.press("Enter");
+      await e.page.waitForTimeout(300);
+      assert.equal(e.modelRequests("PATCH").length, 0, "Enter in the search must not save");
+      assert.equal((await e.modelsSave.innerText()).trim(), "Guardar modelos (1)");
+      assert.equal(e.page.url(), PAGE_URL, "no native submission");
+      assert.equal(e.api.log.some((entry) => entry.search !== "" && entry.path.startsWith("/api/")), false);
+      await shotModels(e, "desktop-models-search");
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: independent picks — each task saves only its own change (exact PATCH body), the other keeps its value; both together send both", async () => {
+      const e = await env();
+      await e.form();
+      await e.modelsForm();
+      await e.select("analysis").selectOption("vendor/otro-analisis");
+      assert.deepEqual(await e.badges("analysis"), ["Predeterminado", "Sin guardar"]);
+      assert.deepEqual(await e.badges("transcription"), ["Predeterminado"], "the other picker is untouched");
+      assert.equal(await idLine(e, "analysis"), "ID: vendor/otro-analisis");
+      assert.equal(await e.modelValue("transcription"), "");
+      assert.equal((await e.modelsSave.innerText()).trim(), "Guardar modelos (1)");
+      assert.equal(await e.modelsSave.getAttribute("aria-disabled"), null);
+      await e.modelsSave.click();
+      await eventually(async () => /Guardamos el modelo de análisis\./.test(await e.modelsStatus.innerText()), "analysis saved");
+      assert.deepEqual(e.patchBodies(), [{ analysis: "vendor/otro-analisis" }], "only the changed task, no key, nothing else");
+      assert.equal(e.modelRequests("PATCH")[0].path, `/api/workspaces/${A}/openrouter-models`);
+      assert.match(e.modelRequests("PATCH")[0].contentType, /^application\/json/);
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado"]);
+      assert.deepEqual(await e.badges("transcription"), ["Predeterminado"]);
+      assert.equal(await e.modelValue("transcription"), "");
+      assert.equal(e.modelRequests("GET").length, 2, "the initial read + the confirming re-read");
+      assert.equal(await e.modelsAlert.count(), 0);
+      assert.equal(await e.modelsSave.getAttribute("aria-disabled"), "true", "nothing left to save");
+      assert.equal(await e.unsaved(), 10, "the credentials did not move");
+      assert.equal(e.requests("PATCH", /credentials$/).length, 0, "choosing a model never saves a key");
+
+      await e.select("transcription").selectOption("vendor/audio-pro");
+      await e.modelsSave.click();
+      await eventually(async () => /Guardamos el modelo de transcripción\./.test(await e.modelsStatus.innerText()), "transcription saved");
+      assert.deepEqual(e.patchBodies()[1], { transcription: "vendor/audio-pro" });
+      assert.equal(await e.modelValue("analysis"), "vendor/otro-analisis");
+
+      await e.select("analysis").selectOption("google/gemini-flash");
+      await e.select("transcription").selectOption("vendor/audio-lite");
+      assert.equal((await e.modelsSave.innerText()).trim(), "Guardar modelos (2)");
+      await e.modelsSave.click();
+      await eventually(async () => /Guardamos los modelos de análisis y transcripción\./.test(await e.modelsStatus.innerText()), "both saved");
+      assert.deepEqual(e.patchBodies()[2], { analysis: "google/gemini-flash", transcription: "vendor/audio-lite" });
+      assert.deepEqual(e.api.models[A], { analysis: "google/gemini-flash", transcription: "vendor/audio-lite" });
+      assert.equal(e.requests("PATCH", /credentials$/).length, 0);
+      await nothingPersisted(e);
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: «Predeterminado» resets one task with an explicit null; the other task keeps its model", async () => {
+      const e = await env({ models: { [A]: { analysis: "vendor/otro-analisis", transcription: "vendor/audio-pro" } } });
+      await e.modelsForm();
+      assert.equal(await e.modelValue("analysis"), "vendor/otro-analisis");
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado"]);
+      await e.select("analysis").selectOption({ value: "" });
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado", "Sin guardar"]);
+      assert.equal(await idLine(e, "analysis"), "ID: vendor/default-analysis (predeterminado)");
+      await e.modelsSave.click();
+      await eventually(async () => (await e.badges("analysis")).join() === "Predeterminado", "reset saved");
+      assert.deepEqual(e.patchBodies(), [{ analysis: null }]);
+      assert.equal(e.modelRequests("PATCH")[0].body, '{"analysis":null}');
+      assert.equal(await e.modelValue("transcription"), "vendor/audio-pro");
+      assert.deepEqual(await e.badges("transcription"), ["Personalizado"]);
+      assert.deepEqual(e.api.models[A], { analysis: null, transcription: "vendor/audio-pro" });
+      assert.match(await e.modelsStatus.innerText(), /Guardamos el modelo de análisis\./);
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: a save only counts as an exact 204 — a 200, 400, 401, 500, 503 or a network failure shows a fixed message, keeps the pick and marks nothing as saved", async () => {
+      const e = await env();
+      await e.modelsForm();
+      await e.select("analysis").selectOption("vendor/otro-analisis");
+      const alertText = async () => ((await e.modelsAlert.count()) === 1 ? (await e.modelsAlert.innerText()).trim() : null);
+      let sent = 0;
+      for (const [mode, message] of [["200", MODELS_MSG.save], ["network", MSG.network], ["500", MODELS_MSG.save], ["503", MODELS_MSG.catalogDown], ["400", MODELS_MSG.invalid]]) {
+        e.api.modelsPatchMode = mode;
+        await e.modelsSave.click();
+        sent += 1;
+        await eventually(async () => e.modelRequests("PATCH").length === sent && (await alertText()) === message, `message for ${mode}`);
+        assert.equal(await e.modelValue("analysis"), "vendor/otro-analisis", `${mode}: the pick is kept for a retry`);
+        assert.deepEqual(await e.badges("analysis"), ["Predeterminado", "Sin guardar"], `${mode}: nothing is marked as saved`);
+        assert.doesNotMatch(await e.modelsStatus.innerText(), /Guardamos/);
+        assert.equal(await e.main.evaluate((node) => node.innerText.includes("SECRET")), false, "the server's text is never shown");
+        assert.equal((await e.modelsSave.innerText()).trim(), "Guardar modelos (1)");
+      }
+      assert.deepEqual(e.api.models[A], { analysis: null, transcription: null }, "the server saved nothing");
+      // A 400/503 asks the server for the lists again (they may have changed), and keeps the pick.
+      assert.equal(e.modelRequests("GET").length >= 3, true, "400 and 503 re-read the lists");
+      assert.equal(await e.modelValue("analysis"), "vendor/otro-analisis");
+
+      const refreshesBefore = await e.page.evaluate(() => window.__refreshCalls || 0);
+      e.api.modelsPatchMode = "401";
+      await e.modelsSave.click();
+      await eventually(async () => (await alertText())?.includes("No pudimos verificar tu sesión"), "session message");
+      assert.equal(await e.page.evaluate(() => window.__refreshCalls || 0), refreshesBefore + 1, "a dead session re-reads the server data");
+
+      e.api.modelsPatchMode = "redirect";
+      const before = e.modelRequests("PATCH").length;
+      await e.modelsSave.click();
+      await eventually(async () => e.modelRequests("PATCH").length === before + 1 && (await alertText()) === MSG.network, "redirect refused like a network failure");
+      await e.page.waitForTimeout(300);
+      assert.deepEqual(e.api.elsewhere, [], "the redirect target must receive nothing");
+
+      e.api.modelsPatchMode = "ok";
+      await e.modelsSave.click();
+      await eventually(async () => /Guardamos el modelo de análisis\./.test(await e.modelsStatus.innerText()), "saved after fixing the cause");
+      assert.equal(await e.modelsAlert.count(), 0);
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado"]);
+      assert.deepEqual(e.api.models[A], { analysis: "vendor/otro-analisis", transcription: null });
+      await shotModels(e, "desktop-models-saved");
+      await e.close();
+    });
+
+    await test("models: if the re-read after a 204 disagrees it is NOT reported as saved — a warning shows and the pickers follow the server", async () => {
+      const e = await env();
+      await e.modelsForm();
+      e.api.modelsPatchMode = "ignored";
+      await e.select("analysis").selectOption("vendor/otro-analisis");
+      await e.modelsSave.click();
+      await eventually(async () => (await e.modelsAlert.count()) === 1 && (await e.modelsAlert.innerText()).trim() === MODELS_MSG.mismatch, "mismatch warning");
+      assert.doesNotMatch(await e.modelsStatus.innerText(), /Guardamos/);
+      assert.equal(await e.modelValue("analysis"), "", "shows what the server really has");
+      assert.deepEqual(await e.badges("analysis"), ["Predeterminado"]);
+      assert.equal(e.modelRequests("GET").length, 2);
+      await shotModels(e, "desktop-models-mismatch");
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: if the confirming re-read cannot be read, only the confirmed operation is applied — the other picker and the lists stay as they were", async () => {
+      const e = await env({ models: { [A]: { transcription: "vendor/audio-pro" } } });
+      await e.modelsForm();
+      e.api.modelsGetMode[A] = "network";
+      await e.select("analysis").selectOption("vendor/otro-analisis");
+      await e.modelsSave.click();
+      await eventually(async () => /Guardamos el modelo de análisis\./.test(await e.modelsStatus.innerText()), "saved from the 204 alone");
+      assert.deepEqual(e.patchBodies(), [{ analysis: "vendor/otro-analisis" }]);
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado"]);
+      assert.deepEqual(await e.badges("transcription"), ["Personalizado"]);
+      assert.equal(await e.modelValue("transcription"), "vendor/audio-pro");
+      assert.deepEqual(await e.modelOptions("analysis"), ANALYSIS_ALL, "the lists were not blanked by the failed re-read");
+      assert.equal(await e.modelsAlert.count(), 0);
+      assert.equal(await e.models.locator("form").count(), 1);
+      await e.close();
+    });
+
+    await test("models: a failing or slow read only affects its own section — the credentials load, can be filled and saved meanwhile; Reintentar recovers", async () => {
+      const e = await env({ modelsGetMode: { [A]: "fail500" } });
+      await e.form();
+      await e.modelsAlert.waitFor();
+      assert.equal((await e.modelsAlert.innerText()).replace(/\s+/g, " ").trim(), `${MODELS_MSG.load} Reintentar`);
+      assert.equal(await e.models.locator("form").count(), 0);
+      assert.equal(await e.models.locator("select").count(), 0);
+      assert.equal(/Predeterminado/.test(await e.modelsText()), false, "a failed read must not show a made-up default");
+      assert.equal(await e.main.evaluate((node) => node.innerText.includes("SECRET")), false, "the server's text is never shown");
+      assert.equal(await e.section.getByRole("alert").count(), 0, "the credentials are not in error");
+      assert.equal(await e.unsaved(), 10);
+      await shotModels(e, "desktop-models-load-error");
+
+      // The secrets keep working while the models are down.
+      await e.field("Clave para análisis de contenido").fill(FAKE_GENERAL);
+      await e.field("Client key de TikTok").fill(FAKE_ID);
+      await e.save.click();
+      await eventually(async () => (await e.saved()) === 2, "credentials saved while the models failed");
+      assert.equal(e.requests("PATCH", /credentials$/).length, 1);
+      assert.equal(e.modelRequests("PATCH").length, 0);
+      await e.field("Client secret de TikTok").fill("FAKE-TYPED-BEFORE-RETRY");
+
+      e.api.modelsGetMode[A] = "ok";
+      await e.models.getByRole("button", { name: "Reintentar", exact: true }).click();
+      await e.modelsForm();
+      assert.equal(await e.modelsAlert.count(), 0);
+      assert.equal(e.modelRequests("GET").length, 2, "initial + retry");
+      assert.equal(await e.field("Client secret de TikTok").inputValue(), "FAKE-TYPED-BEFORE-RETRY", "retrying the models does not touch what is typed in the credentials");
+      assert.equal(e.requests("GET", /\/credentials$/).length, 1, "and does not re-read them");
+      await noSecretsLeft(e, [FAKE_GENERAL, FAKE_ID]); // the third value is still typed on purpose, so it is checked above, not here
+
+      // Slow read: the section waits on its own, the credentials form is there and usable.
+      const slow = await env({ holdModels: [A] });
+      await slow.form();
+      await eventually(async () => /Cargando modelos…/.test(await slow.modelsText()), "models loading");
+      assert.equal(await slow.models.locator("form").count(), 0);
+      assert.equal(await slow.models.locator("select").count(), 0);
+      await slow.field("Clave para análisis de contenido").fill(FAKE_GENERAL);
+      await slow.save.click();
+      await eventually(async () => (await slow.saved()) === 1, "credential saved while the models load");
+      slow.api.holds[`MGET:${A}`].release();
+      await slow.modelsForm();
+      assert.equal(await slow.modelValue("analysis"), "");
+      assert.deepEqual(slow.problems, []);
+      await slow.close();
+      await e.close();
+    });
+
+    await test("models: an unreadable 200 and a network failure are errors too (fixed messages, retry offered), never a made-up state", async () => {
+      const e = await env({ modelsGetMode: { [A]: "unreadable" } });
+      await e.modelsAlert.waitFor();
+      assert.equal((await e.modelsAlert.innerText()).replace(/\s+/g, " ").trim(), `${MSG.unreadable} Reintentar`);
+      assert.equal(await e.models.locator("select").count(), 0);
+      e.api.modelsGetMode[A] = "network";
+      await e.models.getByRole("button", { name: "Reintentar", exact: true }).click();
+      await eventually(async () => (await e.modelsAlert.count()) === 1 && (await e.modelsAlert.innerText()).includes("No pudimos conectar con el servidor"), "network message");
+      assert.equal((await e.modelsAlert.innerText()).replace(/\s+/g, " ").trim(), `${MSG.network} Reintentar`);
+      assert.equal(await e.models.locator("form").count(), 0);
+      await e.close();
+    });
+
+    await test("models: with the catalog down the saved settings still show; only «Predeterminado» and the saved model can be chosen; Reintentar loads the lists and keeps the pending pick", async () => {
+      const e = await env({ models: { [A]: { analysis: "vendor/otro-analisis" } }, modelsGetMode: { [A]: "nocatalog" } });
+      await e.modelsForm();
+      const down = e.models.locator('[data-slot="openrouter-models-catalog-down"]');
+      assert.equal(await down.count(), 1);
+      assert.match(await down.innerText(), /No pudimos cargar la lista de modelos\./);
+      assert.equal(await e.search("analysis").count(), 0, "nothing to search");
+      assert.deepEqual(await e.modelOptions("analysis"), [DEFAULT_ANALYSIS, ["vendor/otro-analisis", "vendor/otro-analisis (guardado)"]]);
+      assert.deepEqual(await e.modelOptions("transcription"), [DEFAULT_TRANSCRIPTION]);
+      assert.equal(await e.modelValue("analysis"), "vendor/otro-analisis", "the saved model is preserved");
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado"]);
+      assert.equal(await idLine(e, "analysis"), "ID: vendor/otro-analisis");
+      assert.equal(await e.models.locator('[data-slot="openrouter-model-unlisted"]').count(), 0, "we never saw a catalog, so nothing is «missing» from it");
+      await shotModels(e, "desktop-models-catalog-down");
+
+      await e.select("analysis").selectOption({ value: "" });
+      e.api.modelsGetMode[A] = "ok";
+      await down.getByRole("button", { name: "Reintentar", exact: true }).click();
+      await eventually(async () => (await e.search("analysis").count()) === 1, "lists loaded");
+      assert.equal(await down.count(), 0);
+      assert.equal(await e.modelValue("analysis"), "", "the pending reset survived the retry");
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado", "Sin guardar"]);
+      assert.deepEqual(await e.modelOptions("analysis"), ANALYSIS_ALL, "the full list, with the saved model among the catalog entries");
+      assert.equal(e.modelRequests("GET").length, 2);
+      await e.modelsSave.click();
+      await eventually(async () => (await e.badges("analysis")).join() === "Predeterminado", "reset saved");
+      assert.deepEqual(e.patchBodies(), [{ analysis: null }]);
+
+      // The reset needs no catalog at all: it also saves while the lists are down.
+      const down2 = await env({ models: { [A]: { transcription: "vendor/audio-pro" } }, modelsGetMode: { [A]: "nocatalog" } });
+      await down2.modelsForm();
+      await down2.select("transcription").selectOption({ value: "" });
+      await down2.modelsSave.click();
+      await eventually(async () => /Guardamos el modelo de transcripción\./.test(await down2.modelsStatus.innerText()), "reset saved with the catalog down");
+      assert.deepEqual(down2.patchBodies(), [{ transcription: null }]);
+      assert.deepEqual(await down2.modelOptions("transcription"), [DEFAULT_TRANSCRIPTION], "no stale saved option once it is the default");
+      assert.deepEqual(down2.problems, []);
+      await down2.close();
+      await e.close();
+    });
+
+    await test("models: a saved model the catalog no longer lists is kept, flagged and explained; it can be kept, replaced, restored or reset — never silently swapped", async () => {
+      const e = await env({ models: { [A]: { analysis: "vendor/retirado" } } });
+      await e.modelsForm();
+      assert.equal(await e.modelValue("analysis"), "vendor/retirado");
+      assert.deepEqual((await e.modelOptions("analysis"))[1], ["vendor/retirado", "vendor/retirado (no figura en el catálogo)"]);
+      assert.equal(await e.models.locator('[data-slot="openrouter-model-unlisted"]').count(), 1);
+      assert.match(await e.modelsText(), /Este modelo no figura en la lista de compatibles\. Podés conservarlo o volver al predeterminado/);
+      assert.deepEqual(await e.badges("analysis"), ["Personalizado"]);
+      assert.equal(await e.modelsSave.getAttribute("aria-disabled"), "true", "keeping it is not a change");
+      await shotModels(e, "desktop-models-unlisted");
+
+      await e.select("analysis").selectOption("vendor/otro-analisis");
+      assert.equal(await e.models.locator('[data-slot="openrouter-model-unlisted"]').count(), 0);
+      assert.equal((await e.modelOptions("analysis")).some((option) => option[0] === "vendor/retirado"), true, "it stays reachable to go back");
+      await e.select("analysis").selectOption("vendor/retirado");
+      assert.equal(await e.models.locator('[data-slot="openrouter-model-unlisted"]').count(), 1);
+      assert.equal(await e.modelsSave.getAttribute("aria-disabled"), "true");
+      assert.equal(e.modelRequests("PATCH").length, 0);
+
+      await e.select("analysis").selectOption({ value: "" });
+      await e.modelsSave.click();
+      await eventually(async () => (await e.badges("analysis")).join() === "Predeterminado", "reset saved");
+      assert.deepEqual(e.patchBodies(), [{ analysis: null }]);
+      assert.equal((await e.modelOptions("analysis")).some((option) => option[0] === "vendor/retirado"), false, "gone once it is no longer saved");
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: the «todavía no ejecuta» notice shows for any workspace that is not the one linked to the history — and only there; the form works either way", async () => {
+      const e = await env({ legacy: A });
+      await e.modelsForm();
+      const notice = e.models.locator('[data-slot="openrouter-models-not-executed"]');
+      assert.equal(await notice.count(), 0, "the linked workspace runs analysis: no notice");
+      assert.equal((await e.modelsText()).replace(/\s+/g, " ").includes(MODELS_MSG.applies), true);
+
+      await switchTo(e, B, "Marca B");
+      await e.modelsForm();
+      assert.equal(await notice.count(), 1);
+      assert.equal((await notice.innerText()).trim(), MODELS_MSG.notExecuted);
+      assert.equal(await e.select("analysis").isEnabled(), true, "still editable: the models are stored");
+      assert.equal((await e.modelsText()).replace(/\s+/g, " ").includes(MODELS_MSG.applies), true);
+      await e.select("analysis").selectOption("vendor/otro-analisis");
+      await e.modelsSave.click();
+      await eventually(async () => /Guardamos el modelo de análisis\./.test(await e.modelsStatus.innerText()), "saved in B");
+      assert.equal(e.modelRequests("PATCH")[0].path, `/api/workspaces/${B}/openrouter-models`);
+
+      await switchTo(e, A, "Marca A");
+      await e.modelsForm();
+      assert.equal(await notice.count(), 0, "back in the linked workspace the notice is gone");
+      assert.equal(await e.modelValue("analysis"), "", "B's choice did not travel to A");
+      await e.close();
+    });
+
+    await test("models: switching workspace cancels the old read and ignores its late answer; nothing picked, searched or reported in A shows in B", async () => {
+      // 1) A's read is held open (a slow network); B has its own saved models.
+      const e = await env({ models: { [A]: { analysis: "vendor/otro-analisis" }, [B]: { transcription: "vendor/audio-lite" } }, holdModels: [A] });
+      await eventually(async () => /Cargando modelos…/.test(await e.modelsText()), "A is loading");
+      await switchTo(e, B, "Marca B");
+      await e.modelsForm();
+      assert.equal(await e.modelValue("analysis"), "", "B's own state");
+      assert.equal(await e.modelValue("transcription"), "vendor/audio-lite");
+      e.api.holds[`MGET:${A}`].release();
+      await e.page.waitForTimeout(400);
+      assert.equal(await e.modelValue("analysis"), "", "the late answer for A was ignored");
+      assert.equal(await e.modelValue("transcription"), "vendor/audio-lite");
+      assert.deepEqual(await e.badges("analysis"), ["Predeterminado"]);
+      assert.equal(e.api.failed.some((request) => request.method === "GET" && request.path === `/api/workspaces/${A}/openrouter-models`), true, "A's read was cancelled by the browser");
+      assert.deepEqual(e.modelRequests("GET").map((entry) => entry.path), [`/api/workspaces/${A}/openrouter-models`, `/api/workspaces/${B}/openrouter-models`]);
+      assert.deepEqual(e.problems, []);
+      await e.close();
+
+      // 2) A pick, a search, an error and a save in flight in A: none of it reaches B, and the save lands in A.
+      const f = await env({ models: { [B]: { analysis: "google/gemini-flash" } } });
+      await f.modelsForm();
+      await f.search("analysis").fill("otro");
+      await f.select("analysis").selectOption("vendor/otro-analisis");
+      f.api.modelsPatchMode = "500";
+      await f.modelsSave.click();
+      await eventually(async () => (await f.modelsAlert.count()) === 1, "an error in A");
+      f.api.modelsPatchMode = "ok";
+      f.api.hold("MPATCH");
+      await f.modelsSave.click();
+      await eventually(async () => f.modelRequests("PATCH").length === 2, "second PATCH sent");
+      assert.equal((await f.modelsSave.innerText()).trim(), "Guardando…");
+
+      await switchTo(f, B, "Marca B");
+      await f.modelsForm();
+      assert.equal(await f.modelValue("analysis"), "google/gemini-flash", "B shows only its own model");
+      assert.deepEqual(await f.badges("analysis"), ["Personalizado"]);
+      assert.equal(await f.search("analysis").inputValue(), "", "the search text did not travel");
+      assert.equal(await f.modelsAlert.count(), 0, "A's error is not B's");
+      assert.equal((await f.modelsSave.innerText()).trim(), "Guardar modelos", "B's form is idle, not «Guardando…»");
+      assert.equal(await f.modelsSave.getAttribute("aria-disabled"), "true");
+
+      f.api.holds.MPATCH.release();
+      await f.page.waitForTimeout(500);
+      const patches = f.modelRequests("PATCH");
+      assert.equal(patches.length, 2);
+      assert.equal(patches.every((entry) => entry.path === `/api/workspaces/${A}/openrouter-models`), true, "both went to A, the workspace they were chosen in");
+      assert.deepEqual(patches.map((entry) => JSON.parse(entry.body)), [{ analysis: "vendor/otro-analisis" }, { analysis: "vendor/otro-analisis" }]);
+      assert.equal(f.api.log.some((entry) => entry.method === "PATCH" && entry.path.includes(B)), false);
+      assert.doesNotMatch(await f.modelsStatus.innerText(), /Guardamos/, "A's success is not shown in B");
+      assert.equal(await f.modelValue("analysis"), "google/gemini-flash");
+      assert.deepEqual(await f.badges("analysis"), ["Personalizado"]);
+      assert.equal(await f.modelsAlert.count(), 0);
+      assert.deepEqual(f.modelRequests("GET").map((entry) => entry.path), [`/api/workspaces/${A}/openrouter-models`, `/api/workspaces/${B}/openrouter-models`], "no read-back for a workspace that is no longer on screen");
+
+      await switchTo(f, A, "Marca A");
+      await f.modelsForm();
+      assert.equal(await f.modelValue("analysis"), "vendor/otro-analisis", "A, read fresh, shows what was really saved there");
+      assert.deepEqual(await f.badges("analysis"), ["Personalizado"]);
+      await nothingPersisted(f);
+      assert.deepEqual(f.problems, []);
+      await f.close();
+    });
+
+    await test("models mobile 375px: stacked pickers, no horizontal overflow even with a very long id, controls at least 36px tall, Guardar full width", async () => {
+      const e = await env({ viewport: { width: 375, height: 667 }, models: { [A]: { analysis: LONG_ID } } });
+      await e.form();
+      await e.modelsForm();
+      await e.select("transcription").selectOption("vendor/audio-pro");
+      await e.models.scrollIntoViewIfNeeded();
+      const metrics = await e.page.evaluate(() => {
+        const main = document.querySelector("main");
+        const models = document.querySelector('[data-slot="workspace-openrouter-models"]');
+        const rect = (node) => { const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; };
+        const pickers = [...models.querySelectorAll('[data-slot="openrouter-model-picker"]')].map(rect);
+        return {
+          documentOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          mainOverflow: main.scrollWidth - main.clientWidth,
+          controls: [...models.querySelectorAll("select, input[type=search], button[type=submit]")].map((node) => ({ tag: node.tagName, ...rect(node) })),
+          form: rect(models.querySelector("form")),
+          save: rect(models.querySelector("button[type=submit]")),
+          idOverflow: [...models.querySelectorAll('[data-slot="openrouter-model-id"]')].map((node) => node.scrollWidth - node.clientWidth),
+          pickers,
+        };
+      });
+      assert.equal(metrics.documentOverflow <= 0 && metrics.mainOverflow <= 0, true, `no horizontal overflow: ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.controls.length, 5, "two searches, two selects, one save");
+      for (const control of metrics.controls) assert.equal(control.height >= 36 && control.right <= 375, true, `touch-sized and inside the screen: ${JSON.stringify(control)}`);
+      assert.equal(Math.abs(metrics.save.width - metrics.form.width) <= 1, true, `Guardar must be full width: ${JSON.stringify([metrics.save, metrics.form])}`);
+      assert.deepEqual(metrics.idOverflow.filter((overflow) => overflow > 0), [], "the long id wraps instead of overflowing");
+      assert.equal(metrics.pickers[1].top >= metrics.pickers[0].bottom, true, "one under the other");
+      assert.equal(await idLine(e, "analysis"), `ID: ${LONG_ID}`);
+      await shotModels(e, "mobile-models");
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models keyboard: Tab reaches the search then the select, the arrow keys change the choice, the focus is visible, and the labels name every control", async () => {
+      const e = await env();
+      await e.modelsForm();
+      await e.search("analysis").focus();
+      await e.page.keyboard.press("Tab");
+      assert.equal(await e.select("analysis").evaluate((node) => node === document.activeElement), true, "Tab goes from the search to its select");
+      await e.page.waitForTimeout(350); // the ring fades in (200ms): read it once it is there
+      const ring = await e.select("analysis").evaluate((node) => getComputedStyle(node).boxShadow);
+      assert.notEqual(ring, "none", "a visible focus ring on the select");
+      await e.page.keyboard.press("ArrowDown");
+      assert.notEqual(await e.modelValue("analysis"), "", "the arrow keys pick a model");
+      assert.deepEqual(await e.badges("analysis"), ["Predeterminado", "Sin guardar"]);
+      await e.page.keyboard.press("Tab");
+      assert.equal(await e.search("transcription").evaluate((node) => node === document.activeElement), true, "then the next picker");
+      await e.page.waitForTimeout(350);
+      assert.notEqual(await e.search("transcription").evaluate((node) => getComputedStyle(node).boxShadow), "none", "a visible focus ring on the search");
+      // Every control is reachable by its accessible name alone.
+      for (const label of [ANALYSIS_LABEL, TRANSCRIPTION_LABEL]) {
+        assert.equal(await e.page.getByRole("combobox", { name: label, exact: true }).count(), 1);
+        assert.equal(await e.page.getByRole("searchbox", { name: `Buscar: ${label}`, exact: true }).count(), 1);
+      }
+      assert.equal(await e.models.locator("select, input").evaluateAll((nodes) => nodes.filter((node) => !node.labels?.length && !node.getAttribute("aria-label")).length), 0, "no control without a name");
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: without an active workspace there is no models section and no models request", async () => {
+      const e = await env({ active: null });
+      assert.equal(await e.models.count(), 0);
+      assert.equal(await e.page.locator("select").count(), 0);
+      await e.page.waitForTimeout(300);
+      assert.equal(e.modelRequests("GET").length, 0);
+      await e.activate(A, "Marca A", "Entrar a");
+      await e.modelsForm();
+      assert.equal(e.modelRequests("GET").length, 1);
+      assert.deepEqual(e.problems, []);
+      await e.close();
+    });
+
+    await test("models: the server-rendered page (before hydration) has the section in its loading state: no form, no select, no input, nothing to submit", async () => {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 700 } });
+      const page = await context.newPage();
+      const seen = [];
+      await context.route(`${ORIGIN}/**`, (route) => {
+        seen.push(route.request().method());
+        return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml(A).replace('<script src="/bundle.js"></script>', "") });
+      });
+      await page.goto(PAGE_URL);
+      const models = page.locator('[data-slot="workspace-openrouter-models"]');
+      assert.equal(await models.count(), 1);
+      assert.match(await models.innerText(), /Cargando modelos…/);
+      assert.equal(await models.locator("form, select, input, button").count(), 0);
+      assert.equal(seen.every((method) => method === "GET"), true);
       await context.close();
     });
 

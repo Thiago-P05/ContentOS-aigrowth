@@ -127,7 +127,7 @@ export type ScriptInput = {
   title?: string;
   document?: ScriptDocument;
   status?: ScriptStatus;
-  workflowColumnId?: string;
+  workflowColumnId?: string | null;
   format?: string | null;
   scheduledAt?: string | null;
   sourceContentItemId?: string | null;

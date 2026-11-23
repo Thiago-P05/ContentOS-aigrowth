@@ -1,6 +1,8 @@
 import { renderToString } from "react-dom/server";
-import { FixtureApp } from "./scripts-list-browser-app";
+import { FixtureApp, createFixtureState, type FixtureState } from "./scripts-list-browser-app";
 
-export function renderFixtureHtml() {
-  return renderToString(<FixtureApp />);
+export { createFixtureState };
+
+export function renderFixtureHtml(state: FixtureState) {
+  return renderToString(<FixtureApp state={state} />);
 }

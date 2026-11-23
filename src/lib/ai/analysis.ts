@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai/analysis-strategy";
 import { parseVideoPotentialEstimate } from "@/lib/ai/video-potential";
 import { env } from "@/lib/env";
+import type { OpenRouterAgentConfig } from "@/lib/ai/legacy-openrouter-config";
 import { withLangfuseGeneration, withLangfuseSpan } from "@/lib/observability/langfuse";
 import type {
   AnalysisInput,
@@ -37,10 +38,10 @@ type EncodedOpenRouterAsset = {
 let openRouterAnalysisClient: OpenAI | null = null;
 let openRouterTranscriptionClient: OpenAI | null = null;
 
-function createOpenRouterClient(apiKey: string) {
+function createOpenRouterClient(apiKey: string, official = false) {
   return new OpenAI({
     apiKey,
-    baseURL: env.OPENROUTER_BASE_URL,
+    baseURL: official ? "https://openrouter.ai/api/v1" : env.OPENROUTER_BASE_URL,
     maxRetries: 0,
     timeout: 4 * 60 * 1000,
     defaultHeaders: {
@@ -50,7 +51,8 @@ function createOpenRouterClient(apiKey: string) {
   });
 }
 
-function getOpenRouterClient(agent: "analysis" | "transcription") {
+function getOpenRouterClient(agent: "analysis" | "transcription", config?: OpenRouterAgentConfig) {
+  if (config?.apiKey) return createOpenRouterClient(config.apiKey, true);
   const apiKey =
     agent === "analysis"
       ? env.OPENROUTER_API_KEY_ANALYSIS ?? env.OPENROUTER_API_KEY
@@ -63,6 +65,9 @@ function getOpenRouterClient(agent: "analysis" | "transcription") {
         : "OpenRouter no esta configurado para transcripcion.",
     );
   }
+
+  // Explicit catalog IDs describe the official OpenRouter API, not an arbitrary proxy.
+  if (config?.explicitModel) return createOpenRouterClient(apiKey, true);
 
   if (agent === "analysis") {
     openRouterAnalysisClient ??= createOpenRouterClient(apiKey);
@@ -245,13 +250,52 @@ async function downloadRemoteAsset(mediaUrl: string) {
   };
 }
 
+const MAX_EXPLICIT_VIDEO_BYTES = 20 * 1024 * 1024;
+const SUPPORTED_VIDEO_MIME = new Set(["video/mp4", "video/mpeg", "video/mov", "video/webm"]);
+
+async function downloadExplicitVideo(mediaUrl: string) {
+  const response = await fetch(mediaUrl, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error("No se pudo descargar el video.");
+  const mimeType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!SUPPORTED_VIDEO_MIME.has(mimeType)) throw new Error("Formato de video no soportado.");
+  const length = response.headers.get("content-length");
+  if (length && /^\d+$/.test(length) && Number(length) > MAX_EXPLICIT_VIDEO_BYTES) {
+    throw new Error("El video supera el limite de 20 MiB.");
+  }
+  if (!response.body) throw new Error("No se pudo descargar el video.");
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_EXPLICIT_VIDEO_BYTES) {
+        void reader.cancel().catch(() => {});
+        throw new Error("El video supera el limite de 20 MiB.");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return `data:${mimeType};base64,${Buffer.concat(chunks, total).toString("base64")}`;
+}
+
 async function buildOpenRouterMediaPart(
   mediaUrl: string,
   label: string,
+  explicitModel = false,
 ): Promise<EncodedOpenRouterAsset> {
   const remoteMimeType = await inferRemoteAssetMimeType(mediaUrl);
 
   if (isVideoMime(remoteMimeType)) {
+    if (explicitModel) {
+      const url = await downloadExplicitVideo(mediaUrl);
+      return { label, mimeType: remoteMimeType, contentType: "video_url",
+        part: { type: "video_url", video_url: { url } } };
+    }
     return {
       label,
       mimeType: remoteMimeType,
@@ -301,8 +345,9 @@ async function buildOpenRouterMediaPart(
   throw new Error(`Tipo de media no soportado para OpenRouter: ${mimeType}`);
 }
 
-export async function transcribeRemoteMedia(mediaUrl: string) {
-  const client = getOpenRouterClient("transcription");
+export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRouterAgentConfig) {
+  const client = getOpenRouterClient("transcription", config);
+  const model = config?.model ?? env.OPENROUTER_TRANSCRIPTION_MODEL;
   const media = await withLangfuseSpan(
     {
       name: "content.transcription.prepare_media",
@@ -310,13 +355,13 @@ export async function transcribeRemoteMedia(mediaUrl: string) {
       metadata: { provider: "openrouter" },
       output: (asset) => ({ mimeType: asset.mimeType, contentType: asset.contentType }),
     },
-    () => buildOpenRouterMediaPart(mediaUrl, "Media principal"),
+    () => buildOpenRouterMediaPart(mediaUrl, "Media principal", config?.explicitModel),
   );
   const instruction = "Transcribi este audio o video en su idioma original. Devolve solo el texto plano, sin resumen ni comentarios.";
   const response = await withLangfuseGeneration(
     {
       name: "content.transcription.openrouter",
-      model: env.OPENROUTER_TRANSCRIPTION_MODEL,
+      model,
       modelParameters: { temperature: 0.1 },
       input: {
         instruction,
@@ -330,8 +375,10 @@ export async function transcribeRemoteMedia(mediaUrl: string) {
         totalTokens: result.usage?.total_tokens ?? null,
       }),
     },
-    () => client.chat.completions.create({
-      model: env.OPENROUTER_TRANSCRIPTION_MODEL,
+    async () => {
+      try {
+        return await client.chat.completions.create({
+      model,
       temperature: 0.1,
       messages: [
         {
@@ -345,7 +392,11 @@ export async function transcribeRemoteMedia(mediaUrl: string) {
           ] as never,
         },
       ],
-    }),
+        });
+      } catch {
+        throw new Error("La solicitud de transcripcion a OpenRouter fallo.");
+      }
+    },
   );
 
   return getCompletionText(response.choices[0]?.message.content);
@@ -355,8 +406,10 @@ export async function generateInsight(
   item: ContentItem,
   analysisInput: AnalysisInput,
   brief: PlatformConnectionBriefFields,
+  config?: OpenRouterAgentConfig,
 ): Promise<InsightDraft> {
-  const client = getOpenRouterClient("analysis");
+  const client = getOpenRouterClient("analysis", config);
+  const model = config?.model ?? env.OPENROUTER_ANALYSIS_MODEL;
   const plan = buildAnalysisPlan(item, analysisInput, brief);
   const encodedAssets: EncodedOpenRouterAsset[] = [];
 
@@ -372,7 +425,7 @@ export async function generateInsight(
         },
         output: (asset) => ({ label: asset.label, mimeType: asset.mimeType, contentType: asset.contentType }),
       },
-      () => buildOpenRouterMediaPart(remoteAsset.url, remoteAsset.label),
+      () => buildOpenRouterMediaPart(remoteAsset.url, remoteAsset.label, config?.explicitModel),
     ));
   }
 
@@ -386,7 +439,7 @@ export async function generateInsight(
   const response = await withLangfuseGeneration(
     {
       name: "content.analysis.openrouter",
-      model: env.OPENROUTER_ANALYSIS_MODEL,
+      model,
       modelParameters: { temperature: 0.2 },
       input: {
         contentItemId: item.id,
@@ -415,17 +468,24 @@ export async function generateInsight(
         totalTokens: result.usage?.total_tokens ?? null,
       }),
     },
-    () => client.chat.completions.create({
-      model: env.OPENROUTER_ANALYSIS_MODEL,
+    async () => {
+      try {
+        return await client.chat.completions.create({
+      model,
       temperature: 0.2,
       response_format: { type: "json_object" },
+      ...(config?.explicitModel ? { provider: { require_parameters: true } } : {}),
       messages: [
         {
           role: "user",
           content: content as never,
         },
       ],
-    }),
+        } as never);
+      } catch {
+        throw new Error("La solicitud de analisis a OpenRouter fallo.");
+      }
+    },
   );
 
   const raw = normalizeModelJson(getCompletionText(response.choices[0]?.message.content));
@@ -467,7 +527,7 @@ export async function generateInsight(
         mimeType: asset.mimeType,
         contentType: asset.contentType,
       })),
-      model: env.OPENROUTER_ANALYSIS_MODEL,
+      model,
       videoPotential,
       parsed,
     },

@@ -18,7 +18,7 @@ export const scriptInputSchema = z.object({
   title: z.string().max(250).optional(),
   document: z.object({ blocks: z.array(blockSchema).length(1), images: z.array(imageSchema).max(20).default([]) }).optional(),
   status: z.enum(["future", "idea", "drafting", "ready", "created", "edited", "scheduled", "uploaded"]).optional(),
-  workflowColumnId: z.uuid().optional(),
+  workflowColumnId: z.uuid().nullable().optional(),
   format: z.string().max(100).nullable().optional(),
   scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
   sourceContentItemId: z.uuid().nullable().optional(),
@@ -33,7 +33,7 @@ export const scriptInputSchema = z.object({
 );
 
 export const scriptWorkflowColumnSchema = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(80).refine((name) => !/^sin\s+estado$/iu.test(name)),
 });
 
 const bulkIdsSchema = z
@@ -46,7 +46,7 @@ export const scriptBulkRequestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("set_workflow_column"),
     ids: bulkIdsSchema,
-    workflowColumnId: z.uuid(),
+    workflowColumnId: z.uuid().nullable(),
   }),
   z.object({
     action: z.literal("set_scheduled_at"),

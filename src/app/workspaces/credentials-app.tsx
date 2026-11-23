@@ -6,6 +6,8 @@ import { CREDENTIALS_PAGE_HREF, settingsHref } from "@/components/workspaces/wor
 import { WorkspaceCredentials } from "./workspace-credentials";
 import { WorkspaceFrame, useWorkspaceFrame } from "./workspace-frame";
 import { WorkspaceList } from "./workspace-list";
+import { WorkspaceOpenRouterModels } from "./workspace-openrouter-models";
+import { executesModelsHere } from "./workspace-openrouter-models-model";
 
 export type CredentialsAppProps = {
   workspaces: WorkspaceSummary[];
@@ -24,7 +26,8 @@ const noop = () => {};
  * instead of showing a form.
  *
  * The form is keyed by the active workspace id: switching remounts it, so typed values, a pending
- * request or an earlier success message are never carried over to another workspace.
+ * request or an earlier success message are never carried over to another workspace. Below it sits
+ * the «Modelos de OpenRouter» section, independent of the secrets (own read, own save, same key rule).
  */
 export function CredentialsApp({ workspaces, activeWorkspaceId, legacyWorkspaceId = null }: CredentialsAppProps) {
   return (
@@ -73,14 +76,27 @@ function CredentialsBody({
       </header>
 
       {active ? (
-        // key: credentials belong to the active workspace; switching must remount, never reuse, this state.
-        <WorkspaceCredentials
-          key={`credentials:${active.id}`}
-          workspaceId={active.id}
-          workspaceName={active.name}
-          onStale={refresh}
-          onSaved={noop}
-        />
+        <>
+          {/* key: credentials belong to the active workspace; switching must remount, never reuse, this state. */}
+          <WorkspaceCredentials
+            key={`credentials:${active.id}`}
+            workspaceId={active.id}
+            workspaceName={active.name}
+            onStale={refresh}
+            onSaved={noop}
+          />
+          {/*
+            The models are their own section with their own read and save: if they fail (e.g. the settings
+            are not available yet) only this block says so, the credentials above are unaffected. Same key
+            rule: nothing picked, searched or reported survives a change of workspace.
+          */}
+          <WorkspaceOpenRouterModels
+            key={`openrouter-models:${active.id}`}
+            workspaceId={active.id}
+            executesHere={executesModelsHere(active.id, legacyWorkspaceId)}
+            onStale={refresh}
+          />
+        </>
       ) : (
         <WorkspaceList
           workspaces={workspaces}

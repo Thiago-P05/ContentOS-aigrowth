@@ -81,6 +81,16 @@ describe("script detail PATCH", () => {
     expect(updateScript).toHaveBeenCalledWith(id, { status: "uploaded", workflowColumnId: column, title: "Nuevo" });
   });
 
+  it("accepts explicit null in create, detail and bulk writes", async () => {
+    createScript.mockResolvedValue({ ...script(), workflowColumnId: null });
+    expect((await create(request({ workflowColumnId: null }, "/api/scripts", "POST") as import("next/server").NextRequest)).status).toBe(201);
+    expect(createScript).toHaveBeenCalledWith({ workflowColumnId: null });
+    expect((await patch({ workflowColumnId: null })).status).toBe(200);
+    expect(updateScript).toHaveBeenLastCalledWith(id, { workflowColumnId: null });
+    expect((await bulk(request({ action: "set_workflow_column", ids: [id], workflowColumnId: null }, "/api/scripts/bulk", "POST"))).status).toBe(200);
+    expect(updateScript).toHaveBeenLastCalledWith(id, { workflowColumnId: null });
+  });
+
   it("allows retaining an inactive account while adding an active one and merges platforms", async () => {
     const response = await patch({ targetConnectionIds: [historical, active], targetPlatforms: [] });
     expect(response.status).toBe(200);

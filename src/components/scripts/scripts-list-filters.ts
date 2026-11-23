@@ -23,6 +23,10 @@ export const SCRIPT_PLATFORM_FILTER_OPTIONS: Array<{ value: ScriptPlatformFilter
   { value: SCRIPT_PLATFORM_FILTER_NONE, label: "Sin red" },
 ];
 
+/** Valores especiales del filtro "Estado": todos, guiones sin estado o el id de una columna activa. */
+export const SCRIPT_WORKFLOW_FILTER_ALL = "all";
+export const SCRIPT_WORKFLOW_FILTER_NONE = "none";
+
 export type ScriptListFilters = {
   /** Texto de búsqueda ya normalizado (trim + minúsculas "es"). */
   query: string;
@@ -30,6 +34,11 @@ export type ScriptListFilters = {
   format: string;
   platform: string;
   connectionId: string;
+  /**
+   * Ids de las columnas activas. Si se informa, un guion cuya columna ya no está entre ellas
+   * (archivada o inexistente) cuenta como «Sin estado», igual que en la tabla y el Kanban.
+   */
+  knownWorkflowColumnIds?: ReadonlySet<string>;
 };
 
 type FilterableScript = Pick<
@@ -47,9 +56,23 @@ export function scriptMatchesPlatformFilter(script: Pick<FilterableScript, "targ
   return script.targetPlatforms.some((item) => item === platform);
 }
 
+/** «Sin estado» es `workflowColumnId === null` (o una columna que ya no está activa); no es una columna más. */
+export function scriptMatchesWorkflowFilter(
+  script: Pick<FilterableScript, "workflowColumnId">,
+  workflowFilter: string,
+  knownWorkflowColumnIds?: ReadonlySet<string>,
+) {
+  if (workflowFilter === SCRIPT_WORKFLOW_FILTER_ALL) return true;
+  const columnId = script.workflowColumnId !== null && (!knownWorkflowColumnIds || knownWorkflowColumnIds.has(script.workflowColumnId))
+    ? script.workflowColumnId
+    : null;
+  if (workflowFilter === SCRIPT_WORKFLOW_FILTER_NONE) return columnId === null;
+  return columnId === workflowFilter;
+}
+
 export function filterScripts<T extends FilterableScript>(scripts: readonly T[], filters: ScriptListFilters): T[] {
   return scripts.filter((script) => (
-    (filters.workflowColumnId === "all" || script.workflowColumnId === filters.workflowColumnId) &&
+    scriptMatchesWorkflowFilter(script, filters.workflowColumnId, filters.knownWorkflowColumnIds) &&
     (filters.format === "all" || script.format === filters.format) &&
     scriptMatchesPlatformFilter(script, filters.platform) &&
     (filters.connectionId === "all" || script.targetConnectionIds.includes(filters.connectionId)) &&

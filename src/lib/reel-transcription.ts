@@ -1,6 +1,6 @@
 import { transcribeRemoteMedia } from "@/lib/ai/analysis";
 import { getContentKind, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
-import { env } from "@/lib/env";
+import { resolveLegacyOpenRouterConfig, type OpenRouterAgentConfig, type OpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 import { withLangfuseSpan } from "@/lib/observability/langfuse";
 import {
   claimContentTranscriptionProcessing,
@@ -148,7 +148,7 @@ export function updateReelTranscriptionStats(
 
 export async function maybeTranscribeReel(
   persisted: ContentItem,
-  options: { retryFailed?: boolean } = {},
+  options: { retryFailed?: boolean; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver } = {},
 ): Promise<ReelTranscriptionResult> {
   return withLangfuseSpan(
     {
@@ -179,7 +179,7 @@ export async function maybeTranscribeReel(
 
 async function runReelTranscription(
   persisted: ContentItem,
-  options: { retryFailed?: boolean },
+  options: { retryFailed?: boolean; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver },
 ): Promise<ReelTranscriptionResult> {
   if (!isVideoEligibleForTranscript(persisted)) {
     if (persisted.transcriptionStatus !== "not_applicable") {
@@ -216,9 +216,11 @@ async function runReelTranscription(
     return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
   }
 
+  const config = options.config ?? await (options.resolveConfig ?? resolveLegacyOpenRouterConfig)("transcription");
   const claimToken = await claimContentTranscriptionProcessing(persisted.id, {
     status: persisted.transcriptionStatus,
     updatedAt: persisted.transcriptionUpdatedAt,
+    model: config.model,
   });
   if (!claimToken) {
     return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
@@ -227,7 +229,7 @@ async function runReelTranscription(
   const startedAt = Date.now();
 
   try {
-    const transcript = await transcribeRemoteMedia(persisted.mediaUrl!);
+    const transcript = await transcribeRemoteMedia(persisted.mediaUrl!, config);
     const normalizedTranscript = transcript.trim();
 
     if (!normalizedTranscript) {
@@ -238,13 +240,13 @@ async function runReelTranscription(
     await upsertTextAsset(persisted.id, "transcript", normalizedTranscript, "es", {
       provider: "openrouter",
       agent: "transcription_agent",
-      model: env.OPENROUTER_TRANSCRIPTION_MODEL,
+      model: config.model,
       mediaUrl: persisted.mediaUrl,
       generatedAt: completedAt,
     });
     await setTranscriptionState(persisted.id, {
       transcriptionStatus: "ready",
-      transcriptionModel: env.OPENROUTER_TRANSCRIPTION_MODEL,
+      transcriptionModel: config.model,
       transcriptionError: null,
       transcriptionUpdatedAt: completedAt,
       expectedProcessingUpdatedAt: claimToken,
@@ -261,7 +263,7 @@ async function runReelTranscription(
     const failedAt = new Date().toISOString();
     await setTranscriptionState(persisted.id, {
       transcriptionStatus: "failed",
-      transcriptionModel: env.OPENROUTER_TRANSCRIPTION_MODEL,
+      transcriptionModel: config.model,
       transcriptionError: message,
       transcriptionUpdatedAt: failedAt,
       expectedProcessingUpdatedAt: claimToken,

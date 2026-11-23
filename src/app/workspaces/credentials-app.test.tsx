@@ -44,6 +44,21 @@ describe("CredentialsApp: the form of the active workspace", () => {
     expect(html).toMatch(/<h1[^>]*>Marca A<\/h1>/);
   });
 
+  it("adds «Modelos de OpenRouter» as its own section right after the credentials, loading on its own, with nothing to submit", () => {
+    expect(count(html, 'data-slot="workspace-openrouter-models"')).toBe(1);
+    expect(html.indexOf('data-slot="workspace-credentials"')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-slot="workspace-openrouter-models"')).toBeGreaterThan(html.indexOf('data-slot="workspace-credentials"'));
+    expect(html).toMatch(/<h2 id="workspace-openrouter-models-heading"[^>]*>Modelos de OpenRouter<\/h2>/);
+    // Not nested: its failure or its loading can never hide or block the credentials.
+    const credentialsSection = html.slice(html.indexOf('<section id="workspace-credentials"'), html.indexOf('<section id="workspace-openrouter-models"'));
+    expect(credentialsSection).not.toContain("Modelos de OpenRouter");
+    expect(credentialsSection).toContain("Cargando credenciales…");
+    expect(html).toContain("Cargando modelos…");
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain('type="search"');
+    expect(count(html, "<h1")).toBe(1);
+  });
+
   it("never guesses a status before the API answered: no form, no field, no Guardada / No guardada", () => {
     expect(html).not.toContain('type="password"');
     expect(html).not.toContain("Guardada");
@@ -127,6 +142,11 @@ describe("CredentialsApp: no active workspace", () => {
     expect(none).not.toContain("workspace-credentials");
     expect(none).not.toContain("Cargando credenciales");
     expect(none).not.toContain('type="password"');
+    // The models belong to a workspace too: no section, no form, no request without one.
+    expect(none).not.toContain("workspace-openrouter-models");
+    expect(none).not.toContain("Modelos de OpenRouter");
+    expect(none).not.toContain("Cargando modelos");
+    expect(none).not.toContain("<select");
   });
 
   it("offers the same picker as the other pages: «Entrar» on each, and the way to create one", () => {
@@ -151,6 +171,7 @@ describe("CredentialsApp: first workspace", () => {
     expect(count(first, 'data-slot="credentials-hint"')).toBe(1);
     expect(first).toContain("«Credenciales» y en «Settings»");
     expect(first).not.toContain("workspace-credentials");
+    expect(first).not.toContain("workspace-openrouter-models");
     expect(first).not.toContain("<aside");
     expect(first).not.toContain("<nav");
     expect(count(first, "<input")).toBe(1);
@@ -164,6 +185,7 @@ describe("the credentials page", () => {
     const html = renderToStaticMarkup(await WorkspaceCredentialsPage());
     expect(html).toMatch(/<h1[^>]*>Marca B<\/h1>/);
     expect(count(html, 'data-slot="workspace-credentials"')).toBe(1);
+    expect(count(html, 'data-slot="workspace-openrouter-models"')).toBe(1);
     expect(loader.loadWorkspacesPage).toHaveBeenCalled();
     expect(WorkspaceCredentialsPage.length).toBe(0);
   });
@@ -173,7 +195,9 @@ describe("the credentials page", () => {
     const credentials = renderToStaticMarkup(<WorkspacesView data={data} screen="credentials" />);
     const overview = renderToStaticMarkup(<WorkspacesView data={data} />);
     expect(credentials).toContain('data-slot="workspace-credentials"');
+    expect(credentials).toContain('data-slot="workspace-openrouter-models"');
     expect(overview).not.toContain('data-slot="workspace-credentials"');
+    expect(overview).not.toContain('data-slot="workspace-openrouter-models"');
   });
 
   it("keeps the bounded error states", async () => {
