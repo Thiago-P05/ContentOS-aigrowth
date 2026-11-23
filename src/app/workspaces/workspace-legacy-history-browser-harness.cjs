@@ -29,7 +29,7 @@ const HISTORY = [
   ["content", "/content", "Biblioteca"],
   ["scripts", "/scripts", "Guiones"],
   ["calendar", "/calendar", "Calendario"],
-  ["accounts", "/account", "Cuentas anteriores"],
+  ["accounts", "/account", "Settings"],
 ];
 const SECONDARY = [["/audience", "Público"], ["/agents", "Agentes"]];
 const LEGACY_PATHS = [...HISTORY.map(([, href]) => href), ...SECONDARY.map(([href]) => href)];
@@ -110,21 +110,6 @@ async function compileCss() {
     console.warn("[phase:css] unavailable, running without app styles:", error.message);
     return "";
   }
-}
-
-async function eventually(check, label, timeout = 4000) {
-  const start = Date.now();
-  let last;
-  while (Date.now() - start < timeout) {
-    try {
-      const value = await check();
-      if (value) return value;
-    } catch (error) {
-      last = error;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error(`Timed out waiting for: ${label}${last ? ` (${last.message})` : ""}`);
 }
 
 (async () => {
@@ -277,7 +262,7 @@ async function eventually(check, label, timeout = 4000) {
 
     console.log("[phase:tests]");
 
-    await test("desktop, linked workspace active: named section, badge, five links in order, same-history copy, note above the workspace's own accounts", async () => {
+    await test("desktop, linked workspace active: named section, badge, five links in order, same-history copy; no accounts, no credentials, no duplicated-accounts note", async () => {
       const e = await env({ legacy: A });
       await e.section.waitFor();
       assert.equal(await e.section.isVisible(), true);
@@ -296,22 +281,26 @@ async function eventually(check, label, timeout = 4000) {
       assert.match(copy, /No copiamos ni movimos datos/);
       assert.match(copy, /no hace falta volver a conectar tus cuentas/);
 
-      // The workspace's own accounts and the note: separate, and the note comes first.
-      const noteText = (await e.note.innerText()).replace(/\s+/g, " ");
-      assert.match(noteText, /Las cuentas que conectaste antes se siguen administrando en Cuentas anteriores\./);
-      assert.match(noteText, /puede aparecer vacía: no se copiaron cuentas ni credenciales\./);
-      assert.equal(await e.note.locator('a[href="/account"]').count(), 1);
+      // The overview only manages the workspace: the old note about duplicated accounts, the workspace's own accounts and the
+      // credentials are gone from it (Settings and Credenciales are separate pages). «Settings» is the access to the history's accounts.
+      assert.equal(await e.note.count(), 0, "no duplicated-accounts note");
+      assert.equal(await e.page.locator('[data-slot="workspace-connections"]').count(), 0, "no accounts section");
+      assert.equal(await e.page.locator('[data-slot="workspace-credentials"]').count(), 0, "no credentials section");
+      assert.equal(await e.page.locator('a[href^="/api/oauth/"]').count(), 0, "no connect action");
       const order = await e.page.evaluate(() => {
         const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
-        return [top('[data-slot="legacy-history"]'), top("#workspace-logo-heading"), top('[data-slot="legacy-accounts-note"]'), top('[data-slot="workspace-connections"]'), top('[data-slot="workspace-credentials"]'), top("#workspace-list-heading")];
+        return [top('[data-slot="legacy-history"]'), top("#workspace-logo-heading"), top("#workspace-list-heading")];
       });
       assert.deepEqual([...order].sort((x, y) => x - y), order, `order on the page: ${JSON.stringify(order)}`);
-      await eventually(async () => /Todavía no conectaste ninguna cuenta a este espacio de trabajo\./.test(await e.main.innerText()), "the API's own empty state is shown unchanged");
+      assert.equal(await e.page.evaluate(() => /Cuentas conectadas|Todavía no conectaste/.test(document.body.innerText)), false);
+      await e.page.waitForTimeout(250);
+      assert.equal(e.requests(/\/(connections|credentials)$/).length, 0, "the overview reads neither accounts nor credentials");
 
-      // Sidebar and header stay workspace-scoped; the page still has its single h1 and main.
-      for (const href of LEGACY_PATHS) {
+      // Sidebar and header stay workspace-scoped (the only legacy href in the chrome is Settings, with the history workspace active).
+      for (const href of LEGACY_PATHS.filter((candidate) => candidate !== "/account")) {
         assert.equal(await e.page.locator(`aside a[href="${href}"], header a[href="${href}"]`).count(), 0, `${href} must not be in the chrome`);
       }
+      assert.deepEqual(await e.page.locator("aside nav a").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))), ["/workspaces", "/workspaces/credentials", "/account"]);
       assert.equal(await e.page.locator("h1").count(), 1);
       assert.equal(await e.page.locator("main").count(), 1);
       const o = await e.overflow();
@@ -332,7 +321,7 @@ async function eventually(check, label, timeout = 4000) {
         await e.page.keyboard.press("Tab");
         seen.push(await e.page.evaluate(() => document.activeElement.getAttribute("href")));
       }
-      assert.deepEqual(seen, LEGACY_PATHS, "the credentials shortcut is hidden at this width, so the first stop is the history");
+      assert.deepEqual(seen, LEGACY_PATHS, "the header shortcuts are hidden at this width and sit before the page anyway: the first stop is the history");
       // The focus ring is real (box-shadow from the shared Button style), not just the default outline being removed.
       await e.page.locator('a[href="/dashboard"]').focus();
       await e.page.keyboard.press("Shift+Tab");
@@ -353,7 +342,7 @@ async function eventually(check, label, timeout = 4000) {
       await e.close();
     });
 
-    await test("mobile 375px: one full-width column of 44px targets above the fold, no sidebar, no overflow; Tab starts with the credentials shortcut and then the history", async () => {
+    await test("mobile 375px: one full-width column of 44px targets above the fold, no sidebar, no overflow; Tab goes straight to the history (the shortcuts live in the header)", async () => {
       const e = await env({ viewport: { width: 375, height: 667 }, legacy: A });
       await e.section.waitFor();
       assert.equal(await e.page.locator("aside").isVisible(), false);
@@ -369,17 +358,22 @@ async function eventually(check, label, timeout = 4000) {
 
       await e.page.locator("h1").focus();
       const seen = [];
-      for (let i = 0; i < 8; i += 1) {
+      for (let i = 0; i < 7; i += 1) {
         await e.page.keyboard.press("Tab");
         seen.push(await e.page.evaluate(() => document.activeElement.getAttribute("href")));
       }
-      assert.deepEqual(seen, ["#workspace-credentials-heading", ...LEGACY_PATHS]);
+      assert.deepEqual(seen, LEGACY_PATHS);
+      // The header offers the three destinations as labelled icon shortcuts instead.
+      assert.deepEqual(
+        await e.page.locator('header [data-slot="workspace-shortcut"]').evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.getAttribute("aria-label")])),
+        [["/workspaces", "Espacios de trabajo"], ["/workspaces/credentials", "Credenciales"], ["/account", "Settings"]],
+      );
       await shot(e, "mobile-linked");
       assert.deepEqual(e.problems, []);
       await e.close();
     });
 
-    await test("tablet 768px: two columns, «Cuentas anteriores» spans both, nothing overflows", async () => {
+    await test("tablet 768px: two columns, «Settings» spans both, nothing overflows", async () => {
       const e = await env({ viewport: { width: 768, height: 900 }, legacy: A });
       await e.section.waitFor();
       const boxes = await e.links.evaluateAll((nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }; }));
@@ -395,7 +389,7 @@ async function eventually(check, label, timeout = 4000) {
       await e.close();
     });
 
-    await test("contrast in light and dark: heading, description, badge, links and note are all at least 4.5:1", async () => {
+    await test("contrast in light and dark: heading, description, badge and links are all at least 4.5:1", async () => {
       for (const theme of ["light", "dark"]) {
         const e = await env({ legacy: A, theme });
         await e.section.waitFor();
@@ -406,8 +400,6 @@ async function eventually(check, label, timeout = 4000) {
           link: '[data-slot="legacy-link"]',
           secondary: '[data-slot="legacy-secondary"]',
           secondaryLink: '[data-slot="legacy-secondary"] a',
-          note: '[data-slot="legacy-accounts-note"]',
-          noteLink: '[data-slot="legacy-accounts-note"] a',
         };
         for (const [label, selector] of Object.entries(checks)) {
           const ratio = await contrast(e.page, selector);
@@ -418,7 +410,7 @@ async function eventually(check, label, timeout = 4000) {
       }
     });
 
-    await test("another workspace active: the whole access is gone (links, note, copy, badge); switching A → B → A removes and restores it, and each section loads its own accounts", async () => {
+    await test("another workspace active: the whole access is gone (links, copy, badge); switching A → B → A removes and restores it, and the overview never reads accounts", async () => {
       const e = await env({ active: B, legacy: A });
       await e.page.locator("h1").filter({ hasText: "Marca B" }).waitFor();
       await e.noHistoryAnywhere();
@@ -443,11 +435,7 @@ async function eventually(check, label, timeout = 4000) {
       await e.activate(A);
       await e.section.waitFor();
       assert.equal(await e.links.count(), 5);
-      assert.deepEqual(
-        e.requests(/connections$/).map((entry) => entry.path),
-        [`/api/workspaces/${B}/connections`, `/api/workspaces/${A}/connections`, `/api/workspaces/${B}/connections`, `/api/workspaces/${A}/connections`],
-        "every switch remounts the accounts of the workspace that is active",
-      );
+      assert.equal(e.requests(/\/(connections|credentials)$/).length, 0, "no accounts or credentials request while switching: those are other pages");
       assert.deepEqual(e.problems, []);
       await e.close();
     });
@@ -457,8 +445,9 @@ async function eventually(check, label, timeout = 4000) {
         const e = await env({ active: A, legacy });
         await e.page.locator("h1").filter({ hasText: "AI Growth" }).waitFor();
         await e.noHistoryAnywhere();
-        assert.equal(await e.page.locator('[data-slot="workspace-connections"]').count(), 1, "the workspace's own accounts are still there");
-        assert.equal(await e.page.locator('[data-slot="workspace-credentials"]').count(), 1);
+        assert.equal(await e.page.locator('[data-slot="workspace-connections"]').count(), 0, "accounts are in Settings, not here");
+        assert.equal(await e.page.locator('[data-slot="workspace-credentials"]').count(), 0, "credentials are in Credenciales, not here");
+        assert.deepEqual(await e.page.locator("aside nav a").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))), ["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
         assert.deepEqual(e.problems, []);
         await e.close();
       }

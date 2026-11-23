@@ -4,7 +4,6 @@ import {
   CalendarDays,
   FolderKanban,
   FileText,
-  KeyRound,
   LayoutDashboard,
   Moon,
   type LucideIcon,
@@ -14,6 +13,7 @@ import {
   Settings,
   Sun,
   Users2,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,24 +22,24 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
 import { AccountMenu } from "@/components/account-menu";
 import { AccountProfileProvider } from "@/components/account-profile";
-import { Button } from "@/components/ui/button";
+import { useAppShellWorkspaces } from "@/components/workspaces/use-app-shell-workspaces";
+import { WorkspaceNavItems, WorkspaceMobileShortcuts } from "@/components/workspaces/workspace-nav-links";
+import { LEGACY_SETTINGS_HREF, isWorkspaceFlowPath } from "@/components/workspaces/workspace-navigation";
+import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
+
+export { isWorkspaceFlowPath };
 
 type NavItem = { href: string; label: string; icon: LucideIcon; isActive: (pathname: string) => boolean };
 type NavSection = {
   title: string;
-  /** Adds the «Credenciales» entry (a link to the workspace flow, not a legacy section) ahead of the items. */
-  credentialsLink?: boolean;
+  /**
+   * Adds «Espacios de trabajo» and «Credenciales» ahead of the items. They are plain anchors to the
+   * workspace flow, which renders its own chrome and reads the user's own workspaces, so they are never
+   * prefetched from here. Settings is the legacy item of the same section.
+   */
+  workspaceLinks?: boolean;
   items: NavItem[];
 };
-
-/**
- * Credentials belong to a workspace and are loaded in the workspace flow, which the legacy dashboard
- * never reaches by itself. The anchor is the heading of that section (`CREDENTIALS_HREF` in
- * `app/workspaces/credentials-model.ts`; a test keeps both in sync). It is a plain anchor on purpose:
- * `/workspaces` renders its own chrome, so this is a full page load that lands on the heading, and
- * the route is not prefetched (it reads the user's workspaces).
- */
-export const CREDENTIALS_LINK_HREF = "/workspaces#workspace-credentials-heading";
 
 const NAV_SECTIONS: NavSection[] = [
   {
@@ -90,13 +90,13 @@ const NAV_SECTIONS: NavSection[] = [
   },
   {
     title: "System",
-    credentialsLink: true,
+    workspaceLinks: true,
     items: [
       {
-        href: "/account",
+        href: LEGACY_SETTINGS_HREF,
         label: "Settings",
         icon: Settings,
-        isActive: (p: string) => p.startsWith("/account"),
+        isActive: (p: string) => p === LEGACY_SETTINGS_HREF || p.startsWith(`${LEGACY_SETTINGS_HREF}/`),
       },
     ],
   },
@@ -104,12 +104,13 @@ const NAV_SECTIONS: NavSection[] = [
 
 const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
 
-/**
- * The workspace flow (`/workspaces`) renders its own scoped chrome from the page,
- * because users there cannot open the legacy sections listed above. Same match as the proxy.
- */
-export function isWorkspaceFlowPath(pathname: string) {
-  return pathname === "/workspaces" || pathname.startsWith("/workspaces/");
+/** Brand mark: ring traced from the logo (256px ring, 33px stroke). */
+function BrandRing({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" role="img" aria-label="AI Growth">
+      <circle cx="12" cy="12" r="8.7" stroke="var(--brand)" strokeWidth="2.6" />
+    </svg>
+  );
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -125,6 +126,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       return false;
     }
   });
+  // Neither the login screen nor the workspace flow (which has its own data) need this read.
+  const workspaces = useAppShellWorkspaces(pathname, pathname !== "/login" && !inWorkspaceFlow);
 
   useEffect(() => {
     try {
@@ -155,6 +158,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const allNavItems = NAV_SECTIONS.flatMap((section) => section.items);
+  const navigation = workspaces.phase === "ready" ? workspaces.navigation : null;
+  // The switcher only replaces the brand once there is something to switch between. While loading, on
+  // error, or with no workspace at all the brand stays and the navigation is never blocked.
+  const switcher =
+    navigation && navigation.workspaces.length > 0
+      ? {
+          workspaces: navigation.workspaces,
+          activeWorkspaceId: navigation.activeWorkspaceId,
+          isSwitching: workspaces.switching,
+          onSelectWorkspace: workspaces.select,
+          onCreateWorkspace: workspaces.create,
+        }
+      : null;
 
   return (
     <AccountProfileProvider>
@@ -162,34 +178,27 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* ── Sidebar ── */}
       <aside
+        // A collapsed sidebar must not stay reachable by keyboard.
+        inert={sidebarHidden || undefined}
         className={cn(
           "hidden shrink-0 flex-col bg-sidebar lg:flex",
           "border-r border-sidebar-border transition-[width] duration-[220ms] ease-[cubic-bezier(0.32,0,0.16,1)]",
           sidebarHidden ? "w-0 overflow-hidden opacity-0" : "w-[200px]",
         )}
       >
-        {/* Logo */}
-        <div className="flex items-center gap-2 px-4 py-4">
-          <div className="flex size-7 items-center justify-center">
-            {/* Brand mark: ring traced from the logo (256px ring, 33px stroke). */}
-            <svg
-              viewBox="0 0 24 24"
-              className="size-5"
-              fill="none"
-              role="img"
-              aria-label="AI Growth"
-            >
-              <circle
-                cx="12"
-                cy="12"
-                r="8.7"
-                stroke="var(--brand)"
-                strokeWidth="2.6"
-              />
-            </svg>
+        {/* Workspace switcher; the brand while it is not available */}
+        {switcher ? (
+          <div className="px-2 py-3">
+            <WorkspaceSwitcher {...switcher} />
           </div>
-          <span className="font-semibold text-foreground">AI Growth</span>
-        </div>
+        ) : (
+          <div data-slot="brand" className="flex items-center gap-2 px-4 py-4">
+            <div className="flex size-7 items-center justify-center">
+              <BrandRing className="size-5" />
+            </div>
+            <span className="font-semibold text-foreground">AI Growth</span>
+          </div>
+        )}
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-2 py-4">
@@ -199,17 +208,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {section.title}
               </div>
               <ul className="space-y-0">
-                {section.credentialsLink ? (
-                  <li>
-                    <a
-                      href={CREDENTIALS_LINK_HREF}
-                      data-slot="legacy-credentials-link"
-                      className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
-                    >
-                      <KeyRound className="size-4 shrink-0" aria-hidden="true" />
-                      <span>Credenciales</span>
-                    </a>
-                  </li>
+                {section.workspaceLinks ? (
+                  <WorkspaceNavItems pathname={pathname} settingsHref={LEGACY_SETTINGS_HREF} ids={["workspaces", "credentials"]} />
                 ) : null}
                 {section.items.map((item) => {
                   const Icon = item.icon;
@@ -220,6 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         href={item.href}
                         prefetch
                         onMouseEnter={() => router.prefetch(item.href)}
+                        aria-current={active ? "page" : undefined}
                         className={cn(
                           "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                           active
@@ -247,14 +248,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* ── Main column ── */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top header */}
-        <header className="flex h-14 shrink-0 items-center border-b border-border bg-background px-4">
-          {/* Below lg the sidebar is gone and the bottom bar is full: this is the way in to the credentials. */}
-          <Button asChild variant="outline" size="lg" className="h-10 lg:hidden">
-            <a href={CREDENTIALS_LINK_HREF} data-slot="legacy-credentials-mobile-link">
-              <KeyRound data-icon="inline-start" aria-hidden="true" />
-              Credenciales
-            </a>
-          </Button>
+        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-background px-3 lg:px-4">
           {sidebarHidden ? (
             <button
               type="button"
@@ -274,6 +268,20 @@ export function AppShell({ children }: { children: ReactNode }) {
               <PanelRightClose className="size-4" />
             </button>
           )}
+          {/* Below lg the sidebar is gone, and with it collapsed it is gone at any width: the switcher moves here. */}
+          <div data-slot="header-workspace" className={cn("min-w-0 shrink-0", sidebarHidden ? "" : "lg:hidden")}>
+            {switcher ? (
+              <WorkspaceSwitcher {...switcher} compact />
+            ) : (
+              // Controlled fallback while the workspaces load (or if they cannot): the brand. The direct links to
+              // where workspaces are managed are the shortcuts right next to it, which never wait for the read.
+              <span data-slot="header-brand" className="flex size-10 items-center justify-center">
+                <BrandRing className="size-5" />
+              </span>
+            )}
+          </div>
+          {/* Settings is already a tab of the bottom bar, which keeps its seven tabs. */}
+          <WorkspaceMobileShortcuts pathname={pathname} settingsHref={LEGACY_SETTINGS_HREF} ids={["workspaces", "credentials"]} />
           <button
             type="button"
             onClick={toggle}
@@ -286,6 +294,24 @@ export function AppShell({ children }: { children: ReactNode }) {
             <AccountMenu variant="compact" />
           </div>
         </header>
+
+        {workspaces.error ? (
+          <div
+            role="alert"
+            data-slot="workspace-switch-error"
+            className="flex shrink-0 items-start gap-3 bg-danger-bg px-4 py-2 text-sm text-destructive"
+          >
+            <p className="min-w-0 flex-1">{workspaces.error}</p>
+            <button
+              type="button"
+              onClick={workspaces.dismissError}
+              aria-label="Cerrar aviso"
+              className="-m-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:text-foreground"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8">
@@ -304,6 +330,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href={item.href}
               prefetch
               onMouseEnter={() => router.prefetch(item.href)}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
                 active ? "bg-surface-elevated text-foreground" : "text-muted-foreground",

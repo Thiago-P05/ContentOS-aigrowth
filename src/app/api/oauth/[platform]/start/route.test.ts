@@ -87,7 +87,16 @@ describe("OAuth start", () => {
   it("no inicia autorización para workspace ajeno", async () => {
     oauthMocks.verifyOwner.mockRejectedValue(new Error("forbidden"));
     const response = await callStart(new NextRequest("https://contentos.example.com/api/oauth/youtube/start?workspaceId=other"));
-    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces");
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces/settings");
     expect(oauthMocks.buildOAuthAuthorizationUrl).not.toHaveBeenCalled();
+  });
+
+  it("envía errores de configuración workspace a settings y mantiene legacy en account", async () => {
+    oauthMocks.getApp.mockResolvedValue(null);
+    oauthMocks.isOAuthConfiguredForPlatform.mockReturnValue(false);
+    const workspace = await callStart(new NextRequest("https://contentos.example.com/api/oauth/youtube/start?workspaceId=11111111-1111-4111-8111-111111111111"));
+    const legacy = await callStart(new NextRequest("https://contentos.example.com/api/oauth/youtube/start"));
+    expect(workspace.headers.get("location")).toBe("https://contentos.example.com/workspaces/settings?error=oauth");
+    expect(legacy.headers.get("location")).toBe("https://contentos.example.com/account?error=oauth");
   });
 });

@@ -7,6 +7,8 @@ import { env } from "@/lib/env";
 import { SecurityError } from "@/lib/security-error";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { isLegacyUserAllowed } from "@/lib/legacy-allowlist";
+import { cookies } from "next/headers";
+import { ACTIVE_WORKSPACE_COOKIE, resolveWorkspace, workspaceIdPattern } from "@/lib/workspaces";
 
 export function isAllowedSupabaseUser(user: Pick<User, "id" | "email"> | null | undefined) {
   return isLegacyUserAllowed(user, {
@@ -54,10 +56,28 @@ export async function requireAllowedUser() {
 }
 
 export async function requireAllowedPageUser() {
+  let user;
   try {
-    return await requireAllowedUser();
+    user = await requireAllowedUser();
   } catch (err) {
     if (err instanceof SecurityError && err.status === 503) throw err;
     redirect("/login");
   }
+
+  const ownerId = process.env.ALLOWED_USER_ID;
+  const legacyId = process.env.CONTENTOS_LEGACY_WORKSPACE_ID;
+  const canonicalUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  if (ownerId && legacyId && canonicalUuid.test(ownerId) && canonicalUuid.test(legacyId) && user.id === ownerId) {
+    const selected = (await cookies()).get(ACTIVE_WORKSPACE_COOKIE)?.value;
+    if (selected && workspaceIdPattern.test(selected) && selected.toLowerCase() !== legacyId) {
+      let workspace;
+      try {
+        workspace = await resolveWorkspace(selected);
+      } catch {
+        throw new SecurityError(503, "Workspace unavailable");
+      }
+      if (workspace) redirect("/workspaces");
+    }
+  }
+  return user;
 }

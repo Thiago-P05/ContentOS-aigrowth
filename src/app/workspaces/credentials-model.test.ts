@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { OLD_CREDENTIALS_HASH } from "@/components/workspaces/workspace-navigation";
 import { CREDENTIAL_KEYS, type CredentialKey, type CredentialStatus } from "@/lib/workspace-credential-types";
 import {
   CREDENTIALS_HEADING_ID,
@@ -11,7 +12,6 @@ import {
   markSaved,
   oauthPairState,
   parseCredentialStatus,
-  shouldFocusCredentialsAfterActivation,
   toCredentialValues,
 } from "./credentials-model";
 
@@ -283,27 +283,9 @@ describe("toCredentialValues, markSaved, affectsConnectionProviders", () => {
   });
 });
 
-describe("shouldFocusCredentialsAfterActivation", () => {
-  const A = "11111111-1111-4111-8111-111111111111";
-  const B = "22222222-2222-4222-8222-222222222222";
-
-  it("follows the user to the section when they arrived through the credentials link and a workspace just became active", () => {
-    expect(shouldFocusCredentialsAfterActivation(null, A, CREDENTIALS_HREF)).toBe(true);
-  });
-
-  it("does nothing on first render, when nothing changed, or when the browser already handled the hash", () => {
-    expect(shouldFocusCredentialsAfterActivation(null, null, CREDENTIALS_HREF)).toBe(false);
-    expect(shouldFocusCredentialsAfterActivation(A, A, CREDENTIALS_HREF)).toBe(false);
-  });
-
-  it("does not steal focus when the user switches workspace or deactivates one", () => {
-    expect(shouldFocusCredentialsAfterActivation(A, B, CREDENTIALS_HREF)).toBe(false);
-    expect(shouldFocusCredentialsAfterActivation(A, null, CREDENTIALS_HREF)).toBe(false);
-  });
-
-  it("only reacts to exactly the credentials hash", () => {
-    for (const hash of ["", "#", "#workspace-credentials", "#workspace-credentials-heading2", "#WORKSPACE-CREDENTIALS-HEADING", "?x=1"]) {
-      expect(shouldFocusCredentialsAfterActivation(null, A, hash)).toBe(false);
-    }
+describe("the old credentials anchor", () => {
+  it("is the heading of the section: the page that now owns the form still takes focus there", () => {
+    // The hash redirect (`isOldCredentialsHash`, tested in workspace-navigation.test.ts) and this anchor must not drift apart.
+    expect(OLD_CREDENTIALS_HASH).toBe(CREDENTIALS_HREF);
   });
 });

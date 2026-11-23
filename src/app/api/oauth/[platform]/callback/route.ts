@@ -56,7 +56,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     else await enforceApiRouteSecurity(request, securityOptions);
 
     if (!platform) {
-      return NextResponse.redirect(new URL("/account?error=oauth", request.url));
+      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
     }
 
     if (!workspaceMode && !isOAuthConfiguredForPlatform(platform)) {
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     const code = url.searchParams.get("code");
     const codeVerifier =
       platform === "tiktok" ? request.cookies.get(TIKTOK_PKCE_COOKIE_NAME)?.value ?? null : null;
-    const accountUrl = workspaceMode ? new URL(getAbsoluteAppUrl("/workspaces")) : new URL("/account", request.url);
+    const accountUrl = workspaceMode ? new URL(getAbsoluteAppUrl("/workspaces/settings")) : new URL("/account", request.url);
 
     if (providerError) {
       accountUrl.searchParams.set("error", "oauth");
@@ -141,6 +141,6 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     }
   } catch (error) {
     if (!workspaceMode) logRouteError("oauth-callback", error);
-    return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces?error=oauth") : new URL("/account?error=oauth", request.url));
+    return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
   }
 }

@@ -16,13 +16,16 @@ export type LegacyDestinationId = "dashboard" | "content" | "scripts" | "calenda
 
 export type LegacyDestination = { id: LegacyDestinationId; label: string; href: string };
 
-/** Fixed list, in the order the sections are used. «Cuentas anteriores» is `/account`, kept apart from the workspace's own accounts. */
+/**
+ * Fixed list, in the order the sections are used. «Settings» is `/account`: the connections of the
+ * existing history stay managed there, the workspace page does not list or repeat them.
+ */
 export const LEGACY_DESTINATIONS: readonly LegacyDestination[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard" },
   { id: "content", label: "Biblioteca", href: "/content" },
   { id: "scripts", label: "Guiones", href: "/scripts" },
   { id: "calendar", label: "Calendario", href: "/calendar" },
-  { id: "accounts", label: "Cuentas anteriores", href: LEGACY_ACCOUNTS_HREF },
+  { id: "accounts", label: "Settings", href: LEGACY_ACCOUNTS_HREF },
 ];
 
 /** Secondary, shown as a compact sentence so the section stays light. */

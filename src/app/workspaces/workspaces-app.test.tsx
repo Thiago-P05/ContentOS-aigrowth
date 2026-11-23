@@ -1,4 +1,4 @@
-import { isValidElement } from "react";
+import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -37,6 +37,13 @@ function expectNoLegacyLinks(html: string) {
   expect(html).not.toContain("AI Growth");
 }
 
+/** Every key of a React element tree (not expanding components), to check what remounts per workspace. */
+function collectKeys(node: ReactNode): string[] {
+  if (Array.isArray(node)) return node.flatMap(collectKeys);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+  return [...(node.key === null ? [] : [node.key]), ...collectKeys(node.props.children)];
+}
+
 describe("WorkspacesApp: first workspace", () => {
   const html = render({ workspaces: [], activeWorkspaceId: null });
 
@@ -58,18 +65,28 @@ describe("WorkspacesApp: first workspace", () => {
     expect(count(html, "<main")).toBe(1);
     expect(count(html, "<h1")).toBe(1);
   });
+
+  it("explains where credentials and accounts will be, without offering either or creating anything by itself", () => {
+    expect(count(html, 'data-slot="credentials-hint"')).toBe(1);
+    expect(html).toContain("Las credenciales y las cuentas conectadas se cargan dentro de cada espacio de trabajo.");
+    expect(html).toContain("«Credenciales» y en «Settings»");
+    expect(html).not.toContain("workspace-credentials");
+    expect(html).not.toContain("Cuentas conectadas");
+    // The only way to create is still the form the user submits.
+    expect(count(html, "<form")).toBe(2);
+  });
 });
 
 describe("WorkspacesApp: active workspace", () => {
   const html = render();
+  const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+  const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
 
   it("puts the switcher in the sidebar branding, plus the compact one in the mobile header", () => {
-    const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
     expect(sidebar).toContain('data-slot="workspace-switcher"');
     expect(sidebar).toContain('aria-label="Espacio de trabajo: Marca A"');
     expect(sidebar).not.toContain("data-compact");
 
-    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
     expect(header).toContain('data-compact="true"');
     expect(count(html, 'data-slot="workspace-switcher"')).toBe(2);
   });
@@ -79,15 +96,35 @@ describe("WorkspacesApp: active workspace", () => {
     expect(count(html, "lucide-chevron")).toBe(2);
   });
 
-  it("offers a scoped navigation only (the page and its in-page Credenciales anchor), never the legacy sections or /account", () => {
-    const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
-    expect(count(nav, "<a ")).toBe(2);
-    expect(nav).toContain('href="/workspaces"');
-    expect(nav).toContain('aria-current="page"');
+  it("offers three separate destinations in the navigation, only the current page marked, and never a legacy section", () => {
+    const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
+    const links = [...nav.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
+    expect(links.map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
+    expect([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((match) => match[1])).toEqual(["Espacios de trabajo", "Credenciales", "Settings"]);
+    // Exact current page: only «Espacios de trabajo», and no in-page anchor is current.
     expect(count(nav, "aria-current")).toBe(1);
-    expect(nav).toContain('href="#workspace-credentials-heading"');
+    expect(links[0][0]).toContain('aria-current="page"');
+    expect(nav).not.toContain("#");
     expectNoLegacyLinks(html);
-    expect(html).not.toContain("/account");
+  });
+
+  it("uses plain anchors for them: no router link, so nothing is prefetched", () => {
+    const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
+    for (const [tag] of nav.matchAll(/<a [^>]*>/g)) {
+      expect(tag).toContain('data-slot="workspace-nav-link"');
+      expect(tag).not.toContain("data-prefetch");
+    }
+  });
+
+  it("gives small screens the same three destinations as labelled icon shortcuts in the header, not a page button", () => {
+    const shortcuts = header.slice(header.indexOf('data-slot="workspace-shortcuts"'));
+    const tags = [...shortcuts.matchAll(/<a [^>]*>/g)].map((match) => match[0]);
+    expect(tags.map((tag) => tag.match(/href="([^"]+)"/)?.[1])).toEqual(["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
+    expect(tags.map((tag) => tag.match(/aria-label="([^"]+)"/)?.[1])).toEqual(["Espacios de trabajo", "Credenciales", "Settings"]);
+    expect(count(shortcuts.slice(0, shortcuts.indexOf("</nav>")), "aria-current")).toBe(1);
+    expect(header.slice(0, header.indexOf('data-slot="workspace-shortcuts"'))).toContain("lg:hidden");
+    expect(header.slice(header.indexOf("<nav"), header.indexOf("</nav>"))).toContain("lg:hidden");
+    expect(html).not.toContain("credentials-shortcut");
   });
 
   it("keeps one shell: one aside, one main, one h1", () => {
@@ -97,11 +134,9 @@ describe("WorkspacesApp: active workspace", () => {
   });
 
   it("replaces «Salir» with the account menu: desktop footer plus the compact mobile header trigger", () => {
-    const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
     expect(sidebar).toContain('data-slot="account-menu-trigger"');
     expect(sidebar).not.toContain(">Salir<");
 
-    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
     expect(header).toContain('data-slot="account-menu-trigger"');
     expect(header).not.toContain('aria-label="Salir"');
     // The logout form now lives inside the (closed) menus; onboarding and fallback screens keep their own.
@@ -142,6 +177,74 @@ describe("WorkspacesApp: active workspace", () => {
   });
 });
 
+describe("WorkspacesApp: overview only manages the workspace", () => {
+  const html = render();
+
+  it.each([
+    ["the social accounts section", 'data-slot="workspace-connections"'],
+    ["its heading and loading state", "Cuentas conectadas"],
+    ["the loading state of accounts", "Cargando cuentas conectadas"],
+    ["the credentials section", 'data-slot="workspace-credentials"'],
+    ["the credentials heading", "workspace-credentials-heading"],
+    ["the credentials loading state", "Cargando credenciales"],
+    ["a password field", 'type="password"'],
+    ["a connect link", "/api/oauth/"],
+    ["the old in-page credentials shortcut", "credentials-shortcut"],
+    ["the old note about duplicated accounts", "legacy-accounts-note"],
+  ])("does not mount %s", (_label, needle) => {
+    expect(html).not.toContain(needle);
+  });
+
+  it("keeps the page to the title, the logo and the list", () => {
+    const headings = [...html.matchAll(/<h[12][^>]*>([^<]*)<\/h[12]>/g)].map((match) => match[1]);
+    expect(headings).toEqual(["Marca A", "Logo", "Tus espacios de trabajo"]);
+  });
+
+  it("neither fetches nor renders anything of the other two pages when there is no active workspace", () => {
+    const none = render({ activeWorkspaceId: null });
+    expect(none).not.toContain("workspace-credentials");
+    expect(none).not.toContain("workspace-connections");
+    expect(none).not.toContain("credentials-hint");
+    expect(none).not.toContain("no hay cuentas");
+    expect(none).not.toMatch(/no hay cuentas|sin cuentas/i);
+  });
+
+  it("adds no sync wording, no raw credential key names and no legacy link", () => {
+    expectNoLegacyLinks(html);
+    expect(html).not.toMatch(/sincroniz/i);
+    expect(html).not.toMatch(/[A-Z]{3,}_[A-Z_]{3,}/);
+  });
+
+  it("remounts the logo uploader per workspace, and nothing else needs a key", () => {
+    const overview = WorkspacesOverview({
+      workspaces: WORKSPACES,
+      activeWorkspaceId: A,
+      busy: false,
+      pendingId: null,
+      onSelect: () => {},
+      onCreate: () => {},
+      onUploadLogo: async () => {},
+    });
+    const keys = collectKeys(overview);
+    expect(keys).toEqual([A]);
+  });
+
+  it("renders without React warnings on the server", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      render();
+      render({ activeWorkspaceId: B });
+      render({ activeWorkspaceId: null });
+      expect(errors.mock.calls.map((args) => String(args[0]))).toEqual([]);
+      expect(warnings.mock.calls.map((args) => String(args[0]))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+      warnings.mockRestore();
+    }
+  });
+});
+
 describe("WorkspacesApp: workspaces but none active", () => {
   const html = render({ activeWorkspaceId: null });
 
@@ -155,6 +258,13 @@ describe("WorkspacesApp: workspaces but none active", () => {
   it("does not offer the logo upload without an active workspace", () => {
     expect(html).not.toContain('type="file"');
     expect(html).toContain('aria-label="Elegí un espacio de trabajo"');
+  });
+
+  it("keeps the navigation to the other pages, and only the current one is marked", () => {
+    const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+    expect(count(nav, "<a ")).toBe(3);
+    expect(count(nav, 'aria-current="page"')).toBe(1);
+    expect(nav).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*Espacios de trabajo/);
   });
 });
 
@@ -174,270 +284,23 @@ describe("WorkspacesView and page", () => {
     expect(html).toContain('action="/api/auth/logout"');
   });
 
+  it.each(["credentials", "settings"] as const)("keeps the same bounded states for the %s screen", (screen) => {
+    expect(renderToStaticMarkup(<WorkspacesView screen={screen} data={{ status: "unavailable" }} />)).toContain("Reintentar");
+    expect(renderToStaticMarkup(<WorkspacesView screen={screen} data={{ status: "unauthenticated" }} />)).toContain('action="/api/auth/logout"');
+  });
+
   it("renders the page from whatever the loader returns", async () => {
     loader.loadWorkspacesPage.mockResolvedValue({ status: "ready", workspaces: WORKSPACES, activeWorkspaceId: B });
-    const html = renderToStaticMarkup(await WorkspacesPage({ searchParams: Promise.resolve({}) }));
+    const html = renderToStaticMarkup(await WorkspacesPage());
     expect(html).toMatch(/<h1[^>]*>Marca B<\/h1>/);
     expect(loader.loadWorkspacesPage).toHaveBeenCalledTimes(1);
   });
-});
 
-describe("WorkspacesApp: social accounts section", () => {
-  it("shows the section under the active workspace only, in its loading state (the list is fetched, never server-guessed)", () => {
-    const html = render();
-    expect(html).toContain("Cuentas conectadas");
-    expect(html).toContain("Cargando cuentas conectadas…");
-    expect(html).not.toContain(">Conectada<");
-    expect(html).not.toContain("/api/oauth/");
-    expect(count(html, 'data-slot="workspace-connections"')).toBe(1);
-  });
-
-  it("keeps the logo uploader and the switcher exactly where they were", () => {
-    const html = render();
-    expect(html).toContain('type="file"');
-    expect(html).toContain("Cambiar logo");
-    expect(count(html, 'data-slot="workspace-switcher"')).toBe(2);
-    expect(html.indexOf("Logo")).toBeLessThan(html.indexOf("Cuentas conectadas"));
-    expect(html.indexOf("Cuentas conectadas")).toBeLessThan(html.indexOf("Tus espacios de trabajo"));
-  });
-
-  it("does not show it without an active workspace", () => {
-    const html = render({ activeWorkspaceId: null });
-    expect(html).not.toContain("Cuentas conectadas");
-    expect(html).not.toContain('data-slot="workspace-connections"');
-  });
-
-  it("does not show it on the first-workspace screen", () => {
-    expect(render({ workspaces: [], activeWorkspaceId: null })).not.toContain("Cuentas conectadas");
-  });
-
-  it("adds no legacy link and no sync wording", () => {
-    const html = render();
-    expectNoLegacyLinks(html);
-    expect(html).not.toMatch(/sincroniz/i);
-  });
-});
-
-describe("WorkspacesApp: credentials section and its navigation", () => {
-  const html = render();
-  const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
-  const main = html.slice(html.indexOf("<main"));
-
-  it("renders the section for the active workspace, in its loading state, with an h2 that can take focus", () => {
-    expect(count(html, 'data-slot="workspace-credentials"')).toBe(1);
-    expect(html).toMatch(/<h2 id="workspace-credentials-heading"[^>]*tabindex="-1"[^>]*>Credenciales<\/h2>/i);
-    expect(html).toContain('id="workspace-credentials"');
-    expect(html).toContain("Cargando credenciales…");
-    expect(html).not.toContain('role="alert"');
-    expect(count(html, "<h1")).toBe(1);
-  });
-
-  it("never guesses a status before the API answered: no form, no field, no Guardada / No guardada", () => {
-    expect(html).not.toContain('type="password"');
-    expect(html).not.toContain("Guardada");
-    expect(html).not.toContain("No guardada");
-    expect(html).not.toContain(">Reemplazar<");
-    expect(html).not.toContain("Reintentar");
-  });
-
-  it("places it after the social accounts and before the workspace list", () => {
-    const connections = html.indexOf("Cuentas conectadas");
-    const credentials = html.indexOf('data-slot="workspace-credentials"');
-    const list = html.indexOf("Tus espacios de trabajo");
-    expect(connections).toBeGreaterThan(-1);
-    expect(connections).toBeLessThan(credentials);
-    expect(credentials).toBeLessThan(list);
-  });
-
-  it("adds a «Credenciales» link to the desktop navigation, pointing at the section heading that exists exactly once", () => {
-    const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
-    expect(nav).toMatch(/<a [^>]*href="#workspace-credentials-heading"[^>]*>.*Credenciales<\/span><\/a>/);
-    expect(count(html, 'id="workspace-credentials-heading"')).toBe(1);
-    // A plain anchor: same page, no router navigation, no prefetch.
-    expect(nav.match(/<a [^>]*href="#workspace-credentials-heading"[^>]*>/)?.[0]).toContain('data-slot="credentials-nav-link"');
-  });
-
-  it("gives small screens a visible shortcut in the page itself (the sidebar is hidden below lg)", () => {
-    expect(sidebar).toContain("hidden w-[200px]");
-    expect(sidebar).toContain("lg:flex");
-    const shortcut = main.match(/<a [^>]*data-slot="credentials-shortcut"[^>]*>/)?.[0] ?? "";
-    expect(shortcut).toContain('href="#workspace-credentials-heading"');
-    const wrapper = main.slice(0, main.indexOf('data-slot="credentials-shortcut"'));
-    expect(wrapper.slice(wrapper.lastIndexOf("<div"))).toContain("lg:hidden");
-    // It sits in the page header, before the first section, so it is reachable without scrolling.
-    expect(main.indexOf('data-slot="credentials-shortcut"')).toBeLessThan(main.indexOf("workspace-logo-heading"));
-    expect(main.slice(main.indexOf('data-slot="credentials-shortcut"'))).toContain(">Credenciales</a>");
-  });
-
-  it("keeps the account menu, the switchers and the sidebar structure untouched", () => {
-    expect(count(html, 'data-slot="account-menu-trigger"')).toBe(2);
-    expect(count(html, 'data-slot="workspace-switcher"')).toBe(2);
-    expect(count(html, "<aside")).toBe(1);
-    expect(count(html, "<main")).toBe(1);
-  });
-
-  it("offers neither the section, the link nor the shortcut without an active workspace, but explains how to get to it", () => {
-    const none = render({ activeWorkspaceId: null });
-    expect(none).not.toContain(">Credenciales<");
-    expect(none).not.toContain("workspace-credentials");
-    expect(none).not.toContain("credentials-shortcut");
-    expect(none).not.toContain("credentials-nav-link");
-    expect(none).not.toContain("Cargando credenciales");
-    expect(count(none, 'data-slot="credentials-hint"')).toBe(1);
-    expect(none).toContain("Las credenciales se cargan dentro de cada espacio de trabajo. Entrá a uno de la lista");
-    // Explains only: nothing is selected, nothing is created.
-    expect(none).toMatch(/<h1[^>]*>Elegí un espacio de trabajo<\/h1>/);
-    expect(none).not.toContain(">Activo</span>");
-  });
-
-  it("offers nothing of the section on the first-workspace screen, only the explanation, and still creates nothing by itself", () => {
-    const first = render({ workspaces: [], activeWorkspaceId: null });
-    expect(first).not.toContain(">Credenciales<");
-    expect(first).not.toContain("workspace-credentials");
-    expect(count(first, 'data-slot="credentials-hint"')).toBe(1);
-    expect(first).toContain("Cuando crees el primero, la sección va a aparecer en esta página.");
-    // The only way to create is still the form the user submits.
-    expect(count(first, "<input")).toBe(1);
-    expect(count(first, "<form")).toBe(2);
-    expect(count(first, "<h1")).toBe(1);
-  });
-
-  it("does not show the explanation once a workspace is active", () => {
-    expect(count(render(), 'data-slot="credentials-hint"')).toBe(0);
-  });
-
-  it("adds no legacy link, no sync wording and no raw credential key names", () => {
-    expectNoLegacyLinks(html);
-    expect(html).not.toMatch(/sincroniz/i);
-    expect(html).not.toMatch(/[A-Z]{3,}_[A-Z_]{3,}/);
-  });
-
-  it("keeps the keys of the overview's direct children unique (two sections keyed by the same workspace id make React warn and may duplicate or drop one)", () => {
-    const overview = WorkspacesOverview({
-      workspaces: WORKSPACES,
-      activeWorkspaceId: A,
-      busy: false,
-      pendingId: null,
-      onSelect: () => {},
-      onCreate: () => {},
-      onUploadLogo: async () => {},
-      onConnectionsStale: () => {},
-      connectionsRevision: 0,
-      onCredentialsStale: () => {},
-      onCredentialsSaved: () => {},
-    }) as React.ReactElement<{ children: unknown }>;
-    const children = [overview.props.children].flat(Infinity).filter(isValidElement);
-    const keys = children.map((child) => child.key).filter((key): key is string => key !== null);
-    expect(keys.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(keys).size).toBe(keys.length);
-    // Both keyed sections remount per workspace: their keys carry the id.
-    expect(keys.every((key) => key.includes(A))).toBe(true);
-  });
-
-  it("renders without React warnings on the server", () => {
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      render();
-      render({ activeWorkspaceId: B });
-      expect(errors.mock.calls.map((args) => String(args[0]))).toEqual([]);
-      expect(warnings.mock.calls.map((args) => String(args[0]))).toEqual([]);
-    } finally {
-      errors.mockRestore();
-      warnings.mockRestore();
-    }
-  });
-});
-
-describe("WorkspacesApp: return from OAuth", () => {
-  const connected = (workspaceId: string | null) => ({ kind: "connected" as const, platform: "instagram" as const, workspaceId });
-  const failed = (workspaceId: string | null) => ({ kind: "error" as const, workspaceId });
-  const STRANGER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-
-  it("reports the return for the active workspace without claiming an account exists", () => {
-    const html = render({ callback: connected(A) });
-    expect(html).toContain('data-slot="callback-notice"');
-    expect(html).toContain("Volviste de Instagram.");
-    expect(html).not.toContain("Activar «");
-    // The notice cannot create a connection: the list is still the API's (loading here).
-    expect(html).not.toContain(">Conectada<");
-    expect(html).toContain("Cargando cuentas conectadas…");
-  });
-
-  it("does not attribute the result to the active workspace when the URL names another of the user's", () => {
-    const html = render({ callback: connected(B) });
-    expect(html).toContain("«Marca B»");
-    expect(html).toContain("no es el espacio de trabajo activo");
-    expect(html).toContain("Activar «Marca B»");
-    // Nothing was selected for the user: A is still active, with A's data and section.
-    expect(html).toMatch(/<h1[^>]*>Marca A<\/h1>/);
-    expect(html).toContain('aria-label="Espacio de trabajo: Marca A"');
-    expect(html).toContain("Espacio de trabajo activo: Marca A");
-  });
-
-  it("does not select a workspace from the URL when none is active", () => {
-    const html = render({ activeWorkspaceId: null, callback: connected(B) });
-    expect(html).toMatch(/<h1[^>]*>Elegí un espacio de trabajo<\/h1>/);
-    expect(html).toContain("Activar «Marca B»");
-    expect(html).not.toContain("Cuentas conectadas");
-  });
-
-  it.each([
-    ["names a workspace that is not the user's", connected(STRANGER)],
-    ["names no workspace", connected(null)],
-  ])("shows nothing when a success %s", (_label, callback) => {
-    const html = render({ callback });
-    expect(html).not.toContain('data-slot="callback-notice"');
-    expect(html).not.toContain("Volviste de");
-  });
-
-  it("shows a failure as an alert, generic or for the named workspace", () => {
-    const generic = render({ callback: failed(null) });
-    expect(generic).toMatch(/role="alert"[^>]*data-slot="callback-notice"|data-slot="callback-notice"[^>]*role="alert"/);
-    expect(generic).toContain("No pudimos conectar la cuenta. Probá de nuevo.");
-    const other = render({ callback: failed(B) });
-    expect(other).toContain("No pudimos completar la conexión para «Marca B»");
-    expect(other).toContain("Activar «Marca B»");
-  });
-
-  it("is dismissable and says nothing on the first-workspace screen", () => {
-    expect(render({ callback: connected(A) })).toContain('aria-label="Cerrar aviso"');
-    expect(render({ workspaces: [], activeWorkspaceId: null, callback: connected(A) })).not.toContain("callback-notice");
-  });
-});
-
-describe("WorkspacesPage: the URL is untrusted", () => {
-  const page = async (searchParams: Record<string, string | string[] | undefined>, active: string | null = A) => {
-    loader.loadWorkspacesPage.mockResolvedValue({ status: "ready", workspaces: WORKSPACES, activeWorkspaceId: active });
-    return renderToStaticMarkup(await WorkspacesPage({ searchParams: Promise.resolve(searchParams) }));
-  };
-
-  it("renders the notice for a return that names the active workspace", async () => {
-    expect(await page({ connected: "instagram", workspaceId: A })).toContain("Volviste de Instagram.");
-  });
-
-  it("never lets the URL choose the active workspace", async () => {
-    const html = await page({ connected: "instagram", workspaceId: B });
-    expect(html).toMatch(/<h1[^>]*>Marca A<\/h1>/);
-    expect(html).toContain("Activar «Marca B»");
-  });
-
-  it.each([
-    [{ connected: "facebook", workspaceId: A }],
-    [{ connected: ["instagram", "tiktok"], workspaceId: A }],
-    [{ connected: "instagram", workspaceId: "../x" }],
-    [{ connected: "instagram" }],
-    [{ workspaceId: A }],
-    [{}],
-  ])("ignores %j", async (params) => {
-    const html = await page(params as Record<string, string | string[] | undefined>);
-    expect(html).not.toContain('data-slot="callback-notice"');
-    expect(html).toMatch(/<h1[^>]*>Marca A<\/h1>/);
-  });
-
-  it("reads the error parameter, and the error wins over a success", async () => {
-    const html = await page({ connected: "instagram", error: "oauth", workspaceId: A });
-    expect(html).toContain("No pudimos conectar la cuenta.");
+  it("does not read the URL at all: an OAuth return here is not a notice (it lands on Settings)", async () => {
+    loader.loadWorkspacesPage.mockResolvedValue({ status: "ready", workspaces: WORKSPACES, activeWorkspaceId: A });
+    expect(WorkspacesPage.length).toBe(0);
+    const html = renderToStaticMarkup(await WorkspacesPage());
+    expect(html).not.toContain("callback-notice");
     expect(html).not.toContain("Volviste de");
   });
 });
@@ -487,7 +350,7 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
       expect(html).not.toMatch(/sincroniz|migr|import(ó|amos)/i);
     });
 
-    it("links Dashboard, Biblioteca, Guiones, Calendario and Cuentas anteriores, in that order, as plain same-tab anchors", () => {
+    it("links Dashboard, Biblioteca, Guiones, Calendario and Settings, in that order, as plain same-tab anchors", () => {
       const links = [...history.matchAll(/<a [^>]*data-slot="legacy-link"[^>]*>(.*?)<\/a>/g)];
       expect(links.map((match) => match[0].match(/href="([^"]+)"/)?.[1])).toEqual(HISTORY_HREFS);
       expect(links.map((match) => match[1].replace(/<[^>]+>/g, ""))).toEqual([
@@ -495,7 +358,7 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
         "Biblioteca",
         "Guiones",
         "Calendario",
-        "Cuentas anteriores",
+        "Settings",
       ]);
       for (const [anchor] of links) {
         expect(anchor).not.toContain("target=");
@@ -511,45 +374,49 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
       expect(count(history, 'data-slot="legacy-link"')).toBe(5);
     });
 
-    it("sits at the top (after the page header, before the logo) and does not replace any existing section", () => {
+    it("sits at the top (after the page header, before the logo and the list) and does not replace any section", () => {
       const order = [
         html.indexOf("Este es tu espacio de trabajo activo."),
         html.indexOf('data-slot="legacy-history"'),
         html.indexOf("workspace-logo-heading"),
-        html.indexOf('data-slot="legacy-accounts-note"'),
-        html.indexOf('data-slot="workspace-connections"'),
-        html.indexOf('data-slot="workspace-credentials"'),
         html.indexOf("Tus espacios de trabajo"),
       ];
       expect(order.every((index) => index > -1)).toBe(true);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
       expect(html).toContain("Subir logo");
       expect(html).toContain('type="file"');
-      expect(html).toContain("Cargando cuentas conectadas…");
-      expect(html).toContain("Cargando credenciales…");
       expect(html).toContain('aria-label="Activar Marca B"');
     });
 
-    it("explains, right above the workspace's own accounts, that the earlier ones live in «Cuentas anteriores»", () => {
-      const note = html.slice(html.indexOf('data-slot="legacy-accounts-note"'), html.indexOf('data-slot="workspace-connections"'));
-      expect(note).toMatch(/Las cuentas que conectaste antes se siguen administrando en[\s\S]*<a href="\/account"[^>]*>Cuentas anteriores<\/a>/);
-      expect(note).toContain("solo muestra las que conectes desde este espacio de trabajo");
-      expect(note).toContain("puede aparecer vacía");
-      expect(note).toContain("no se copiaron cuentas ni credenciales");
-      // Same wrapper keeps the note and the section together, and the section is still the API's (loading here).
-      expect(html).not.toContain(">Conectada<");
-      expect(count(html, 'data-slot="workspace-connections"')).toBe(1);
+    it("no longer repeats the accounts here: no note, no native list, no credentials, only Settings as an entry", () => {
+      expect(html).not.toContain('data-slot="legacy-accounts-note"');
+      expect(html).not.toContain("Las cuentas que conectaste antes");
+      expect(html).not.toContain("Cuentas anteriores");
+      expect(html).not.toContain('data-slot="workspace-connections"');
+      expect(html).not.toContain("Cuentas conectadas");
+      expect(html).not.toContain('data-slot="workspace-credentials"');
+      expect(html).not.toContain("no se copiaron cuentas");
     });
 
-    it("keeps the sidebar, the header and the account menu workspace-scoped: no history link outside the page body", () => {
+    it("points Settings at /account in the navigation and the shortcuts (not at the native page), the other two stay separate", () => {
+      const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+      expect([...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/account"]);
+      const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+      expect([...header.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/account"]);
+      expect(html).not.toContain('href="/workspaces/settings"');
+      // Still only one page is the current one.
+      expect(count(nav, "aria-current")).toBe(1);
+    });
+
+    it("keeps the sidebar, the header and the account menu workspace-scoped: no history link outside the page body but Settings", () => {
       const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
       const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-      for (const href of legacyHrefs) {
+      for (const href of legacyHrefs.filter((candidate) => candidate !== "/account")) {
         expect(sidebar).not.toContain(`href="${href}"`);
         expect(header).not.toContain(`href="${href}"`);
       }
       const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
-      expect(count(nav, "<a ")).toBe(2);
+      expect(count(nav, "<a ")).toBe(3);
       expect(count(html, "<aside")).toBe(1);
       expect(count(html, "<main")).toBe(1);
       expect(count(html, 'data-slot="account-menu-trigger"')).toBe(2);
@@ -636,8 +503,12 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
       expect(html).toMatch(/<h1[^>]*>Marca B<\/h1>/);
       expect(count(html, ">Activo</span>")).toBe(1);
       expect(html).toContain('aria-label="Activar AI Growth"');
-      expect(html).toContain("Cargando cuentas conectadas…");
-      expect(html).toContain("Cargando credenciales…");
+    });
+
+    it("points Settings at the native page", () => {
+      const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+      expect(nav).toContain('href="/workspaces/settings"');
+      expect(nav).not.toContain('href="/account"');
     });
 
     it("does not mark the linked workspace in the list either", () => {
@@ -660,7 +531,7 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
       const html = renderLinked({ legacyWorkspaceId });
       expectNoHistory(html);
       expect(html).toMatch(/<h1[^>]*>AI Growth<\/h1>/);
-      expect(html).toContain("Cargando cuentas conectadas…");
+      expect(html).toContain('href="/workspaces/settings"');
     });
 
     it("matches the page rendered before this prop existed", () => {
@@ -676,8 +547,8 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
       expect(html).toMatch(/<h1[^>]*>Elegí un espacio de trabajo<\/h1>/);
       expect(html).toContain('aria-label="Entrar a AI Growth"');
       expect(html).not.toContain(">Activo</span>");
-      expect(html).not.toContain("Cuentas conectadas");
-      expect(count(html, 'data-slot="credentials-hint"')).toBe(1);
+      // Nothing is active, so Settings is the native page, never /account.
+      expect(html).toContain('href="/workspaces/settings"');
     });
 
     it("shows nothing on the first-workspace screen", () => {
@@ -730,43 +601,18 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
       expectNoHistory(renderToStaticMarkup(<WorkspacesView data={{ status: "unauthenticated" }} />));
     });
 
-    const page = async (data: Record<string, unknown>, searchParams: Record<string, string | string[] | undefined> = {}) => {
+    const page = async (data: Record<string, unknown>) => {
       loader.loadWorkspacesPage.mockResolvedValue({ status: "ready", workspaces: LINKED, ...data });
-      return renderToStaticMarkup(await WorkspacesPage({ searchParams: Promise.resolve(searchParams) }));
+      return renderToStaticMarkup(await WorkspacesPage());
     };
 
     it("renders the access when the loader says the active workspace is the linked one", async () => {
       expect(await page({ activeWorkspaceId: A, legacyWorkspaceId: A })).toContain("Historial de AI Growth");
     });
 
-    it("never lets the URL link a workspace or choose which one is active", async () => {
-      const params = { legacyWorkspaceId: A, legacy: A, workspaceId: A, connected: "instagram" };
-      expectNoHistory(await page({ activeWorkspaceId: B }, params));
-      expectNoHistory(await page({ activeWorkspaceId: A }, params));
-      expectNoHistory(await page({ activeWorkspaceId: B, legacyWorkspaceId: A }, params));
+    it("shows nothing when the loader says another workspace is active", async () => {
+      expectNoHistory(await page({ activeWorkspaceId: B }));
+      expectNoHistory(await page({ activeWorkspaceId: B, legacyWorkspaceId: A }));
     });
-  });
-
-  it("keeps the overview's keyed siblings unique, with the history wrapper keyed per workspace", () => {
-    const overview = WorkspacesOverview({
-      workspaces: LINKED,
-      activeWorkspaceId: A,
-      legacyWorkspaceId: A,
-      busy: false,
-      pendingId: null,
-      onSelect: () => {},
-      onCreate: () => {},
-      onUploadLogo: async () => {},
-      onConnectionsStale: () => {},
-      connectionsRevision: 0,
-      onCredentialsStale: () => {},
-      onCredentialsSaved: () => {},
-    }) as React.ReactElement<{ children: unknown }>;
-    const children = [overview.props.children].flat(Infinity).filter(isValidElement);
-    const keys = children.map((child) => child.key).filter((key): key is string => key !== null);
-    expect(keys.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.every((key) => key.includes(A))).toBe(true);
-    expect(keys.some((key) => key.startsWith("legacy-accounts:"))).toBe(true);
   });
 });

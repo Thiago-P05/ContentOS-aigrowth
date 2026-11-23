@@ -60,12 +60,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     const platform = normalizePlatform(rawPlatform);
 
     if (!platform) {
-      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces?error=oauth") : new URL("/account?error=oauth", request.url));
+      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
     }
 
     const app = workspaceScope ? await getWorkspaceOAuthApp(workspaceScope.workspaceId, platform) : null;
     if (workspaceScope ? !app : !isOAuthConfiguredForPlatform(platform)) {
-      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces?error=oauth") : new URL("/account?error=oauth", request.url));
+      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
     }
 
     const requestUrl = new URL(request.url);
@@ -105,6 +105,6 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     return response;
   } catch (error) {
     if (!workspaceMode) logRouteError("oauth-start", error);
-    return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces?error=oauth") : new URL("/account?error=oauth", request.url));
+    return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
   }
 }

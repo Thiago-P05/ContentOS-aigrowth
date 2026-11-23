@@ -1,5 +1,5 @@
 /* Standalone local fixture: node src/app/workspaces/workspace-credentials-browser-harness.cjs (from the repo root). */
-/* Server-renders the REAL WorkspacesApp (shell, nav, overview, credentials form), hydrates it in Chromium and drives it. */
+/* Server-renders the REAL CredentialsApp (shell, nav, credentials page and form), hydrates it in Chromium and drives it. */
 /* Isolated: no application server, backend, database, OAuth or real credentials. Every request goes to an in-process     */
 /* Playwright route on a fake origin; only `next/link` and `next/navigation` are replaced (they need the Next runtime).    */
 /* Set WORKSPACES_HARNESS_SCREENSHOTS=<dir> to also write screenshots. */
@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ORIGIN = "http://workspaces.test";
-const PAGE_URL = `${ORIGIN}/workspaces`;
+const PAGE_URL = `${ORIGIN}/workspaces/credentials`;
 const src = path.resolve(__dirname, "../../");
 const shots = process.env.WORKSPACES_HARNESS_SCREENSHOTS;
 
@@ -52,7 +52,7 @@ const MSG = {
 
 const COMMON = `
 import { useEffect, useState } from "react";
-import { WorkspacesApp } from "@/app/workspaces/workspaces-app";
+import { CredentialsApp } from "@/app/workspaces/credentials-app";
 
 const WORKSPACES = [
   { id: "${A}", name: "Marca A", logoUrl: null },
@@ -69,7 +69,7 @@ export function Harness({ initialActive }) {
     };
   }
   useEffect(() => { window.__hydrated = true; }, []);
-  return <WorkspacesApp workspaces={WORKSPACES} activeWorkspaceId={active} />;
+  return <CredentialsApp workspaces={WORKSPACES} activeWorkspaceId={active} />;
 }
 `;
 const SERVER_ENTRY = `${COMMON}
@@ -93,7 +93,7 @@ const nextShims = {
         args.path === "next/navigation"
           ? `const router = { refresh: () => window.__refresh && window.__refresh(), push() {}, replace() {}, prefetch() {} };
              export const useRouter = () => router;
-             export const usePathname = () => "/workspaces";
+             export const usePathname = () => "/workspaces/credentials";
              export const useSearchParams = () => new URLSearchParams();`
           : `import React from "react";
              export default function Link({ href, children, prefetch, ...rest }) { return React.createElement("a", { href, ...rest }, children); }`,
@@ -269,8 +269,8 @@ async function eventually(check, label, timeout = 4000) {
         section: page.locator('[data-slot="workspace-credentials"]'),
         main: page.locator("main"),
         heading: page.locator("#workspace-credentials-heading"),
-        navLink: page.locator('[data-slot="credentials-nav-link"]'),
-        shortcut: page.locator('[data-slot="credentials-shortcut"]'),
+        navLinks: page.locator('aside nav a[data-slot="workspace-nav-link"]'),
+        shortcuts: page.locator('header [data-slot="workspace-shortcut"]'),
         field: (label) => page.getByLabel(label, { exact: true }),
         group: (name) => page.getByRole("group", { name }),
         close: () => context.close(),
@@ -281,11 +281,22 @@ async function eventually(check, label, timeout = 4000) {
       e.saved = () => e.section.getByText("Guardada", { exact: true }).count();
       e.unsaved = () => e.section.getByText("No guardada", { exact: true }).count();
       e.form = () => e.section.locator("form").waitFor();
-      e.requests = (method, pattern) => api.log.filter((entry) => entry.method === method && pattern.test(entry.path));
-      /** Same click the user makes (the row's button); the shim's router.refresh() then applies `id` as the server data would. */
+      // API calls only: the page itself is `/workspaces/credentials`, whose tail would match the same patterns.
+      e.requests = (method, pattern) => api.log.filter((entry) => entry.method === method && entry.path.startsWith("/api/") && pattern.test(entry.path));
+      /**
+       * Same action the user takes; the shim's router.refresh() then applies `id` as the server data would. This page has no list
+       * of workspaces while one is active, so «Activar» goes through the switcher; «Entrar a» is the picker shown without one.
+       */
       e.activate = async (id, name, verb = "Activar") => {
         await page.evaluate((next) => { window.__nextActive = next; }, id);
-        await page.getByRole("button", { name: `${verb} ${name}`, exact: true }).click();
+        if (verb !== "Activar") {
+          await page.getByRole("button", { name: `${verb} ${name}`, exact: true }).click();
+          return;
+        }
+        // A menu closed a moment ago is still mounted for its exit animation; Radix would read a click on the trigger as an outside click.
+        await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+        await page.locator('[data-slot="workspace-switcher"]:visible').first().click();
+        await page.getByRole("menuitemradio", { name, exact: true }).click();
       };
       e.focusedId = () => page.evaluate(() => document.activeElement?.id ?? null);
       return e;
@@ -333,49 +344,49 @@ async function eventually(check, label, timeout = 4000) {
 
     console.log("[phase:tests]");
 
-    await test("desktop: «Credenciales» in the sidebar navigation moves focus to the section and brings it into view; account menu kept", async () => {
+    await test("desktop: this page IS the credentials section — «Credenciales» is the current page (no anchor), the form is on screen at once, the heading still takes focus; account menu kept", async () => {
       const e = await env();
       await e.form();
       assert.equal(await e.page.locator("aside").isVisible(), true);
-      assert.equal(await e.navLink.isVisible(), true);
-      assert.equal((await e.navLink.innerText()).trim(), "Credenciales");
-      assert.equal(await e.shortcut.isVisible(), false, "the mobile shortcut is not shown next to the sidebar");
-      assert.equal(await e.navLink.getAttribute("href"), "#workspace-credentials-heading");
+      assert.deepEqual(
+        await e.navLinks.evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.textContent.trim(), node.getAttribute("aria-current")])),
+        [["/workspaces", "Espacios de trabajo", null], ["/workspaces/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]],
+      );
+      assert.equal(await e.shortcuts.first().isVisible(), false, "the header shortcuts are for small screens");
       assert.equal(await e.page.locator('aside [data-slot="account-menu-trigger"]').isVisible(), true, "the account menu stays in the sidebar footer");
       await eventually(async () => /Ana Pérez/.test(await e.page.locator('aside [data-slot="account-menu-trigger"]').innerText()), "account menu loaded the profile");
+      assert.equal((await e.page.locator("h1").innerText()).trim(), "Marca A");
 
-      // Keyboard: the link is reachable by Tab and Enter lands on the heading.
-      await e.navLink.focus();
-      await e.page.keyboard.press("Enter");
-      await eventually(async () => (await e.focusedId()) === "workspace-credentials-heading", "heading focused");
+      // No scrolling needed: the section's heading is inside the scroll area from the start, and it can take focus.
       const rect = await e.heading.evaluate((node) => {
         const box = node.getBoundingClientRect();
         const main = document.querySelector("main").getBoundingClientRect();
         return { top: box.top, bottom: box.bottom, mainTop: main.top, mainBottom: main.bottom };
       });
       assert.equal(rect.top >= rect.mainTop - 1 && rect.bottom <= rect.mainBottom + 1, true, `heading must be inside the scroll area: ${JSON.stringify(rect)}`);
-      assert.equal(new URL(e.page.url()).hash, "#workspace-credentials-heading");
-      assert.equal(new URL(e.page.url()).search, "");
+      await e.heading.focus();
+      assert.equal(await e.focusedId(), "workspace-credentials-heading");
+      assert.equal(new URL(e.page.url()).hash, "");
+      assert.equal(await e.page.locator('[data-slot="workspace-connections"]').count(), 0, "no accounts here");
       await shot(e, "desktop-credentials");
       assert.deepEqual(e.problems, []);
       await e.close();
     });
 
-    await test("mobile 375px: no sidebar, a visible «Credenciales» shortcut that scrolls to and focuses the section, no overflow", async () => {
+    await test("mobile 375px: no sidebar, three labelled icon shortcuts in the header with «Credenciales» current, the form fits, no overflow", async () => {
       const e = await env({ viewport: { width: 375, height: 667 } });
       await e.form();
       assert.equal(await e.page.locator("aside").isVisible(), false);
-      assert.equal(await e.navLink.isVisible(), false);
-      assert.equal(await e.shortcut.isVisible(), true);
-      const box = await e.shortcut.boundingBox();
-      assert.equal(box.height >= 36 && box.x >= 0 && box.x + box.width <= 375, true, `shortcut must be visible and touch-sized: ${JSON.stringify(box)}`);
-      assert.equal(await e.shortcut.getAttribute("href"), "#workspace-credentials-heading");
-      const before = await e.main.evaluate((node) => node.scrollTop);
-      assert.equal(before, 0);
+      assert.equal(await e.shortcuts.first().isVisible(), true);
+      assert.deepEqual(
+        await e.shortcuts.evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.getAttribute("aria-label"), node.getAttribute("aria-current")])),
+        [["/workspaces", "Espacios de trabajo", null], ["/workspaces/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]],
+      );
+      for (const box of await e.shortcuts.evaluateAll((nodes) => nodes.map((node) => { const r = node.getBoundingClientRect(); return { x: r.x, width: r.width, height: r.height }; }))) {
+        assert.equal(box.height >= 40 && box.x >= 0 && box.x + box.width <= 375, true, `shortcut must be visible and touch-sized: ${JSON.stringify(box)}`);
+      }
+      assert.equal(await e.main.evaluate((node) => node.scrollTop), 0);
       await shot(e, "mobile-top");
-      await e.shortcut.click();
-      await eventually(async () => (await e.focusedId()) === "workspace-credentials-heading", "heading focused");
-      assert.equal(await e.main.evaluate((node) => node.scrollTop) > 0, true, "the page must scroll to the section");
       const metrics = await e.page.evaluate(() => {
         const main = document.querySelector("main");
         const save = document.querySelector('[data-slot="workspace-credentials"] button[type="submit"]').getBoundingClientRect();
@@ -545,12 +556,12 @@ async function eventually(check, label, timeout = 4000) {
       await e.close();
     });
 
-    await test("after a 204 only the saved fields change, no value is re-sent in a query, and the social accounts re-read only for OAuth pair keys", async () => {
+    await test("after a 204 only the saved fields change, no value is re-sent in a query, and this page never reads the social accounts (not even after an OAuth pair)", async () => {
       const e = await env({ providers: { instagram: false, tiktok: false, youtube: false } });
       await e.form();
-      const credentialGets = () => e.requests("GET", /credentials$/).length;
+      const credentialGets = () => e.requests("GET", /\/api\/workspaces\/[^/]+\/credentials$/).length;
       const connectionGets = () => e.requests("GET", /connections$/).length;
-      await eventually(async () => connectionGets() === 1, "connections loaded once");
+      assert.equal(connectionGets(), 0, "the accounts live in Settings: this page does not read them");
       assert.equal(credentialGets(), 1);
 
       // 1) Keys the OAuth flow does not use: manual token and an OpenRouter key.
@@ -562,21 +573,23 @@ async function eventually(check, label, timeout = 4000) {
       assert.match(await e.status.innerText(), /Guardamos 2 credenciales\./);
       await e.page.waitForTimeout(300);
       assert.equal(credentialGets(), 1, "no re-read of the credentials after the save");
-      assert.equal(connectionGets(), 1, "manual token / OpenRouter cannot change provider availability: no re-read");
+      assert.equal(connectionGets(), 0, "no accounts request after the save either");
       assert.equal(await e.section.getByRole("button", { name: "Reemplazar Token de acceso manual de Instagram (Instagram)" }).count(), 1);
       assert.equal(await e.section.getByRole("button", { name: "Reemplazar Clave para análisis de contenido (OpenRouter)" }).count(), 1);
       assert.match(await e.group("Instagram").innerText(), /Sin pareja propia/);
 
-      // 2) An OAuth pair: the social accounts section re-reads, and does NOT assume the answer.
+      // 2) An OAuth pair: still nothing is read or listed here; the accounts are connected from Settings, which reads them fresh.
       await e.field("Client ID de Instagram").fill(FAKE_ID);
       await e.field("Client secret de Instagram").fill(FAKE_SECRET);
       await e.save.click();
       await eventually(async () => (await e.saved()) === 4, "four saved");
-      await eventually(async () => connectionGets() === 2, "social accounts re-read");
+      await e.page.waitForTimeout(300);
+      assert.equal(connectionGets(), 0, "saving an OAuth pair does not make this page read or list accounts");
       assert.equal(credentialGets(), 1, "still no re-read of the credentials");
       assert.match(await e.group("Instagram").innerText(), /propia pareja de Client ID de Instagram y Client secret de Instagram/);
-      assert.match(await e.main.innerText(), /Por ahora no hay proveedores disponibles para conectar cuentas\./, "the API said unavailable: that is what is shown");
+      assert.equal(await e.page.locator('a[href^="/api/oauth/"]').count(), 0, "no connect action on the credentials page");
       assert.equal(/ya podés|disponible para conectar ahora|habilita/i.test(await e.section.innerText()), false);
+      assert.equal(await e.page.locator('[data-slot="credentials-intro"] a').getAttribute("href"), "/workspaces/settings", "the way to connect is a link to Settings");
 
       const patches = e.requests("PATCH", /credentials$/);
       assert.equal(patches.length, 2);
@@ -654,20 +667,21 @@ async function eventually(check, label, timeout = 4000) {
       await e.close();
     });
 
-    await test("without an active workspace there is no section, no link, no shortcut and no credentials request; activating one loads it", async () => {
+    await test("without an active workspace there is no section and no credentials request: the page asks to choose or create one; entering one loads its form", async () => {
       const e = await env({ active: null });
       assert.equal(await e.section.count(), 0);
-      assert.equal(await e.navLink.count(), 0);
-      assert.equal(await e.shortcut.count(), 0);
       assert.equal((await e.page.locator("h1").innerText()).trim(), "Elegí un espacio de trabajo");
+      assert.match(await e.page.locator('[data-slot="credentials-hint"]').innerText(), /Las credenciales se cargan dentro de cada espacio de trabajo/);
+      assert.equal(await e.page.getByRole("button", { name: "Nuevo espacio de trabajo" }).count(), 1, "creating one is offered");
+      assert.equal(await e.page.locator('input[type="password"]').count(), 0);
       await e.page.waitForTimeout(300);
-      assert.equal(e.requests("GET", /credentials$/).length, 0);
+      assert.equal(e.requests("GET", /\/api\/workspaces\/[^/]+\/credentials$/).length, 0);
       assert.equal(e.requests("GET", /connections$/).length, 0);
       await e.activate(A, "Marca A", "Entrar a");
       await e.form();
       assert.equal(await e.unsaved(), 10);
-      assert.equal(e.requests("GET", /credentials$/).length, 1);
-      assert.equal(await e.navLink.isVisible(), true);
+      assert.equal(e.requests("GET", /\/api\/workspaces\/[^/]+\/credentials$/).length, 1);
+      assert.equal((await e.page.locator("h1").innerText()).trim(), "Marca A");
       assert.deepEqual(e.problems, []);
       await e.close();
     });

@@ -2,17 +2,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ pathname: "/dashboard", prefetch: undefined as unknown as (href: string) => void }));
+const hook = vi.hoisted(() => ({ override: null as null | (() => unknown) }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useRouter: () => ({ prefetch: (href: string) => nav.prefetch(href) }),
+  useRouter: () => ({ prefetch: (href: string) => nav.prefetch(href), refresh: () => {}, push: () => {}, replace: () => {} }),
 }));
 
 vi.mock("@/lib/theme", () => ({
   useTheme: () => ({ theme: "light", toggle: () => {} }),
 }));
 
-// Server rendering skips effects. Running them inline lets the tests observe what AppShell prefetches.
+// Server rendering skips effects. Running them inline lets the tests observe what AppShell prefetches and fetches.
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useEffect: (effect: () => void) => {
@@ -20,32 +21,75 @@ vi.mock("react", async (importOriginal) => ({
   },
 }));
 
-import { CREDENTIALS_HREF } from "@/app/workspaces/credentials-model";
-import { AppShell, CREDENTIALS_LINK_HREF, isWorkspaceFlowPath } from "./app-shell";
+// The real hook unless a test hands the shell a state (an asynchronous answer cannot render in a static pass).
+vi.mock("@/components/workspaces/use-app-shell-workspaces", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/workspaces/use-app-shell-workspaces")>();
+  return {
+    useAppShellWorkspaces: (...args: Parameters<typeof actual.useAppShellWorkspaces>) =>
+      hook.override ? hook.override() : actual.useAppShellWorkspaces(...args),
+  };
+});
+
+import { AppShell, isWorkspaceFlowPath } from "./app-shell";
 
 const LEGACY_HREFS = ["/dashboard", "/content", "/calendar", "/scripts", "/audience", "/agents", "/account"];
+const A = "11111111-1111-4111-8111-111111111111";
+const B = "22222222-2222-4222-8222-222222222222";
+const NAVIGATION_URL = "/api/workspaces/navigation";
+
+let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   nav.pathname = "/dashboard";
   nav.prefetch = vi.fn();
-  // The inline-effect mock above also runs the profile load; keep it off the network and pending.
-  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  hook.override = null;
+  // The inline-effect mock above also runs the profile and navigation loads; keep them off the network and pending.
+  fetchMock = vi.fn(() => new Promise(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function sidebarMarkup() {
-  const html = renderToStaticMarkup(
+const shell = () =>
+  renderToStaticMarkup(
     <AppShell>
       <p>contenido</p>
     </AppShell>,
   );
+
+function sidebarMarkup() {
+  const html = shell();
   const start = html.indexOf("<aside");
   const end = html.indexOf("</aside>");
   expect(start).toBeGreaterThanOrEqual(0);
   return html.slice(start, end + "</aside>".length);
+}
+
+const headerOf = (html: string) => html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+const tagOf = (html: string, pattern: RegExp) => html.match(pattern)?.[0] ?? "";
+const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+/** What the hook returns once the navigation was read. */
+function hookState(overrides: Record<string, unknown> = {}) {
+  return {
+    phase: "ready",
+    navigation: {
+      workspaces: [
+        { id: A, name: "AI Growth", logoUrl: null },
+        { id: B, name: "Marca B", logoUrl: null },
+      ],
+      activeWorkspaceId: A,
+      legacyWorkspaceId: A,
+    },
+    switching: false,
+    error: null,
+    select: () => {},
+    create: () => {},
+    dismissError: () => {},
+    ...overrides,
+  };
 }
 
 describe("AppShell sidebar", () => {
@@ -74,167 +118,273 @@ describe("AppShell sidebar", () => {
   });
 
   it("adds a compact account trigger to the mobile header only", () => {
-    const html = renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
-    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    const html = shell();
+    const header = headerOf(html);
 
     expect(header).toContain('data-compact="true"');
     expect(header).toContain("lg:hidden");
-    expect(html.split('data-slot="account-menu-trigger"').length - 1).toBe(2);
+    expect(count(html, 'data-slot="account-menu-trigger"')).toBe(2);
   });
 
   it("keeps the sidebar open/close control", () => {
-    const html = renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
-
-    expect(html).toContain('aria-label="Ocultar navegación"');
+    expect(shell()).toContain('aria-label="Ocultar navegación"');
   });
 
   it("keeps prefetching the legacy sections", () => {
-    renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
+    shell();
 
     expect(nav.prefetch).toHaveBeenCalledTimes(LEGACY_HREFS.length);
     for (const href of LEGACY_HREFS) expect(nav.prefetch).toHaveBeenCalledWith(href);
   });
 });
 
-describe("AppShell credentials entry (legacy owner)", () => {
-  const shell = () =>
-    renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
-  const tagOf = (html: string, slot: string) => html.match(new RegExp(`<a [^>]*data-slot="${slot}"[^>]*>`))?.[0] ?? "";
-
-  it("points at the credentials heading of /workspaces, the same anchor the workspace page exposes", () => {
-    expect(CREDENTIALS_LINK_HREF).toBe(`/workspaces${CREDENTIALS_HREF}`);
-    expect(CREDENTIALS_LINK_HREF).toBe("/workspaces#workspace-credentials-heading");
-  });
-
-  it("adds a visible «Credenciales» item to the desktop sidebar, ahead of Settings, as a plain anchor", () => {
+describe("AppShell workspace destinations (legacy chrome)", () => {
+  it("adds «Espacios de trabajo» and «Credenciales» to the System section, as separate links ahead of Settings", () => {
     const sidebar = sidebarMarkup();
-    const tag = tagOf(sidebar, "legacy-credentials-link");
-    expect(tag).toContain(`href="${CREDENTIALS_LINK_HREF}"`);
-    expect(sidebar).toMatch(/data-slot="legacy-credentials-link"[^>]*>.*?<span>Credenciales<\/span><\/a>/);
-    expect(sidebar.indexOf("legacy-credentials-link")).toBeLessThan(sidebar.indexOf('href="/account"'));
-    expect(sidebar.indexOf("System")).toBeLessThan(sidebar.indexOf("legacy-credentials-link"));
-    // The icon is decoration: the visible label is the accessible name.
-    expect(sidebar.slice(sidebar.indexOf("legacy-credentials-link"))).toMatch(/^[^]*?<svg[^>]*aria-hidden="true"/);
+    const workspaces = tagOf(sidebar, /<a [^>]*href="\/workspaces"[^>]*>/);
+    const credentials = tagOf(sidebar, /<a [^>]*href="\/workspaces\/credentials"[^>]*>/);
+    expect(workspaces).toContain('data-slot="workspace-nav-link"');
+    expect(credentials).toContain('data-slot="workspace-nav-link"');
+    expect(sidebar).toMatch(/data-nav="workspaces"[^>]*>.*?<span>Espacios de trabajo<\/span><\/a>/);
+    expect(sidebar).toMatch(/data-nav="credentials"[^>]*>.*?<span>Credenciales<\/span><\/a>/);
+    const order = [
+      sidebar.indexOf("System"),
+      sidebar.indexOf('href="/workspaces"'),
+      sidebar.indexOf('href="/workspaces/credentials"'),
+      sidebar.indexOf('href="/account"'),
+    ];
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The three are different destinations: no hash, no shared target.
+    expect(sidebar).not.toContain("#workspace-credentials-heading");
+    expect(new Set([workspaces, credentials].map((tag) => tag.match(/href="([^"]+)"/)?.[1])).size).toBe(2);
   });
 
-  it("gives small screens a labelled link in the header, which only exists below lg", () => {
+  it("keeps Settings as the legacy /account page inside this chrome", () => {
+    const sidebar = sidebarMarkup();
+    expect(sidebar).toMatch(/<a [^>]*href="\/account"[^>]*>.*?<span>Settings<\/span><\/a>/);
+    expect(sidebar).not.toContain('href="/workspaces/settings"');
+  });
+
+  it("uses plain anchors for the workspace destinations (full navigation, no router link, nothing prefetched)", () => {
     const html = shell();
-    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-    const tag = tagOf(header, "legacy-credentials-mobile-link");
-    expect(tag).toContain(`href="${CREDENTIALS_LINK_HREF}"`);
-    expect(header).toMatch(/data-slot="legacy-credentials-mobile-link"[^>]*>.*?Credenciales<\/a>/);
-    // Button asChild puts its classes on the anchor itself.
-    expect(tag).toContain("lg:hidden");
-    expect(tag).toContain("h-10");
-    // Before the theme toggle and the account menu, so it is the first thing in the header.
-    expect(header.indexOf("legacy-credentials-mobile-link")).toBeLessThan(header.indexOf('aria-label="Cambiar a modo'));
-    expect(header.indexOf("legacy-credentials-mobile-link")).toBeLessThan(header.indexOf('data-slot="account-menu-trigger"'));
+    for (const slot of ["workspace-nav-link", "workspace-shortcut"]) {
+      for (const [tag] of html.matchAll(new RegExp(`<a [^>]*data-slot="${slot}"[^>]*>`, "g"))) {
+        expect(tag).not.toContain("data-prefetch");
+        expect(tag).toMatch(/href="\/workspaces(\/credentials)?"/);
+      }
+    }
+    nav.prefetch = vi.fn();
+    shell();
+    expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces");
+    expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces/credentials");
+    expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces/settings");
+    expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces#workspace-credentials-heading");
   });
 
-  it("does not turn the mobile bottom bar into eight tabs", () => {
+  it("marks the current page exactly: Dashboard on /dashboard, never a workspace destination", () => {
+    const sidebar = sidebarMarkup();
+    expect(count(sidebar, 'aria-current="page"')).toBe(1);
+    expect(tagOf(sidebar, /<a [^>]*href="\/dashboard"[^>]*>/)).toContain('aria-current="page"');
+    expect(tagOf(sidebar, /<a [^>]*href="\/workspaces"[^>]*>/)).not.toContain("aria-current");
+    expect(tagOf(sidebar, /<a [^>]*href="\/workspaces\/credentials"[^>]*>/)).not.toContain("aria-current");
+    expect(tagOf(sidebar, /<a [^>]*href="\/account"[^>]*>/)).not.toContain("aria-current");
+  });
+
+  it("marks Settings, and only Settings, on /account", () => {
+    nav.pathname = "/account";
+    const sidebar = sidebarMarkup();
+    expect(count(sidebar, 'aria-current="page"')).toBe(1);
+    expect(tagOf(sidebar, /<a [^>]*href="\/account"[^>]*>/)).toContain('aria-current="page"');
+    expect(tagOf(sidebar, /<a [^>]*href="\/dashboard"[^>]*>/)).not.toContain("aria-current");
+  });
+
+  it("does not turn the mobile bottom bar into more tabs: it keeps the seven legacy ones", () => {
     const html = shell();
     const bottom = html.slice(html.lastIndexOf('<nav class="fixed'));
     expect(bottom).toContain("grid-cols-7");
     expect(bottom).not.toContain("Credenciales");
+    expect(bottom).not.toContain("Espacios de trabajo");
     expect(bottom).not.toContain("/workspaces");
     expect(bottom.split("<a ").length - 1).toBe(LEGACY_HREFS.length);
+    expect(tagOf(bottom, /<a [^>]*href="\/dashboard"[^>]*>/)).toContain('aria-current="page"');
   });
 
-  it("never prefetches the workspace flow from the legacy dashboard", () => {
-    shell();
-    expect(nav.prefetch).not.toHaveBeenCalledWith(CREDENTIALS_LINK_HREF);
-    expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces");
+  it("gives small screens icon shortcuts to both destinations in the header, which only exist below lg", () => {
+    const header = headerOf(shell());
+    const shortcuts = header.slice(header.indexOf('data-slot="workspace-shortcuts"') - 40, header.indexOf("</nav>") + 6);
+    const tags = [...shortcuts.matchAll(/<a [^>]*>/g)].map((match) => match[0]);
+    expect(tags.map((tag) => tag.match(/href="([^"]+)"/)?.[1])).toEqual(["/workspaces", "/workspaces/credentials"]);
+    expect(tags.map((tag) => tag.match(/aria-label="([^"]+)"/)?.[1])).toEqual(["Espacios de trabajo", "Credenciales"]);
+    expect(shortcuts).toContain("lg:hidden");
+    for (const tag of tags) expect(tag).toContain("size-10");
+    // Before the theme toggle and the account menu, after the switcher / brand.
+    expect(header.indexOf("workspace-shortcuts")).toBeLessThan(header.indexOf('aria-label="Cambiar a modo'));
+    expect(header.indexOf("workspace-shortcuts")).toBeLessThan(header.indexOf('data-slot="account-menu-trigger"'));
+    expect(header.indexOf('data-slot="header-workspace"')).toBeLessThan(header.indexOf("workspace-shortcuts"));
+    // Settings is already a tab of the bottom bar.
+    expect(header).not.toContain('href="/account"');
   });
 
-  it("is not active on any legacy page and not offered inside the workspace flow", () => {
-    expect(sidebarMarkup()).not.toMatch(/data-slot="legacy-credentials-link"[^>]*aria-current/);
+  it("is not offered inside the workspace flow, which renders its own chrome", () => {
     nav.pathname = "/workspaces";
+    expect(shell()).toBe("<p>contenido</p>");
+  });
+});
+
+describe("AppShell workspace switcher (legacy chrome)", () => {
+  it("shows the brand while the workspaces load, in the sidebar and in the header, with the navigation already usable", () => {
     const html = shell();
-    expect(html).not.toContain("legacy-credentials");
-    expect(html).toBe("<p>contenido</p>");
+    const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+    expect(sidebar).toContain('data-slot="brand"');
+    expect(sidebar).toContain("AI Growth");
+    expect(html).not.toContain('data-slot="workspace-switcher"');
+    expect(headerOf(html)).toContain('data-slot="header-brand"');
+    expect(headerOf(html)).toContain('data-slot="workspace-shortcuts"');
+    for (const href of LEGACY_HREFS) expect(sidebar).toContain(`href="${href}"`);
+    expect(sidebar).toContain('href="/workspaces"');
   });
 
-  it("keeps the account menu entry points next to it", () => {
+  it("falls back to the brand, without blocking anything, when they cannot be read or there are none", () => {
+    for (const state of [
+      hookState({ phase: "error", navigation: null }),
+      hookState({ phase: "loading", navigation: null }),
+      hookState({ navigation: { workspaces: [], activeWorkspaceId: null, legacyWorkspaceId: null } }),
+    ]) {
+      hook.override = () => state;
+      const html = shell();
+      expect(html).toContain('data-slot="brand"');
+      expect(html).not.toContain('data-slot="workspace-switcher"');
+      expect(html).toContain('href="/workspaces/credentials"');
+      expect(html).toContain("contenido");
+    }
+  });
+
+  it("puts the switcher where the brand was, plus the compact one in the header, once they are known", () => {
+    hook.override = () => hookState();
     const html = shell();
-    expect(html.split('data-slot="account-menu-trigger"').length - 1).toBe(2);
+    const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+    const header = headerOf(html);
+
+    expect(sidebar).toContain('data-slot="workspace-switcher"');
+    expect(sidebar).toContain('aria-label="Espacio de trabajo: AI Growth"');
+    expect(sidebar).not.toContain("data-compact");
+    expect(sidebar).not.toContain('data-slot="brand"');
+    // The switcher is the first thing of the sidebar, before the navigation.
+    expect(sidebar.indexOf("workspace-switcher")).toBeLessThan(sidebar.indexOf("<nav"));
+
+    expect(header).toContain('data-slot="workspace-switcher"');
+    expect(header).toContain('data-compact="true"');
+    expect(header).not.toContain('data-slot="header-brand"');
+    expect(count(html, 'data-slot="workspace-switcher"')).toBe(2);
+    expect(count(html, 'data-slot="workspace-switcher-arrow"')).toBe(2);
+  });
+
+  it("keeps the header switcher visible below lg and hands it over to the sidebar from lg, unless the sidebar is collapsed", () => {
+    hook.override = () => hookState();
+    const header = headerOf(shell());
+    const wrapper = tagOf(header, /<div [^>]*data-slot="header-workspace"[^>]*>/);
+    expect(wrapper).toContain("lg:hidden");
+  });
+
+  it("names the active workspace, and falls back to the neutral label when none is active", () => {
+    hook.override = () => hookState({ navigation: { ...hookState().navigation, activeWorkspaceId: B } });
+    expect(shell()).toContain('aria-label="Espacio de trabajo: Marca B"');
+    hook.override = () => hookState({ navigation: { ...hookState().navigation, activeWorkspaceId: null } });
+    expect(shell()).toContain('aria-label="Elegí un espacio de trabajo"');
+  });
+
+  it("shows a switch in flight as busy, and a failed one as an alert that can be closed", () => {
+    hook.override = () => hookState({ switching: true });
+    expect(shell()).toContain('aria-busy="true"');
+    hook.override = () => hookState({ error: "No pudimos cambiar de espacio de trabajo. Probá de nuevo." });
+    const html = shell();
+    expect(html).toMatch(/role="alert"[^>]*data-slot="workspace-switch-error"|data-slot="workspace-switch-error"[^>]*role="alert"/);
+    expect(html).toContain("No pudimos cambiar de espacio de trabajo. Probá de nuevo.");
+    expect(html).toContain('aria-label="Cerrar aviso"');
+    hook.override = () => hookState();
+    expect(shell()).not.toContain("workspace-switch-error");
+  });
+
+  it("keeps one sidebar, one main and the account menu entry points", () => {
+    hook.override = () => hookState();
+    const html = shell();
+    expect(count(html, "<aside")).toBe(1);
+    expect(count(html, "<main")).toBe(1);
+    expect(count(html, 'data-slot="account-menu-trigger"')).toBe(2);
     expect(html).toContain('aria-label="Cambiar a modo oscuro"');
+  });
+
+  it("makes the sidebar leave the tab order when it is collapsed", () => {
+    // `inert` is only set from a collapsed state, which a static pass cannot reach; the open one must not carry it.
+    expect(sidebarMarkup()).not.toContain("inert");
+  });
+});
+
+describe("AppShell reads the navigation once", () => {
+  const navigationCalls = () => fetchMock.mock.calls.filter(([url]) => url === NAVIGATION_URL);
+
+  it("asks for it once when the legacy shell mounts, with the session cookie and no caching", () => {
+    shell();
+    expect(navigationCalls()).toHaveLength(1);
+    const [, init] = navigationCalls()[0];
+    expect(init).toMatchObject({ method: "GET", credentials: "same-origin", cache: "no-store" });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each(["/login", "/workspaces", "/workspaces/credentials", "/workspaces/settings"])("does not ask for it on %s", (pathname) => {
+    nav.pathname = pathname;
+    shell();
+    expect(navigationCalls()).toHaveLength(0);
+  });
+
+  it("does not use the navigation endpoint for anything else, and sends no body", () => {
+    shell();
+    for (const [url, init] of navigationCalls()) {
+      expect(url).toBe(NAVIGATION_URL);
+      expect(init.body).toBeUndefined();
+      expect(init.method).toBe("GET");
+    }
   });
 });
 
 describe("AppShell login", () => {
   it("keeps wrapping /login in its bare main", () => {
     nav.pathname = "/login";
-    const html = renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
-
-    expect(html).toBe('<main class="min-h-screen bg-background"><p>contenido</p></main>');
+    expect(shell()).toBe('<main class="min-h-screen bg-background"><p>contenido</p></main>');
   });
 });
 
 describe("AppShell in the workspace flow", () => {
-  it.each(["/workspaces", "/workspaces/anything"])("renders only the page for %s: no second shell", (pathname) => {
-    nav.pathname = pathname;
-    const html = renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
-
-    expect(html).toBe("<p>contenido</p>");
-  });
+  it.each(["/workspaces", "/workspaces/credentials", "/workspaces/settings", "/workspaces/anything"])(
+    "renders only the page for %s: no second shell",
+    (pathname) => {
+      nav.pathname = pathname;
+      expect(shell()).toBe("<p>contenido</p>");
+    },
+  );
 
   it("exposes no legacy link, brand or control there", () => {
     nav.pathname = "/workspaces";
-    const html = renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
+    const html = shell();
 
     for (const href of LEGACY_HREFS) expect(html).not.toContain(`href="${href}"`);
     expect(html).not.toContain("<aside");
     expect(html).not.toContain("AI Growth");
+    expect(html).not.toContain("workspace-shortcut");
   });
 
   it("does not prefetch legacy pages for a workspace session", () => {
     nav.pathname = "/workspaces";
-    renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
+    shell();
 
     expect(nav.prefetch).not.toHaveBeenCalled();
   });
 
   it.each(["/workspaces-old", "/workspacesx/y", "/api/workspaces"])("treats %s as legacy chrome", (pathname) => {
     nav.pathname = pathname;
-    const html = renderToStaticMarkup(
-      <AppShell>
-        <p>contenido</p>
-      </AppShell>,
-    );
 
-    expect(html).toContain("<aside");
+    expect(shell()).toContain("<aside");
     expect(isWorkspaceFlowPath(pathname)).toBe(false);
   });
 

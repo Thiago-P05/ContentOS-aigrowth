@@ -39,13 +39,13 @@ describe("isLegacyWorkspaceActive", () => {
 describe("legacy destinations", () => {
   const all = [...LEGACY_DESTINATIONS.map((destination) => destination.href), ...LEGACY_SECONDARY_DESTINATIONS.map((destination) => destination.href)];
 
-  it("offers the history in a fixed order, with «Cuentas anteriores» pointing at /account", () => {
+  it("offers the history in a fixed order, with «Settings» pointing at /account", () => {
     expect(LEGACY_DESTINATIONS.map((destination) => [destination.label, destination.href])).toEqual([
       ["Dashboard", "/dashboard"],
       ["Biblioteca", "/content"],
       ["Guiones", "/scripts"],
       ["Calendario", "/calendar"],
-      ["Cuentas anteriores", "/account"],
+      ["Settings", "/account"],
     ]);
     expect(LEGACY_ACCOUNTS_HREF).toBe("/account");
   });

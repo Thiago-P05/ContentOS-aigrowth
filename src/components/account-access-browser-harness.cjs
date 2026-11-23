@@ -1,6 +1,7 @@
 /* Standalone local fixture: node src/components/account-access-browser-harness.cjs (from the repo root). */
-/* Server-renders the REAL legacy AppShell and the REAL WorkspacesApp, hydrates them in Chromium and drives the UI:     */
-/* «Ver perfil» (both account menus), the «Credenciales» entry of the legacy shell and what /workspaces does with it.   */
+/* Server-renders the REAL legacy AppShell and the REAL CredentialsApp, hydrates them in Chromium and drives the UI:    */
+/* «Ver perfil» (both account menus), the «Credenciales» entry of the legacy shell and where it lands                    */
+/* (/workspaces/credentials: a page of its own, not an anchor of /workspaces).                                           */
 /* Isolated: no application server, backend, database or real credentials. Every request goes to an in-process          */
 /* Playwright route on a fake origin; only `next/link` and `next/navigation` are replaced (they need the Next runtime). */
 /* Set ACCOUNT_HARNESS_SCREENSHOTS=<dir> to also write screenshots. */
@@ -16,7 +17,7 @@ const src = path.resolve(__dirname, "../");
 const shots = process.env.ACCOUNT_HARNESS_SCREENSHOTS;
 
 const A = "11111111-1111-4111-8111-111111111111";
-const HASH = "#workspace-credentials-heading";
+const CREDENTIALS_PATH = "/workspaces/credentials";
 const KEYS = [
   "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET", "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_USER_ID",
   "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
@@ -26,7 +27,7 @@ const KEYS = [
 const COMMON = `
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { WorkspacesApp } from "@/app/workspaces/workspaces-app";
+import { CredentialsApp } from "@/app/workspaces/credentials-app";
 
 const WS = (name) => ({ id: "${A}", name, logoUrl: null });
 export const SCENARIOS = {
@@ -44,12 +45,12 @@ export function Harness({ scenario }) {
   }
   useEffect(() => { window.__hydrated = true; }, []);
   if (scenario === "legacy") return <AppShell><p>contenido del dashboard</p></AppShell>;
-  return <WorkspacesApp workspaces={data.workspaces} activeWorkspaceId={data.activeWorkspaceId} />;
+  return <CredentialsApp workspaces={data.workspaces} activeWorkspaceId={data.activeWorkspaceId} />;
 }
 `;
 const SERVER_ENTRY = `${COMMON}
 import { renderToString } from "react-dom/server";
-export const renderHtml = (scenario) => { globalThis.__pathname = scenario === "legacy" ? "/dashboard" : "/workspaces"; return renderToString(<Harness scenario={scenario} />); };
+export const renderHtml = (scenario) => { globalThis.__pathname = scenario === "legacy" ? "/dashboard" : "${CREDENTIALS_PATH}"; return renderToString(<Harness scenario={scenario} />); };
 `;
 const CLIENT_ENTRY = `${COMMON}
 import { hydrateRoot } from "react-dom/client";
@@ -157,6 +158,7 @@ async function eventually(check, label, timeout = 4000) {
           if (api.profile === "error") return json(503, { error: "Authentication unavailable" });
           return json(200, { profile: { name: "Ana Pérez", email: "ana.perez@example.com", avatarUrl: null } });
         }
+        if (url.pathname === "/api/workspaces/navigation") return json(200, { workspaces: [{ id: A, name: "Marca A", logoUrl: null }], activeWorkspaceId: A, legacyWorkspaceId: A });
         if (url.pathname === "/api/workspaces" && method === "POST") return json(201, { workspace: { id: A, name: JSON.parse(request.postData()).name } });
         if (url.pathname === "/api/workspaces/active" && method === "POST") return route.fulfill({ status: 204 });
         const match = /^\/api\/workspaces\/([^/]+)\/(credentials|connections)$/.exec(url.pathname);
@@ -164,9 +166,9 @@ async function eventually(check, label, timeout = 4000) {
           if (match[2] === "connections") return json(200, { connections: [], providers: { instagram: true, tiktok: true, youtube: true } });
           return json(200, { credentials: Object.fromEntries(KEYS.map((key) => [key, { configured: false }])) });
         }
-        // Documents: the legacy dashboard, and /workspaces in whatever state `api.target` says.
+        // Documents: the legacy dashboard, and the credentials page in whatever state `api.target` says.
         if (url.pathname === "/dashboard") return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml("legacy") });
-        if (url.pathname === "/workspaces") return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml(api.target) });
+        if (url.pathname === CREDENTIALS_PATH) return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml(api.target) });
         return route.fulfill({ status: 404, body: "not found" });
       });
       page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
@@ -207,22 +209,25 @@ async function eventually(check, label, timeout = 4000) {
       await open(ctx, "/dashboard");
       const { page } = ctx;
 
-      await check("sidebar: «Credenciales» is a visible, labelled link to /workspaces#workspace-credentials-heading, above Settings", async () => {
-        const link = page.locator('[data-slot="legacy-credentials-link"]');
+      await check("sidebar: «Espacios de trabajo» and «Credenciales» are visible, labelled links to their own pages, above Settings (/account)", async () => {
+        const workspaces = page.locator('aside a[data-nav="workspaces"]');
+        const link = page.locator('aside a[data-nav="credentials"]');
         await link.waitFor({ state: "visible" });
+        assert.equal((await workspaces.innerText()).trim(), "Espacios de trabajo");
+        assert.equal(await workspaces.getAttribute("href"), "/workspaces");
         assert.equal((await link.innerText()).trim(), "Credenciales");
-        assert.equal(await link.getAttribute("href"), `/workspaces${HASH}`);
+        assert.equal(await link.getAttribute("href"), CREDENTIALS_PATH);
         const settings = page.locator('aside a[href="/account"]');
-        const [a, b] = [await link.boundingBox(), await settings.boundingBox()];
-        assert.ok(a.y < b.y, "Credenciales sits above Settings");
+        const [w, a, b] = [await workspaces.boundingBox(), await link.boundingBox(), await settings.boundingBox()];
+        assert.ok(w.y < a.y && a.y < b.y, "Espacios, then Credenciales, then Settings");
         assert.ok(a.height >= 32, `target height ${a.height}`);
-        assert.equal(await page.locator('[data-slot="legacy-credentials-mobile-link"]').isVisible(), false, "the mobile link is hidden at desktop width");
+        assert.equal(await page.locator('[data-slot="workspace-shortcuts"]').isVisible(), false, "the mobile shortcuts are hidden at desktop width");
         await shot(ctx, "01-desktop-sidebar");
       });
 
-      await check("keyboard: the sidebar link can take keyboard focus", async () => {
-        await page.locator('[data-slot="legacy-credentials-link"]').focus();
-        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-slot")), "legacy-credentials-link");
+      await check("keyboard: the sidebar links can take keyboard focus", async () => {
+        await page.locator('aside a[data-nav="credentials"]').focus();
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-nav")), "credentials");
       });
 
       await check("account menu lists «Ver perfil», «Cambiar contraseña» and «Salir»", async () => {
@@ -290,15 +295,16 @@ async function eventually(check, label, timeout = 4000) {
         await page.getByRole("button", { name: /Cambiar a modo (claro|oscuro)/ }).waitFor({ state: "visible" });
       });
 
-      await check("clicking «Credenciales» leaves the legacy shell for /workspaces#workspace-credentials-heading (no workspace yet: onboarding with an explanation)", async () => {
+      await check("clicking «Credenciales» leaves the legacy shell for /workspaces/credentials (no workspace yet: onboarding with an explanation)", async () => {
         ctx.api.target = "first";
         ctx.api.log.length = 0;
-        await page.locator('[data-slot="legacy-credentials-link"]').click();
-        await page.waitForURL(`${ORIGIN}/workspaces${HASH}`);
+        await page.locator('aside a[data-nav="credentials"]').click();
+        await page.waitForURL(`${ORIGIN}${CREDENTIALS_PATH}`);
         await page.waitForFunction(() => window.__hydrated === true);
+        assert.equal(new URL(page.url()).hash, "", "a page of its own, not an anchor");
         assert.ok(await page.getByRole("heading", { name: "Creá tu espacio de trabajo" }).isVisible());
         const hint = page.locator('[data-slot="credentials-hint"]');
-        assert.match(await hint.innerText(), /Las credenciales se cargan dentro de cada espacio de trabajo\. Cuando crees el primero/);
+        assert.match(await hint.innerText(), /Las credenciales y las cuentas conectadas se cargan dentro de cada espacio de trabajo\. Cuando crees el primero/);
         assert.equal(await page.locator("#workspace-credentials-heading").count(), 0, "no credentials section without a workspace");
         assert.equal(await page.locator("aside").count(), 0, "no legacy chrome there");
         await shot(ctx, "04-onboarding-from-legacy");
@@ -306,17 +312,17 @@ async function eventually(check, label, timeout = 4000) {
         assert.deepEqual(writes, [], "arriving creates and selects nothing");
       });
 
-      await check("submitting the form is the only way a workspace is created; afterwards focus lands on the Credenciales heading and it is on screen", async () => {
+      await check("submitting the form is the only way a workspace is created; afterwards focus lands on the page heading and the Credenciales section is there", async () => {
         ctx.api.log.length = 0;
         await page.evaluate((id) => { window.__next = { workspaces: [{ id, name: "Mi marca", logoUrl: null }], activeWorkspaceId: id }; }, A);
         await page.getByLabel("Nombre del espacio de trabajo").fill("Mi marca");
         await page.getByRole("button", { name: "Crear" }).click();
         await page.locator("#workspace-credentials-heading").waitFor({ state: "visible" });
-        await eventually(async () => (await page.evaluate(() => document.activeElement?.id)) === "workspace-credentials-heading", "focus on the credentials heading");
+        await eventually(async () => (await page.evaluate(() => document.activeElement?.tagName)) === "H1", "focus on the new page's heading");
         const posts = ctx.api.log.filter((entry) => entry.method === "POST").map((entry) => entry.path);
         assert.deepEqual(posts, ["/api/workspaces", "/api/workspaces/active"]);
         const box = await page.locator("#workspace-credentials-heading").boundingBox();
-        assert.ok(box.y >= 0 && box.y < 760, `heading is within the viewport (y=${box.y})`);
+        assert.ok(box.y >= 0 && box.y < 760, `credentials heading is within the viewport (y=${box.y})`);
         assert.match(await page.locator("h1").innerText(), /Mi marca/);
         await shot(ctx, "05-after-first-workspace");
       });
@@ -325,10 +331,10 @@ async function eventually(check, label, timeout = 4000) {
     }
 
     // ---------------------------------------------------------------- workspaces exist, none active
-    console.log("[phase:/workspaces without an active workspace]");
+    console.log("[phase:/workspaces/credentials without an active workspace]");
     {
       const ctx = await env({ target: "none" });
-      await open(ctx, `/workspaces${HASH}`);
+      await open(ctx, CREDENTIALS_PATH);
       const { page } = ctx;
       await check("explains what to do instead of showing a dead anchor, and chooses nothing", async () => {
         assert.ok(await page.getByRole("heading", { name: "Elegí un espacio de trabajo" }).isVisible());
@@ -337,10 +343,11 @@ async function eventually(check, label, timeout = 4000) {
         assert.deepEqual(ctx.api.log.filter((entry) => entry.method !== "GET"), [], "no automatic selection or creation");
         await shot(ctx, "06-none-active");
       });
-      await check("entering a workspace brings the user to its Credenciales section (the hash is still there)", async () => {
+      await check("entering a workspace shows its Credenciales section on the same page (no navigation, nothing created)", async () => {
         await page.evaluate((id) => { window.__next = { workspaces: [{ id, name: "Marca A", logoUrl: null }], activeWorkspaceId: id }; }, A);
         await page.getByRole("button", { name: "Entrar a Marca A" }).click();
-        await eventually(async () => (await page.evaluate(() => document.activeElement?.id)) === "workspace-credentials-heading", "focus on the credentials heading");
+        await page.locator("#workspace-credentials-heading").waitFor({ state: "visible" });
+        assert.equal(new URL(page.url()).pathname, CREDENTIALS_PATH);
         assert.equal(await page.locator('[data-slot="credentials-hint"]').count(), 0, "the explanation is gone once there is a workspace");
         assert.deepEqual(ctx.api.log.filter((entry) => entry.method === "POST").map((entry) => entry.path), ["/api/workspaces/active"]);
       });
@@ -348,18 +355,16 @@ async function eventually(check, label, timeout = 4000) {
       await ctx.context.close();
     }
 
-    // ---------------------------------------------------------------- already active: the browser handles the hash itself
-    console.log("[phase:/workspaces with an active workspace]");
+    // ---------------------------------------------------------------- already active: the page is the section
+    console.log("[phase:/workspaces/credentials with an active workspace]");
     {
       const ctx = await env({ target: "active", viewport: { width: 1280, height: 500 } });
-      await open(ctx, `/workspaces${HASH}`);
-      await check("the section exists once and the hash scrolls to it natively (no extra focus jump)", async () => {
+      await open(ctx, CREDENTIALS_PATH);
+      await check("the section exists once and is on screen from the start (no anchor, no scrolling needed)", async () => {
         assert.equal(await ctx.page.locator("#workspace-credentials-heading").count(), 1);
         assert.equal(await ctx.page.locator('[data-slot="credentials-hint"]').count(), 0);
-        await eventually(async () => {
-          const top = await ctx.page.locator("#workspace-credentials-heading").evaluate((el) => el.getBoundingClientRect().top);
-          return top >= 0 && top < 500;
-        }, "heading scrolled into view");
+        const top = await ctx.page.locator("#workspace-credentials-heading").evaluate((el) => el.getBoundingClientRect().top);
+        assert.ok(top >= 0 && top < 500, `heading within the first screen (top=${top})`);
       });
       await noProblems(ctx);
       await ctx.context.close();
@@ -418,15 +423,16 @@ async function eventually(check, label, timeout = 4000) {
       await open(ctx, "/dashboard");
       const { page } = ctx;
 
-      await check("header: a visible «Credenciales» link with a touch-sized target, nothing overflows, sidebar link hidden", async () => {
-        const link = page.locator('[data-slot="legacy-credentials-mobile-link"]');
+      await check("header: labelled icon shortcuts to «Espacios de trabajo» and «Credenciales» with touch-sized targets, nothing overflows, sidebar links hidden", async () => {
+        const link = page.locator('header a[data-slot="workspace-shortcut"][data-nav="credentials"]');
         await link.waitFor({ state: "visible" });
-        assert.equal((await link.innerText()).trim(), "Credenciales");
-        assert.equal(await link.getAttribute("href"), `/workspaces${HASH}`);
+        assert.equal(await link.getAttribute("aria-label"), "Credenciales");
+        assert.equal(await link.getAttribute("href"), CREDENTIALS_PATH);
+        assert.equal(await page.locator('header a[data-slot="workspace-shortcut"][data-nav="workspaces"]').getAttribute("href"), "/workspaces");
         const box = await link.boundingBox();
-        assert.ok(box.height >= 40, `height ${box.height}`);
+        assert.ok(box.height >= 40 && box.width >= 40, `target ${box.width}x${box.height}`);
         assert.ok(box.x >= 0 && box.x + box.width <= 375, "inside the viewport");
-        assert.equal(await page.locator('[data-slot="legacy-credentials-link"]').isVisible(), false);
+        assert.equal(await page.locator('aside a[data-nav="credentials"]').isVisible(), false);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
         const trigger = page.getByRole("button", { name: "Cuenta: Ana Pérez" });
         const triggerBox = await trigger.boundingBox();
@@ -456,9 +462,9 @@ async function eventually(check, label, timeout = 4000) {
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-compact")), "true");
       });
 
-      await check("tapping the link lands on /workspaces with a clear explanation (workspaces exist, none chosen for the user)", async () => {
-        await page.locator('[data-slot="legacy-credentials-mobile-link"]').click();
-        await page.waitForURL(`${ORIGIN}/workspaces${HASH}`);
+      await check("tapping the shortcut lands on /workspaces/credentials with a clear explanation (workspaces exist, none chosen for the user)", async () => {
+        await page.locator('header a[data-slot="workspace-shortcut"][data-nav="credentials"]').click();
+        await page.waitForURL(`${ORIGIN}${CREDENTIALS_PATH}`);
         await page.waitForFunction(() => window.__hydrated === true);
         assert.match(await page.locator('[data-slot="credentials-hint"]').innerText(), /Entrá a uno de la lista/);
         await shot(ctx, "11-mobile-workspaces");

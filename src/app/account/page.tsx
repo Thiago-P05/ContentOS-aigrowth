@@ -211,7 +211,7 @@ export default async function AccountPage({ searchParams }: PageProps) {
     <div className="space-y-4 py-1">
       <section className="ds-animate-in flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-mono text-micro uppercase tracking-caps-wide text-muted-foreground">Account</p>
+          <p className="font-mono text-micro uppercase tracking-caps-wide text-muted-foreground">Settings</p>
           <h1 className="mt-2 text-[1.6rem] font-semibold tracking-display text-foreground">
             Conexiones OAuth
           </h1>

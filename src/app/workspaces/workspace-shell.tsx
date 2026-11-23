@@ -1,14 +1,14 @@
 "use client";
 
-import { KeyRound, LayoutGrid, LogOut, Moon, Sun } from "lucide-react";
-import Link from "next/link";
+import { LogOut, Moon, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { AccountProfileProvider } from "@/components/account-profile";
+import { WorkspaceMobileShortcuts, WorkspaceNavItems } from "@/components/workspaces/workspace-nav-links";
+import { settingsHref } from "@/components/workspaces/workspace-navigation";
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
 import type { WorkspaceSummary } from "@/components/workspaces/workspace-model";
 import { useTheme } from "@/lib/theme";
-import { CREDENTIALS_HREF } from "./credentials-model";
 
 /**
  * Chrome for the workspace flow. It is deliberately not the legacy AppShell:
@@ -65,6 +65,13 @@ export function WorkspaceOnboardingFrame({ children }: { children: ReactNode }) 
 export type WorkspaceShellProps = {
   workspaces: readonly WorkspaceSummary[];
   activeWorkspaceId: string | null;
+  /**
+   * The workspace the server linked to the existing history. Only decides where «Settings» points
+   * (`/account` for that one, `/workspaces/settings` for the rest); nothing else is derived from it.
+   */
+  legacyWorkspaceId?: string | null;
+  /** Fixed path of the page being shown, so the matching link gets `aria-current="page"` (exact match). */
+  pathname: string;
   isSwitching: boolean;
   onSelectWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: () => void;
@@ -74,13 +81,18 @@ export type WorkspaceShellProps = {
 export function WorkspaceShell({
   workspaces,
   activeWorkspaceId,
+  legacyWorkspaceId = null,
+  pathname,
   isSwitching,
   onSelectWorkspace,
   onCreateWorkspace,
   children,
 }: WorkspaceShellProps) {
   const switcher = { workspaces, activeWorkspaceId, isSwitching, onSelectWorkspace, onCreateWorkspace };
-  const activeName = workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.name;
+  const active = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
+  const activeName = active?.name;
+  // Decided from the workspace that is really active (it is in the user's list), never from a bare id.
+  const settings = settingsHref(active?.id ?? null, legacyWorkspaceId);
 
   return (
     <AccountProfileProvider>
@@ -93,30 +105,7 @@ export function WorkspaceShell({
         <nav aria-label="Espacio de trabajo" className="flex-1 overflow-y-auto px-2 py-4">
           <div className="mb-2 px-3 text-label font-medium uppercase tracking-wider text-muted-foreground">Espacio</div>
           <ul>
-            <li>
-              <Link
-                href="/workspaces"
-                aria-current="page"
-                className="flex items-center gap-3 rounded-md bg-surface-elevated px-3 py-2 text-sm text-foreground"
-              >
-                <LayoutGrid className="size-4 shrink-0" />
-                <span>Espacios de trabajo</span>
-              </Link>
-            </li>
-            {activeName ? (
-              // Same page, in-page target (it takes focus): a plain anchor, no router, no prefetch. Only with an
-              // active workspace: there is nothing to show credentials of otherwise.
-              <li>
-                <a
-                  href={CREDENTIALS_HREF}
-                  data-slot="credentials-nav-link"
-                  className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition hover:bg-surface-elevated hover:text-foreground"
-                >
-                  <KeyRound className="size-4 shrink-0" />
-                  <span>Credenciales</span>
-                </a>
-              </li>
-            ) : null}
+            <WorkspaceNavItems pathname={pathname} settingsHref={settings} />
           </ul>
         </nav>
 
@@ -126,10 +115,11 @@ export function WorkspaceShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-3 lg:px-4">
+        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-background px-3 lg:px-4">
           <div className="lg:hidden">
             <WorkspaceSwitcher {...switcher} compact />
           </div>
+          <WorkspaceMobileShortcuts pathname={pathname} settingsHref={settings} />
           <WorkspaceHeaderActions exit="account" />
         </header>
 

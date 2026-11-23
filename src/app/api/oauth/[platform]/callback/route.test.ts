@@ -316,7 +316,8 @@ describe("OAuth callback", () => {
     expect(oauthMocks.verifyOwner).toHaveBeenCalledWith(workspaceId, "user-1");
     expect(oauthMocks.saveWorkspace).toHaveBeenCalledWith(workspaceId, "user-1", connection, expect.objectContaining({ source: "workspace", fingerprint: "fingerprint" }));
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
-    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces");
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces/settings");
+    expect(new URL(response.headers.get("location")!).searchParams.get("workspaceId")).toBe(workspaceId);
     expect(response.cookies.get("contentos_active_workspace")).toBeUndefined();
   });
 
@@ -324,7 +325,7 @@ describe("OAuth callback", () => {
     const state = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111", nonce: "n", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
     oauthMocks.verifyOwner.mockRejectedValue(new Error("different user"));
     const response = await callCallback(callbackRequest("instagram", { code: "auth-code", state }, { [getOAuthStateCookieName("instagram")]: state }), "instagram");
-    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces");
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces/settings");
     expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
     expect(oauthMocks.getApp).not.toHaveBeenCalled();
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
@@ -365,9 +366,17 @@ describe("OAuth callback", () => {
     const expired = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111", nonce: "n", createdAt: "2020-01-01T00:00:00.000Z" });
     for (const [state, cookie] of [[`${good}x`, good], [expired, expired]]) {
       const response = await callCallback(callbackRequest("instagram", { code: "auth-code", state }, { [getOAuthStateCookieName("instagram")]: cookie }), "instagram");
-      expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces");
+      expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces/settings");
     }
     expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+  });
+
+  it("envía error del proveedor a settings sin filtrar parámetros ni workspace no verificado", async () => {
+    const state = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111", nonce: "n", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
+    const response = await callCallback(callbackRequest("instagram", { error: "sensitive-provider-error", workspaceId: "untrusted" }, { [getOAuthStateCookieName("instagram")]: state }), "instagram");
+    expect(response.headers.get("location")).toBe("http://localhost:3000/workspaces/settings?error=oauth");
+    expectOAuthCookiesExpired(response, "instagram");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
   });
 });

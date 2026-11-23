@@ -1,8 +1,7 @@
-import { CalendarDays, FileText, FolderKanban, LayoutDashboard, Link2, type LucideIcon } from "lucide-react";
+import { CalendarDays, FileText, FolderKanban, LayoutDashboard, Settings, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  LEGACY_ACCOUNTS_HREF,
   LEGACY_DESTINATIONS,
   LEGACY_HEADING_ID,
   LEGACY_SECONDARY_DESTINATIONS,
@@ -14,7 +13,7 @@ const ICONS: Record<LegacyDestinationId, LucideIcon> = {
   content: FolderKanban,
   scripts: FileText,
   calendar: CalendarDays,
-  accounts: Link2,
+  accounts: Settings,
 };
 
 const TEXT_LINK = "font-medium text-foreground underline underline-offset-4 outline-none focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/30";
@@ -75,22 +74,5 @@ export function WorkspaceLegacyHistory({ workspaceName }: { workspaceName: strin
         .
       </p>
     </section>
-  );
-}
-
-/**
- * Sits right above the workspace's own «Cuentas conectadas»: that list only has what is connected from
- * this workspace and may be empty. It says where the earlier accounts live without presenting them,
- * or their tokens, as if they had moved here.
- */
-export function WorkspaceLegacyAccountsNote() {
-  return (
-    <p data-slot="legacy-accounts-note" className="rounded-md bg-muted px-3 py-2 text-sm">
-      Las cuentas que conectaste antes se siguen administrando en{" "}
-      <a href={LEGACY_ACCOUNTS_HREF} className={TEXT_LINK}>
-        Cuentas anteriores
-      </a>
-      . La sección de abajo solo muestra las que conectes desde este espacio de trabajo y puede aparecer vacía: no se copiaron cuentas ni credenciales.
-    </p>
   );
 }
