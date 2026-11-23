@@ -151,6 +151,25 @@ describe("auth proxy", () => {
     expectRedirect(await proxy(request("/login")), "/");
   });
 
+  it("solo omite la sesión para GET/HEAD de la forma exacta de capacidad de publicación", async () => {
+    const path = `/api/publish-media/${"A".repeat(350)}~${"B".repeat(43)}`;
+    expectPassThrough(await proxy(request(path)));
+    expectPassThrough(await proxy(new NextRequest(`http://localhost:3000${path}`, { method: "HEAD" })));
+    expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
+
+    for (const denied of [
+      new NextRequest(`http://localhost:3000${path}`, { method: "POST" }),
+      request(`${path}/extra`),
+      request(`${path}.mp4`),
+      request("/api/publish-media/looks-like.static"),
+      request("/api/scripts/11111111-1111-4111-8111-111111111111/publications"),
+    ]) {
+      const response = await proxy(denied);
+      expect(response.status).toBe(401);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+  });
+
   it("delega solamente los métodos exactos de perfil y contraseña a sus handlers", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");

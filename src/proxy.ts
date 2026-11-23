@@ -2,6 +2,7 @@
 import { normalizeRedirectPath } from "@/lib/auth";
 import { createProxySupabaseClient } from "@/lib/supabase/server";
 import { isLegacyUserAllowed } from "@/lib/legacy-allowlist";
+import { publicationCapabilityPattern, publicationMediaPrefix } from "@/lib/social-publishing/provider-media-path";
 
 const PUBLIC_FILE_PATTERN = /\.[^/]+$/;
 
@@ -20,8 +21,16 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const isWorkspaceRoute = pathname === "/workspaces" || pathname.startsWith("/workspaces/") ||
     pathname === "/api/workspaces" || pathname.startsWith("/api/workspaces/");
+  const isPublicationMediaRoute = pathname.startsWith(publicationMediaPrefix);
+  const isPrivatePublicationRoute = /^\/api\/scripts\/[^/]+\/publications(?:\/upload|\/[^/]+\/refresh)?$/.test(pathname);
 
-  if (pathname.startsWith("/_next") || pathname === "/favicon.ico" || (PUBLIC_FILE_PATTERN.test(pathname) && !isWorkspaceRoute)) {
+  // This route owns verification of its time-limited, job-bound credential.
+  if (isPublicationMediaRoute && (request.method === "GET" || request.method === "HEAD") &&
+      publicationCapabilityPattern.test(pathname.slice(publicationMediaPrefix.length))) {
+    return NextResponse.next();
+  }
+  if (pathname.startsWith("/_next") || pathname === "/favicon.ico" ||
+      (PUBLIC_FILE_PATTERN.test(pathname) && !isWorkspaceRoute && !isPublicationMediaRoute && !isPrivatePublicationRoute)) {
     return NextResponse.next();
   }
 
@@ -52,7 +61,9 @@ export async function proxy(request: NextRequest) {
 
     if (isApiRoute) {
       const response = NextResponse.json({ error: "Supabase Auth no configurado" }, { status: 503 });
-      if (isCredentialRoute) response.headers.set("Cache-Control", "private, no-store");
+      if (isCredentialRoute || isPrivatePublicationRoute || isPublicationMediaRoute) {
+        response.headers.set("Cache-Control", "private, no-store");
+      }
       return response;
     }
 
@@ -129,7 +140,9 @@ export async function proxy(request: NextRequest) {
 
   if (isApiRoute) {
     const response = withRefreshedCookies(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
-    if (isCredentialRoute) response.headers.set("Cache-Control", "private, no-store");
+    if (isCredentialRoute || isPrivatePublicationRoute || isPublicationMediaRoute) {
+      response.headers.set("Cache-Control", "private, no-store");
+    }
     return response;
   }
 

@@ -7,6 +7,7 @@ import {
 import { enforceApiRouteSecurity, enforceWorkspaceRouteSecurity, logRouteError } from "@/lib/request-security";
 import { verifyWorkspaceConnectionOwner } from "@/lib/workspace-connections";
 import { getWorkspaceOAuthApp } from "@/lib/workspace-oauth";
+import { assertLegacyPublishingScope } from "@/lib/social-publishing/authorization";
 import { normalizePlatform } from "@/lib/platforms";
 import { createSignedPayload, getAbsoluteAppUrl } from "@/lib/secure";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -46,22 +47,30 @@ function getTikTokPkceCookieConfig(value: string) {
 export async function GET(request: NextRequest, { params }: RouteProps) {
   const workspaceId = request.nextUrl.searchParams.get("workspaceId");
   const workspaceMode = request.nextUrl.searchParams.has("workspaceId");
+  const purposes = request.nextUrl.searchParams.getAll("purpose");
+  const purpose = purposes.length === 1 && purposes[0] === "publishing" ? "publishing" : undefined;
   try {
+    const { platform: rawPlatform } = await params;
+    const platform = normalizePlatform(rawPlatform);
+    if (!platform || (purposes.length > 0 && (!purpose || workspaceMode || platform === "youtube"))) {
+      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
+    }
+
     const securityOptions = {
       bucket: "oauth-start",
       rateLimit: { limit: 10, windowSeconds: 300 },
       requireOrigin: false,
     };
+    let publishingUserId: string | undefined;
     if (workspaceMode) await enforceWorkspaceRouteSecurity(request, securityOptions);
-    else await enforceApiRouteSecurity(request, securityOptions);
-    const workspaceScope = workspaceMode ? await verifyWorkspaceConnectionOwner(workspaceId ?? "") : null;
-
-    const { platform: rawPlatform } = await params;
-    const platform = normalizePlatform(rawPlatform);
-
-    if (!platform) {
-      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
+    else {
+      const user = await enforceApiRouteSecurity(request, securityOptions);
+      if (purpose) {
+        await assertLegacyPublishingScope(user.id);
+        publishingUserId = user.id;
+      }
     }
+    const workspaceScope = workspaceMode ? await verifyWorkspaceConnectionOwner(workspaceId ?? "") : null;
 
     const app = workspaceScope ? await getWorkspaceOAuthApp(workspaceScope.workspaceId, platform) : null;
     if (workspaceScope ? !app : !isOAuthConfiguredForPlatform(platform)) {
@@ -74,6 +83,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     // Preview deployments cannot share the state cookie with the registered callback domain.
     if (requestUrl.origin !== callbackUrl.origin) {
       const target = new URL(`/api/oauth/${platform}/start`, callbackUrl.origin);
+      target.search = requestUrl.search;
       if (workspaceScope) target.searchParams.set("workspaceId", workspaceScope.workspaceId);
       return NextResponse.redirect(target);
     }
@@ -83,6 +93,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       nonce: randomUUID(),
       createdAt: new Date().toISOString(),
       ...(workspaceScope && app ? { channel: "workspace", userId: workspaceScope.ownerId, workspaceId: workspaceScope.workspaceId, appFingerprint: app.fingerprint } : {}),
+      ...(purpose ? { purpose, userId: publishingUserId } : {}),
     });
     const pkcePair = platform === "tiktok" ? createTikTokPkcePair() : null;
     const response = NextResponse.redirect(
@@ -92,7 +103,9 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         undefined,
         workspaceScope && app
           ? { ...(pkcePair ? { codeChallenge: pkcePair.codeChallenge } : {}), credentials: { clientId: app.clientId, clientSecret: app.clientSecret } }
-          : pkcePair ? { codeChallenge: pkcePair.codeChallenge } : undefined,
+          : pkcePair || purpose
+            ? { ...(pkcePair ? { codeChallenge: pkcePair.codeChallenge } : {}), ...(purpose ? { purpose } : {}) }
+            : undefined,
       ),
     );
 
@@ -104,7 +117,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
 
     return response;
   } catch (error) {
-    if (!workspaceMode) logRouteError("oauth-start", error);
+    if (!workspaceMode && !purpose) logRouteError("oauth-start", error);
     return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
   }
 }

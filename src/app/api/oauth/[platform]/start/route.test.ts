@@ -9,7 +9,9 @@ const oauthMocks = vi.hoisted(() => ({
   enforceWorkspaceRouteSecurity: vi.fn(),
   verifyOwner: vi.fn(),
   getApp: vi.fn(),
+  assertLegacyPublishingScope: vi.fn(),
 }));
+vi.mock("@/lib/social-publishing/authorization", () => ({ assertLegacyPublishingScope: oauthMocks.assertLegacyPublishingScope }));
 vi.mock("@/lib/workspace-connections", () => ({ verifyWorkspaceConnectionOwner: oauthMocks.verifyOwner }));
 vi.mock("@/lib/workspace-oauth", () => ({ getWorkspaceOAuthApp: oauthMocks.getApp }));
 
@@ -38,7 +40,7 @@ describe("OAuth start", () => {
     vi.stubEnv("APP_URL", "https://contentos.example.com");
     vi.stubEnv("CONNECTION_ENCRYPTION_SECRET", "oauth-start-test-secret");
     oauthMocks.isOAuthConfiguredForPlatform.mockReturnValue(true);
-    oauthMocks.enforceApiRouteSecurity.mockResolvedValue(undefined);
+    oauthMocks.enforceApiRouteSecurity.mockResolvedValue({ id: "admin-1" });
     oauthMocks.enforceWorkspaceRouteSecurity.mockResolvedValue(undefined);
     oauthMocks.verifyOwner.mockResolvedValue({ ownerId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111" });
     oauthMocks.getApp.mockResolvedValue({ source: "workspace", fingerprint: "fingerprint", clientId: "client", clientSecret: "secret" });
@@ -70,6 +72,46 @@ describe("OAuth start", () => {
     expect(response.headers.get("location")).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(response.cookies.get("oauth_state_youtube")?.value).toBeTruthy();
     expect(response.cookies.get("oauth_pkce_tiktok")).toBeUndefined();
+    expect(oauthMocks.assertLegacyPublishingScope).not.toHaveBeenCalled();
+  });
+
+  it("preserves the opt-in query across hosts, then signs the real user and purpose with TikTok PKCE", async () => {
+    const query = "purpose=publishing&source=account";
+    const preview = await callStart(new NextRequest(`https://preview.example.com/api/oauth/tiktok/start?${query}`), "tiktok");
+    expect(preview.headers.get("location")).toBe(`https://contentos.example.com/api/oauth/tiktok/start?${query}`);
+    expect(preview.cookies.get("oauth_state_tiktok")).toBeUndefined();
+
+    oauthMocks.buildOAuthAuthorizationUrl.mockReturnValue("https://www.tiktok.com/v2/auth/authorize/");
+    const response = await callStart(new NextRequest(preview.headers.get("location")!), "tiktok");
+    const state = response.cookies.get("oauth_state_tiktok")!.value;
+    expect(JSON.parse(Buffer.from(state.split(".")[0], "base64url").toString())).toMatchObject({
+      platform: "tiktok", purpose: "publishing", userId: "admin-1", nonce: expect.any(String),
+    });
+    expect(oauthMocks.assertLegacyPublishingScope).toHaveBeenCalledWith("admin-1");
+    expect(oauthMocks.buildOAuthAuthorizationUrl).toHaveBeenCalledWith("tiktok", state, undefined, {
+      purpose: "publishing", codeChallenge: expect.any(String),
+    });
+    expect(response.cookies.get("oauth_pkce_tiktok")?.value).toBeTruthy();
+  });
+
+  it.each([
+    ["instagram", "purpose="],
+    ["instagram", "purpose=other"],
+    ["instagram", "purpose=publishing&purpose=publishing"],
+    ["instagram", "purpose=publishing&workspaceId="],
+    ["youtube", "purpose=publishing"],
+  ])("rejects %s ?%s without falling through to read OAuth", async (platform, query) => {
+    const response = await callStart(new NextRequest(`https://contentos.example.com/api/oauth/${platform}/start?${query}`), platform);
+    expect(new URL(response.headers.get("location")!).search).toBe("?error=oauth");
+    expect(oauthMocks.buildOAuthAuthorizationUrl).not.toHaveBeenCalled();
+    expect(response.cookies.getAll()).toEqual([]);
+  });
+
+  it("does not initiate publishing for an ineligible session or active workspace", async () => {
+    oauthMocks.assertLegacyPublishingScope.mockRejectedValue(new Error("forbidden"));
+    const response = await callStart(new NextRequest("https://contentos.example.com/api/oauth/instagram/start?purpose=publishing"), "instagram");
+    expect(response.headers.get("location")).toBe("https://contentos.example.com/account?error=oauth");
+    expect(oauthMocks.buildOAuthAuthorizationUrl).not.toHaveBeenCalled();
   });
 
   it("firma workspace, usuario y nonce solo después de comprobar propiedad", async () => {

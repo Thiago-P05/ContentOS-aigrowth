@@ -6,6 +6,12 @@ import {
 import { getPlatformOAuthMissingKeys } from "@/lib/env";
 import { formatAccountName, formatDateTime, formatRelative } from "@/lib/format";
 import { getPlatformLabel } from "@/lib/platforms";
+import {
+  getAccountErrorMessage,
+  PublishingPermissionAction,
+  PublishingPermissionNote,
+  PublishingPermissionStatus,
+} from "./publishing-permissions";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getRecentSyncRuns, listPlatformConnections } from "@/lib/supabase/repository";
 import type { Platform, PlatformConnection, SyncRun } from "@/lib/types";
@@ -20,12 +26,6 @@ type PageProps = {
     briefSaved?: string;
     error?: string;
   }>;
-};
-
-const accountMessages: Record<string, string> = {
-  brief: "No se pudo guardar el brief de la cuenta.",
-  disconnect: "No se pudo desconectar la cuenta.",
-  oauth: "No se pudo completar la conexion OAuth.",
 };
 
 function getConnectionLabel(connection: PlatformConnection) {
@@ -77,6 +77,7 @@ function PlatformCard({
               ? `Conecta todas las cuentas de ${getPlatformLabel(platform)} que quieras usar en el dashboard.`
               : "Esta plataforma usa una sola conexion activa por ahora; una reconexion reemplaza la anterior."}
           </p>
+          <PublishingPermissionNote platform={platform} oauthReady={oauthReady} />
 
           {!oauthReady ? (
             <p className="mt-2 max-w-2xl text-body-sm leading-6 text-warning">
@@ -87,16 +88,19 @@ function PlatformCard({
         </div>
 
         {oauthReady ? (
-          <a
-            href={`/api/oauth/${platform}/start`}
-            className="shrink-0 rounded-sm border border-line px-4 py-2 text-body font-medium text-muted-foreground transition hover:border-line-strong hover:text-foreground"
-          >
-            {allowsMultipleConnections
-              ? "Conectar otra cuenta"
-              : activeConnections.length > 0
-                ? "Reconectar"
-                : "Conectar"}
-          </a>
+          <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-end sm:flex-nowrap">
+            <a
+              href={`/api/oauth/${platform}/start`}
+              className="shrink-0 rounded-sm border border-line px-4 py-2 text-body font-medium text-muted-foreground transition hover:border-line-strong hover:text-foreground"
+            >
+              {allowsMultipleConnections
+                ? "Conectar otra cuenta"
+                : activeConnections.length > 0
+                  ? "Reconectar"
+                  : "Conectar"}
+            </a>
+            <PublishingPermissionAction platform={platform} oauthReady={oauthReady} />
+          </div>
         ) : (
           <button
             type="button"
@@ -183,6 +187,8 @@ function PlatformCard({
                     </div>
                   </div>
 
+                  <PublishingPermissionStatus connection={connection} oauthReady={oauthReady} />
+
                   <ConnectionBriefForm
                     connectionId={connection.id}
                     brief={connection.brief}
@@ -240,8 +246,11 @@ export default async function AccountPage({ searchParams }: PageProps) {
       ) : null}
 
       {params.error ? (
-        <section className="ds-animate-in ds-delay-1 rounded-md border border-danger/20 bg-danger/[0.06] px-5 py-4 text-body text-danger">
-          {accountMessages[params.error] ?? "No se pudo completar la operacion."}
+        <section
+          role="alert"
+          className="ds-animate-in ds-delay-1 rounded-md border border-danger/20 bg-danger/[0.06] px-5 py-4 text-body text-danger"
+        >
+          {getAccountErrorMessage(params.error)}
         </section>
       ) : null}
 

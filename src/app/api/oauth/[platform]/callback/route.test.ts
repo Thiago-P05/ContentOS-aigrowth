@@ -15,7 +15,9 @@ const oauthMocks = vi.hoisted(() => ({
   verifyOwner: vi.fn(),
   saveWorkspace: vi.fn(),
   getApp: vi.fn(),
+  assertLegacyPublishingScope: vi.fn(),
 }));
+vi.mock("@/lib/social-publishing/authorization", () => ({ assertLegacyPublishingScope: oauthMocks.assertLegacyPublishingScope }));
 vi.mock("@/lib/workspace-connections", () => ({ verifyWorkspaceConnectionOwner: oauthMocks.verifyOwner, saveWorkspaceConnection: oauthMocks.saveWorkspace }));
 vi.mock("@/lib/workspace-oauth", () => ({ getWorkspaceOAuthApp: oauthMocks.getApp }));
 
@@ -102,7 +104,7 @@ describe("OAuth callback", () => {
     vi.stubEnv("AUTH_SECRET", "oauth-test-secret");
     vi.stubEnv("APP_URL", "http://localhost:3000");
     oauthMocks.isOAuthConfiguredForPlatform.mockReturnValue(true);
-    oauthMocks.enforceApiRouteSecurity.mockResolvedValue(undefined);
+    oauthMocks.enforceApiRouteSecurity.mockResolvedValue({ id: "admin-1" });
     oauthMocks.enforceWorkspaceRouteSecurity.mockResolvedValue(undefined);
     oauthMocks.verifyOwner.mockResolvedValue({ ownerId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111" });
     oauthMocks.saveWorkspace.mockResolvedValue(undefined);
@@ -304,6 +306,52 @@ describe("OAuth callback", () => {
     expectRedirect(response, "error=oauth");
     expectOAuthCookiesExpired(response, "instagram");
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+  });
+
+  function publishingCallback(query: Record<string, string>, stateOverrides: Record<string, string> = {}) {
+    const state = createSignedPayload({
+      platform: "instagram", createdAt: new Date().toISOString(), nonce: "n",
+      purpose: "publishing", userId: "admin-1", ...stateOverrides,
+    });
+    return callCallback(callbackRequest("instagram", { ...query, state }, { oauth_state_instagram: state }), "instagram");
+  }
+
+  it.each([
+    [["instagram_business_basic", "instagram_business_manage_insights"]],
+    [["instagram_business_content_publish"]],
+  ])("does not replace existing credentials on a partial reauthorization grant (%j)", async (scopes) => {
+    oauthMocks.exchangeOAuthCode.mockResolvedValue({ ...connection, scopes });
+    const response = await publishingCallback({ code: "code" });
+    expectRedirect(response, "error=publish_permission");
+    expectOAuthCookiesExpired(response, "instagram");
+    expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+    expect(oauthMocks.logRouteError).not.toHaveBeenCalled();
+    expect(JSON.stringify([...response.headers])).not.toContain(connection.accessToken);
+  });
+
+  it("persists a complete reauthorization and rechecks the same signed user", async () => {
+    const upgraded = { ...connection, scopes: [...connection.scopes, "instagram_business_manage_insights", "instagram_business_content_publish"] };
+    oauthMocks.exchangeOAuthCode.mockResolvedValue(upgraded);
+    const response = await publishingCallback({ code: "code" });
+    expect(oauthMocks.assertLegacyPublishingScope).toHaveBeenCalledWith("admin-1");
+    expect(oauthMocks.exchangeOAuthCode).toHaveBeenCalledWith("instagram", "code", undefined, { codeVerifier: null, purpose: "publishing" });
+    expect(oauthMocks.upsertPlatformConnection).toHaveBeenCalledWith(upgraded);
+    expectRedirect(response, "connected=instagram");
+  });
+
+  it("does not exchange or persist for another user or when the historical workspace is no longer active", async () => {
+    expectRedirect(await publishingCallback({ code: "code" }, { userId: "other-user" }), "error=oauth");
+    expect(oauthMocks.assertLegacyPublishingScope).not.toHaveBeenCalled();
+    oauthMocks.assertLegacyPublishingScope.mockRejectedValue(new Error("no longer active"));
+    expectRedirect(await publishingCallback({ code: "code" }), "error=oauth");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+  });
+
+  it("reports consent denial without logging or forwarding provider details", async () => {
+    expectRedirect(await publishingCallback({ error: "access_denied", error_description: "secret-details" }), "error=publish_permission");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    expect(oauthMocks.logRouteError).not.toHaveBeenCalled();
   });
 
   it("usa workspace firmado aunque cambie la cookie activa en otra pestaña", async () => {

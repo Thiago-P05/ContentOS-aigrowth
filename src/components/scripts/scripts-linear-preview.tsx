@@ -1,11 +1,13 @@
 "use client";
 
-import { CalendarDays, ChevronDown, CirclePlus, Columns3, Eye, EyeOff, LayoutList, Search, Trash2, X } from "lucide-react";
+import { CalendarDays, ChevronDown, CirclePlus, Columns3, Eye, EyeOff, LayoutList, Search, Send, Trash2, X } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, startTransition, useDeferredValue, useRef, useState } from "react";
 import { format as formatCalendarDate } from "date-fns";
 import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
+import { ScriptPublicationDialog } from "@/components/scripts/script-publication-dialog";
+import type { PendingPublicationAttempts } from "@/components/scripts/script-publication-session";
 import {
   SCRIPT_PLATFORM_FILTER_ALL,
   SCRIPT_PLATFORM_FILTER_OPTIONS,
@@ -211,6 +213,10 @@ export function ScriptsLinearPreview({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [columnWidths, setColumnWidths] = useState(DEFAULT_COLUMN_WIDTHS);
   const [editingScriptId, setEditingScriptId] = useState<string | null>(null);
+  // Panel «Publicar»: hermano del drawer (no vive dentro de él) y solo para guiones ya guardados; `opener` recupera el foco al cerrarlo.
+  const [publishingScriptId, setPublishingScriptId] = useState<string | null>(null);
+  const [pendingPublicationAttempts] = useState<PendingPublicationAttempts>(() => new Map());
+  const publishOpenerRef = useRef<HTMLElement | null>(null);
   const [bulkState, setBulkState] = useState<"idle" | "saving" | "error">("idle");
   const [bulkMessage, setBulkMessage] = useState<string | null>(null);
   const [bulkCleanupWarning, setBulkCleanupWarning] = useState(false);
@@ -272,6 +278,7 @@ export function ScriptsLinearPreview({
       return sort === "updated" ? rightValue.localeCompare(leftValue) : leftValue.localeCompare(rightValue);
     });
   const editingScript = allScripts.find((script) => script.id === editingScriptId) ?? null;
+  const publishingScript = allScripts.find((script) => script.id === publishingScriptId) ?? null;
   const allVisibleSelected = scripts.length > 0 && scripts.every((script) => selectedIds.has(script.id));
   // La barra de acciones masivas solo opera sobre lo que se ve: Kanban no tiene casillas y los filtros ocultan guiones.
   const selectedScripts = view === "table" ? scripts.filter((script) => selectedIds.has(script.id)) : [];
@@ -343,6 +350,12 @@ export function ScriptsLinearPreview({
   const openScript = (scriptId: string) => {
     if (isDeletingColumn) return;
     setEditingScriptId(scriptId);
+  };
+
+  const openPublication = (scriptId: string, opener: HTMLElement) => {
+    if (isDeletingColumn) return;
+    publishOpenerRef.current = opener;
+    setPublishingScriptId(scriptId);
   };
 
   const createScript = async () => {
@@ -638,7 +651,7 @@ export function ScriptsLinearPreview({
             <tbody>{scripts.map((script) => {
               const accounts = connections.filter((connection) => script.targetConnectionIds.includes(connection.id));
               const isSelected = selectedIds.has(script.id);
-              return <tr key={script.id} className={`h-12 border-b border-line text-sm transition-colors duration-150 hover:bg-surface/70 ${isSelected ? "bg-surface-elevated/75" : "bg-background"}`}><td className="px-4 text-center sm:px-6 xl:px-8"><input type="checkbox" checked={isSelected} onChange={() => toggleScript(script.id)} aria-label={`Seleccionar ${script.title || "guion sin título"}`} className="size-3.5 rounded-[3px] border-line bg-background accent-primary" /></td><td className="pr-5"><button type="button" onClick={() => openScript(script.id)} className="block w-full truncate text-left font-medium text-foreground underline-offset-4 hover:underline">{script.title || "Sin título"}</button></td><td className="pr-5"><StatusPill column={script.workflowColumnId ? workflowColumnsById.get(script.workflowColumnId) : undefined} /></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.format ?? "Sin formato"}</span></td><td className="pr-5"><span className="flex items-center gap-1">{script.targetPlatforms.map((platform) => <PlatformIcon key={platform} platform={platform} className="size-3.5 text-muted-foreground" />)}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{accounts.length ? accounts.map((account) => account.accountUsername ?? account.displayName ?? account.platform).join(", ") : "Sin asignar"}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual")}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</span></td><td className="pr-5"><span className="block truncate text-xs text-muted-foreground">{formatDate(script.updatedAt)}</span></td></tr>;
+              return <tr key={script.id} className={`h-12 border-b border-line text-sm transition-colors duration-150 hover:bg-surface/70 ${isSelected ? "bg-surface-elevated/75" : "bg-background"}`}><td className="px-4 text-center sm:px-6 xl:px-8"><input type="checkbox" checked={isSelected} onChange={() => toggleScript(script.id)} aria-label={`Seleccionar ${script.title || "guion sin título"}`} className="size-3.5 rounded-[3px] border-line bg-background accent-primary" /></td><td className="pr-5"><div className="flex items-center gap-1"><button type="button" onClick={() => openScript(script.id)} className="block min-w-0 flex-1 truncate text-left font-medium text-foreground underline-offset-4 hover:underline">{script.title || "Sin título"}</button><button type="button" onClick={(event) => openPublication(script.id, event.currentTarget)} disabled={isDeletingColumn} aria-label={`Publicar ${script.title || "guion sin título"}`} title="Publicar" className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-50"><Send className="size-3.5" /></button></div></td><td className="pr-5"><StatusPill column={script.workflowColumnId ? workflowColumnsById.get(script.workflowColumnId) : undefined} /></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.format ?? "Sin formato"}</span></td><td className="pr-5"><span className="flex items-center gap-1">{script.targetPlatforms.map((platform) => <PlatformIcon key={platform} platform={platform} className="size-3.5 text-muted-foreground" />)}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{accounts.length ? accounts.map((account) => account.accountUsername ?? account.displayName ?? account.platform).join(", ") : "Sin asignar"}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{script.creatorName ?? (script.creatorKind === "agent" ? "Agente" : "Manual")}</span></td><td className="pr-5"><span className="block truncate text-xs text-secondary-foreground">{formatDate(script.scheduledAt)}</span></td><td className="pr-5"><span className="block truncate text-xs text-muted-foreground">{formatDate(script.updatedAt)}</span></td></tr>;
             })}</tbody>
           </table>
         ) : (
@@ -761,6 +774,7 @@ export function ScriptsLinearPreview({
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
       </footer>
       {editingScript ? <ScriptDrawer script={editingScript} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} associatedContentItemIds={allScripts.filter((script) => script.id !== editingScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onChangePublishedContent={changePublishedContent} onDelete={deleteScript} /> : null}
+      {publishingScript ? <ScriptPublicationDialog key={publishingScript.id} script={publishingScript} connections={connections} pendingAttempts={pendingPublicationAttempts} onClose={() => setPublishingScriptId(null)} onCloseAutoFocus={(event) => { event.preventDefault(); publishOpenerRef.current?.focus(); }} /> : null}
       {isBulkDeleteDialogOpen ? <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm"><section role="alertdialog" aria-modal="true" aria-labelledby="bulk-delete-title" aria-describedby="bulk-delete-description" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl"><p className="ds-label text-destructive">Acción irreversible</p><h2 id="bulk-delete-title" className="mt-2 text-xl font-semibold tracking-[-0.03em] text-foreground">¿Eliminar {selectedScripts.length} guiones?</h2><p id="bulk-delete-description" className="mt-2 text-sm leading-6 text-muted-foreground">Los guiones seleccionados y sus datos se eliminarán de forma permanente.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setIsBulkDeleteDialogOpen(false)} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm font-medium text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50">Cancelar</button><button type="button" onClick={() => void deleteSelectedScripts()} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-[background-color,transform] duration-150 hover:bg-destructive/80 active:scale-[0.96] disabled:opacity-50">{bulkState === "saving" ? "Eliminando..." : "Eliminar"}</button></div></section></div> : null}
     </div>
   );
