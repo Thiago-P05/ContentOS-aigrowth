@@ -17,14 +17,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
 import { AccountMenu } from "@/components/account-menu";
 import { AccountProfileProvider } from "@/components/account-profile";
 import { useAppShellWorkspaces } from "@/components/workspaces/use-app-shell-workspaces";
-import { WorkspaceNavItems, WorkspaceMobileShortcuts } from "@/components/workspaces/workspace-nav-links";
-import { LEGACY_SETTINGS_HREF, isWorkspaceFlowPath } from "@/components/workspaces/workspace-navigation";
+import { WorkspaceNavItems, WorkspaceMobileShortcuts, sidebarItemClass } from "@/components/workspaces/workspace-nav-links";
+import { LEGACY_SETTINGS_HREF, NATIVE_SETTINGS_HREF, isWorkspaceFlowPath, offersLegacyNavigation } from "@/components/workspaces/workspace-navigation";
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
 
 export { isWorkspaceFlowPath };
@@ -32,11 +32,7 @@ export { isWorkspaceFlowPath };
 type NavItem = { href: string; label: string; icon: LucideIcon; isActive: (pathname: string) => boolean };
 type NavSection = {
   title: string;
-  /**
-   * Adds «Espacios de trabajo» and «Credenciales» ahead of the items. They are plain anchors to the
-   * workspace flow, which renders its own chrome and reads the user's own workspaces, so they are never
-   * prefetched from here. Settings is the legacy item of the same section.
-   */
+  /** Adds the workspace destinations, without prefetching them. */
   workspaceLinks?: boolean;
   items: NavItem[];
 };
@@ -103,6 +99,35 @@ const NAV_SECTIONS: NavSection[] = [
 ];
 
 const SIDEBAR_STORAGE_KEY = "content-os.sidebar-hidden";
+const WORKSPACE_LINKS = ["workspaces", "credentials"] as const;
+const ALL_LEGACY_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
+const sidebarListeners = new Set<() => void>();
+let sidebarFallback = false;
+
+function subscribeSidebar(listener: () => void) {
+  sidebarListeners.add(listener);
+  return () => { sidebarListeners.delete(listener); };
+}
+
+// The two route surfaces mount the same chrome independently. Read the persisted preference
+// after hydration without a mount-time write that could reset the other surface's state.
+function getSidebarHidden() {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+  } catch {
+    return sidebarFallback;
+  }
+}
+
+function setSidebarHidden(hidden: boolean) {
+  sidebarFallback = hidden;
+  try {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(hidden));
+  } catch {}
+  sidebarListeners.forEach((listener) => listener());
+}
+
+const getServerSidebarHidden = () => false;
 
 /** Brand mark: ring traced from the logo (256px ring, 33px stroke). */
 function BrandRing({ className }: { className: string }) {
@@ -115,34 +140,6 @@ function BrandRing({ className }: { className: string }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const inWorkspaceFlow = isWorkspaceFlowPath(pathname);
-  const router = useRouter();
-  const { theme, toggle } = useTheme();
-  const [sidebarHidden, setSidebarHidden] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
-    } catch {
-      return false;
-    }
-  });
-  // Neither the login screen nor the workspace flow (which has its own data) need this read.
-  const workspaces = useAppShellWorkspaces(pathname, pathname !== "/login" && !inWorkspaceFlow);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarHidden));
-    } catch {}
-  }, [sidebarHidden]);
-
-  useEffect(() => {
-    // Workspace users cannot open these pages; prefetching them would only fire
-    // legacy-guarded requests on their session.
-    if (inWorkspaceFlow) return;
-    for (const item of NAV_SECTIONS.flatMap((section) => section.items)) {
-      router.prefetch(item.href);
-    }
-  }, [router, inWorkspaceFlow]);
 
   if (pathname === "/login") {
     return (
@@ -152,15 +149,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  // No second shell: the page brings its own, landmarks included.
-  if (inWorkspaceFlow) {
-    return <>{children}</>;
-  }
+  // Those pages bring their server-loaded workspace data to AppChrome themselves.
+  if (isWorkspaceFlowPath(pathname)) return <>{children}</>;
 
-  const allNavItems = NAV_SECTIONS.flatMap((section) => section.items);
+  return <LegacyAppShell pathname={pathname}>{children}</LegacyAppShell>;
+}
+
+function LegacyAppShell({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const workspaces = useAppShellWorkspaces(pathname, true);
   const navigation = workspaces.phase === "ready" ? workspaces.navigation : null;
-  // The switcher only replaces the brand once there is something to switch between. While loading, on
-  // error, or with no workspace at all the brand stays and the navigation is never blocked.
+  // Until the GET answers, keep the links for the legacy surface the server already admitted.
+  const showLegacyNavigation = navigation
+    ? offersLegacyNavigation(navigation.workspaces, navigation.activeWorkspaceId, navigation.legacyWorkspaceId)
+    : true;
   const switcher =
     navigation && navigation.workspaces.length > 0
       ? {
@@ -173,8 +174,54 @@ export function AppShell({ children }: { children: ReactNode }) {
       : null;
 
   return (
+    <AppChrome
+      pathname={pathname}
+      switcher={switcher}
+      showLegacyNavigation={showLegacyNavigation}
+      prefetchLegacy
+      notice={workspaces.error}
+      onDismissNotice={workspaces.dismissError}
+    >
+      {children}
+    </AppChrome>
+  );
+}
+
+type AppChromeProps = {
+  pathname: string;
+  switcher: ComponentProps<typeof WorkspaceSwitcher> | null;
+  /** Computed by the caller from its server-backed navigation data. */
+  showLegacyNavigation: boolean;
+  /** Keep legacy prefetch on the legacy surfaces, not on the server-backed workspace flow. */
+  prefetchLegacy?: boolean;
+  notice?: string | null;
+  onDismissNotice?: () => void;
+  children: ReactNode;
+};
+
+export function AppChrome({
+  pathname,
+  switcher,
+  showLegacyNavigation,
+  prefetchLegacy = false,
+  notice,
+  onDismissNotice,
+  children,
+}: AppChromeProps) {
+  const router = useRouter();
+  const { theme, toggle } = useTheme();
+  const sidebarHidden = useSyncExternalStore(subscribeSidebar, getSidebarHidden, getServerSidebarHidden);
+  const settingsHref = showLegacyNavigation ? LEGACY_SETTINGS_HREF : NATIVE_SETTINGS_HREF;
+  const canPrefetchLegacy = showLegacyNavigation && prefetchLegacy;
+
+  useEffect(() => {
+    if (!canPrefetchLegacy) return;
+    for (const item of ALL_LEGACY_ITEMS) router.prefetch(item.href);
+  }, [router, canPrefetchLegacy]);
+
+  return (
     <AccountProfileProvider>
-    <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
 
       {/* ── Sidebar ── */}
       <aside
@@ -201,32 +248,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         {/* Nav */}
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          {NAV_SECTIONS.map((section) => (
+        <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-2 py-4">
+          {NAV_SECTIONS.filter((section) => showLegacyNavigation || section.workspaceLinks).map((section) => (
             <div key={section.title} className="mb-4">
               <div className="mb-2 px-3 text-label font-medium uppercase tracking-wider text-muted-foreground">
                 {section.title}
               </div>
               <ul className="space-y-0">
                 {section.workspaceLinks ? (
-                  <WorkspaceNavItems pathname={pathname} settingsHref={LEGACY_SETTINGS_HREF} ids={["workspaces", "credentials"]} />
+                  <WorkspaceNavItems pathname={pathname} settingsHref={settingsHref} ids={showLegacyNavigation ? WORKSPACE_LINKS : undefined} />
                 ) : null}
-                {section.items.map((item) => {
+                {showLegacyNavigation && section.items.map((item) => {
                   const Icon = item.icon;
                   const active = item.isActive(pathname);
                   return (
                     <li key={item.href}>
                       <Link
                         href={item.href}
-                        prefetch
-                        onMouseEnter={() => router.prefetch(item.href)}
+                        prefetch={canPrefetchLegacy}
+                        onMouseEnter={canPrefetchLegacy ? () => router.prefetch(item.href) : undefined}
                         aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
-                          active
-                            ? "bg-surface-elevated text-foreground"
-                            : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
-                        )}
+                        className={sidebarItemClass(active)}
                       >
                         <Icon className="size-4 shrink-0" />
                         <span>{item.label}</span>
@@ -280,8 +322,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             )}
           </div>
-          {/* Settings is already a tab of the bottom bar, which keeps its seven tabs. */}
-          <WorkspaceMobileShortcuts pathname={pathname} settingsHref={LEGACY_SETTINGS_HREF} ids={["workspaces", "credentials"]} />
+          {/* With the legacy tabs, Settings is already in the bottom bar. */}
+          <WorkspaceMobileShortcuts pathname={pathname} settingsHref={settingsHref} ids={showLegacyNavigation ? WORKSPACE_LINKS : undefined} />
           <button
             type="button"
             onClick={toggle}
@@ -295,16 +337,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {workspaces.error ? (
+        {notice ? (
           <div
             role="alert"
             data-slot="workspace-switch-error"
             className="flex shrink-0 items-start gap-3 bg-danger-bg px-4 py-2 text-sm text-destructive"
           >
-            <p className="min-w-0 flex-1">{workspaces.error}</p>
+            <p className="min-w-0 flex-1">{notice}</p>
             <button
               type="button"
-              onClick={workspaces.dismissError}
+              onClick={onDismissNotice}
               aria-label="Cerrar aviso"
               className="-m-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:text-foreground"
             >
@@ -314,22 +356,23 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8">
+        <main className={cn("flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8", showLegacyNavigation && "max-lg:pb-20")}>
           {children}
         </main>
       </div>
 
       {/* ── Mobile bottom nav ── */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-7 border-t border-sidebar-border bg-sidebar lg:hidden">
-        {allNavItems.map((item) => {
+      {showLegacyNavigation ? (
+      <nav className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-7 border-t border-sidebar-border bg-sidebar lg:hidden" aria-label="Navegación móvil">
+        {ALL_LEGACY_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.isActive(pathname);
           return (
             <Link
               key={item.href}
               href={item.href}
-              prefetch
-              onMouseEnter={() => router.prefetch(item.href)}
+              prefetch={canPrefetchLegacy}
+              onMouseEnter={canPrefetchLegacy ? () => router.prefetch(item.href) : undefined}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 text-center transition",
@@ -344,6 +387,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
       </nav>
+      ) : null}
     </div>
     </AccountProfileProvider>
   );

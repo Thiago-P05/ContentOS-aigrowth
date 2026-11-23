@@ -119,7 +119,7 @@ export async function proxy(request: NextRequest) {
     return responseRef.current;
   }
 
-  if ((isWorkspaceRoute || isLogoutRoute || isSocialOAuthRoute) && isWorkspaceAuthenticated) {
+  if ((isWorkspaceRoute || pathname === "/credentials" || isLogoutRoute || isSocialOAuthRoute) && isWorkspaceAuthenticated) {
     return responseRef.current;
   }
 

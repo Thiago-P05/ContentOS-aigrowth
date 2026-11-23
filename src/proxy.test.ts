@@ -180,6 +180,26 @@ describe("auth proxy", () => {
     expectPassThrough(await proxy(new NextRequest("http://localhost:3000/api/auth/register", { method: "POST" })));
   });
 
+  it("protege la página exacta de credenciales sin ampliar rutas adyacentes", async () => {
+    const login = expectRedirect(await proxy(request("/credentials?tab=keys")), "/login");
+    expect(login.searchParams.get("next")).toBe("/credentials?tab=keys");
+    const sanitized = expectRedirect(await proxy(request("/credentials?next=\\evil")), "/login");
+    expect(sanitized.searchParams.get("next")).toBe("/");
+
+    supabaseMocks.getClaims.mockResolvedValue({ data: { claims: { sub: "workspace-user" } }, error: null });
+    expectPassThrough(await proxy(request("/credentials")));
+    for (const path of ["/credentials/extra", "/credentials-other", "/settings", "/api/credentials"]) {
+      const response = await proxy(request(path));
+      if (path.startsWith("/api/")) expect(response.status).toBe(401);
+      else expectRedirect(response, "/workspaces");
+    }
+
+    supabaseMocks.getClaims.mockResolvedValue({ data: { claims: { sub: "anonymous", is_anonymous: true } }, error: null });
+    expectRedirect(await proxy(request("/credentials")), "/login");
+    supabaseMocks.getClaims.mockResolvedValue({ data: { claims: { sub: "workspace-user" } }, error: new Error("invalid session") });
+    expectRedirect(await proxy(request("/credentials")), "/login");
+  });
+
   it("aplica no-store solo a errores tempranos de credenciales y conserva cookies refrescadas", async () => {
     const path = "/api/workspaces/11111111-1111-4111-8111-111111111111/credentials";
     supabaseMocks.createProxySupabaseClient.mockImplementation((_request, ref) => {

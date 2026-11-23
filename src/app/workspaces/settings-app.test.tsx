@@ -68,7 +68,7 @@ describe("SettingsApp: social accounts of the active workspace", () => {
     const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
     const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
     const links = [...nav.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
-    expect(links.map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
+    expect(links.map((match) => match[1])).toEqual(["/workspaces", "/credentials", "/workspaces/settings"]);
     expect(count(nav, "aria-current")).toBe(1);
     expect(links[2][0]).toContain('aria-current="page"');
   });
@@ -146,11 +146,12 @@ describe("SettingsApp: the workspace that owns the existing history", () => {
     expect(html).not.toMatch(/sincroniz|migr/i);
   });
 
-  it("points Settings in both navigations at /account, with no page marked as current", () => {
+  it("points Settings in the sidebar and mobile tabs at /account, with no page marked as current", () => {
     const html = renderLinked();
     const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
     const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
-    expect([...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/account"]);
+    expect([...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]).slice(-3)).toEqual(["/workspaces", "/credentials", "/account"]);
+    expect(html.slice(html.lastIndexOf('<nav class="fixed'))).toContain('href="/account"');
     expect(count(nav, "aria-current")).toBe(0);
     expect(html).not.toContain('href="/workspaces/settings"');
   });

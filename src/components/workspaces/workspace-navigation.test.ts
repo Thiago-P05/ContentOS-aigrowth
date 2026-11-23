@@ -5,11 +5,13 @@ import {
   NATIVE_SETTINGS_HREF,
   NAVIGATION_ENDPOINT,
   OLD_CREDENTIALS_HASH,
+  OLD_CREDENTIALS_PAGE_HREF,
   WORKSPACES_HREF,
   fetchWorkspaceNavigation,
   isCurrentPath,
   isOldCredentialsHash,
   isWorkspaceFlowPath,
+  offersLegacyNavigation,
   parseWorkspaceNavigation,
   settingsHref,
   switchDestination,
@@ -23,11 +25,12 @@ describe("destinations", () => {
   it("keeps the three destinations apart, in the order both navigations show them", () => {
     expect(workspaceNavLinks("/x").map(({ id, href, label }) => [id, href, label])).toEqual([
       ["workspaces", "/workspaces", "Espacios de trabajo"],
-      ["credentials", "/workspaces/credentials", "Credenciales"],
+      ["credentials", "/credentials", "Credenciales"],
       ["settings", "/x", "Settings"],
     ]);
     expect(WORKSPACES_HREF).toBe("/workspaces");
-    expect(CREDENTIALS_PAGE_HREF).toBe("/workspaces/credentials");
+    expect(CREDENTIALS_PAGE_HREF).toBe("/credentials");
+    expect(OLD_CREDENTIALS_PAGE_HREF).toBe("/workspaces/credentials");
     expect(NATIVE_SETTINGS_HREF).toBe("/workspaces/settings");
     expect(LEGACY_SETTINGS_HREF).toBe("/account");
   });
@@ -48,20 +51,31 @@ describe("destinations", () => {
 
   it("marks a link as current only on the exact path: never a prefix, a query or a hash", () => {
     expect(isCurrentPath("/workspaces", "/workspaces")).toBe(true);
-    expect(isCurrentPath("/workspaces/credentials", "/workspaces")).toBe(false);
-    expect(isCurrentPath("/workspaces", "/workspaces/credentials")).toBe(false);
+    expect(isCurrentPath("/credentials", "/workspaces")).toBe(false);
+    expect(isCurrentPath("/workspaces", "/credentials")).toBe(false);
+    expect(isCurrentPath(OLD_CREDENTIALS_PAGE_HREF, CREDENTIALS_PAGE_HREF)).toBe(false);
     expect(isCurrentPath("/account/anything", "/account")).toBe(false);
     expect(isCurrentPath("/workspaces?x=1", "/workspaces")).toBe(false);
     expect(isCurrentPath("/workspaces#a", "/workspaces")).toBe(false);
   });
 
-  it("matches the workspace flow and its children only, like the proxy", () => {
+  it("matches workspaces and its children, plus exactly /credentials, like the proxy", () => {
     expect(isWorkspaceFlowPath("/workspaces")).toBe(true);
     expect(isWorkspaceFlowPath("/workspaces/credentials")).toBe(true);
     expect(isWorkspaceFlowPath("/workspaces/settings")).toBe(true);
-    for (const path of ["/", "/login", "/account", "/workspaces-old", "/workspacesx/y", "/api/workspaces"]) {
+    expect(isWorkspaceFlowPath("/credentials")).toBe(true);
+    for (const path of ["/", "/login", "/account", "/workspaces-old", "/workspacesx/y", "/api/workspaces", "/credentials-old", "/credentials/child"]) {
       expect(isWorkspaceFlowPath(path)).toBe(false);
     }
+  });
+
+  it("only offers historical navigation for an exact and present active workspace with a server binding", () => {
+    const workspaces = [{ id: A }, { id: B }];
+    expect(offersLegacyNavigation(workspaces, A, A)).toBe(true);
+    expect(offersLegacyNavigation(workspaces, B, A)).toBe(false);
+    expect(offersLegacyNavigation(workspaces, A, null)).toBe(false);
+    expect(offersLegacyNavigation(workspaces, null, null)).toBe(false);
+    expect(offersLegacyNavigation([], A, A)).toBe(false);
   });
 });
 
@@ -227,7 +241,7 @@ describe("switchDestination", () => {
 
   describe("inside the workspace flow", () => {
     it("stays on the same page for any workspace", () => {
-      for (const pathname of ["/workspaces", "/workspaces/credentials"]) {
+      for (const pathname of ["/workspaces", CREDENTIALS_PAGE_HREF, OLD_CREDENTIALS_PAGE_HREF]) {
         expect(go(pathname, A)).toBeNull();
         expect(go(pathname, B)).toBeNull();
       }
@@ -236,7 +250,7 @@ describe("switchDestination", () => {
 
   it("only ever answers with a fixed path: nothing of the id or the URL is interpolated", () => {
     const all = new Set<string | null>();
-    for (const pathname of ["/dashboard", "/account", "/workspaces", "/workspaces/credentials", "/workspaces/settings"]) {
+    for (const pathname of ["/dashboard", "/account", "/workspaces", CREDENTIALS_PAGE_HREF, "/workspaces/settings"]) {
       for (const target of [A, B, "../../evil", "https://evil.test"]) all.add(go(pathname, target));
     }
     for (const destination of all) expect([null, "/workspaces", "/workspaces/settings", "/account"]).toContain(destination);

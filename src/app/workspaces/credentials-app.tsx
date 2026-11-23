@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { WorkspaceSummary } from "@/components/workspaces/workspace-model";
 import { CREDENTIALS_PAGE_HREF, settingsHref } from "@/components/workspaces/workspace-navigation";
 import { WorkspaceCredentials } from "./workspace-credentials";
@@ -9,7 +10,7 @@ import { WorkspaceList } from "./workspace-list";
 export type CredentialsAppProps = {
   workspaces: WorkspaceSummary[];
   activeWorkspaceId: string | null;
-  /** The workspace the server linked to the existing history. Only decides where «Settings» points. */
+  /** The workspace the server linked to the existing history. */
   legacyWorkspaceId?: string | null;
 };
 
@@ -18,7 +19,7 @@ const TEXT_LINK = "font-medium text-foreground underline underline-offset-4 outl
 const noop = () => {};
 
 /**
- * Client half of `/workspaces/credentials`: the credentials form of the ACTIVE workspace and nothing
+ * Client half of `/credentials`: the credentials form of the ACTIVE workspace and nothing
  * else (no logo, no list of accounts). Without an active workspace it asks to choose or create one
  * instead of showing a form.
  *
@@ -59,9 +60,9 @@ function CredentialsBody({
         {active ? (
           <p data-slot="credentials-intro" className="text-sm text-muted-foreground">
             Las credenciales de este espacio de trabajo. Para conectar cuentas con ellas, andá a{" "}
-            <a href={settingsHref(active.id, legacyWorkspaceId)} className={TEXT_LINK}>
+            <Link href={settingsHref(active.id, legacyWorkspaceId)} prefetch={false} className={TEXT_LINK}>
               Settings
-            </a>
+            </Link>
             .
           </p>
         ) : (

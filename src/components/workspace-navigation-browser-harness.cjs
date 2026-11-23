@@ -27,14 +27,15 @@ const WORKSPACES = [A, B, C].map((id) => ({ id, name: NAMES[id], logoUrl: null }
 
 // Independent oracle, spelled out on purpose (not imported from the app).
 const LEGACY_PAGES = ["/dashboard", "/content", "/scripts", "/calendar", "/audience", "/agents", "/account"];
-const SCREENS = { "/workspaces": "overview", "/workspaces/credentials": "credentials", "/workspaces/settings": "settings" };
+const SCREENS = { "/workspaces": "overview", "/credentials": "credentials", "/workspaces/settings": "settings" };
+const LEGACY_NAV = [["/dashboard", "Dashboard"], ["/content", "Biblioteca"], ["/calendar", "Calendario"], ["/scripts", "Guiones"], ["/audience", "Público"], ["/agents", "Agentes"], ["/workspaces", "Espacios de trabajo"], ["/credentials", "Credenciales"], ["/account", "Settings"]];
 const KEYS = [
   "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET", "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_USER_ID",
   "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET",
   "OPENROUTER_API_KEY_ANALYSIS", "OPENROUTER_API_KEY_TRANSCRIPTION",
 ];
 const FAKE_TYPED = "FAKE-TYPED-VALUE-001";
-// The API only (the page documents `/workspaces/credentials` and `/workspaces/settings` have similar tails).
+// The API only, not the page documents.
 const API_CREDENTIALS = /^\/api\/workspaces\/[^/]+\/credentials$/;
 const API_CONNECTIONS = /^\/api\/workspaces\/[^/]+\/connections$/;
 
@@ -56,10 +57,11 @@ export function Harness({ config }) {
   }
   useEffect(() => { window.__hydrated = true; }, []);
   const common = { workspaces: data.workspaces, activeWorkspaceId: data.active, legacyWorkspaceId: data.legacy };
-  if (config.screen === "overview") return <WorkspacesApp {...common} />;
-  if (config.screen === "credentials") return <CredentialsApp {...common} />;
-  if (config.screen === "settings") return <SettingsApp {...common} callback={config.callback} />;
-  return <AppShell><p data-slot="legacy-content">{config.legacyText}</p></AppShell>;
+  const body = config.screen === "overview" ? <WorkspacesApp {...common} />
+    : config.screen === "credentials" ? <CredentialsApp {...common} />
+    : config.screen === "settings" ? <SettingsApp {...common} callback={config.callback} />
+    : <p data-slot="legacy-content">{config.legacyText}</p>;
+  return <AppShell>{body}</AppShell>;
 }
 `;
 const SERVER_ENTRY = `${COMMON}
@@ -91,8 +93,9 @@ const nextShims = {
              export const useRouter = () => router;
              export const usePathname = () => (typeof window !== "undefined" ? window.location.pathname : globalThis.__PATHNAME);
              export const useSearchParams = () => new URLSearchParams();`
-          : `import React from "react";
-             export default function Link({ href, children, prefetch, ...rest }) { return React.createElement("a", { href, ...rest }, children); }`,
+           : `import React from "react";
+             export const useLinkStatus = () => ({ pending: false });
+             export default function Link({ href, children, prefetch, ...rest }) { return React.createElement("a", { href, "data-fixture-prefetch": String(prefetch), ...rest }, children); }`,
     }));
   },
 };
@@ -361,16 +364,16 @@ async function eventually(check, label, timeout = 5000) {
     // ───────────────────────────── legacy chrome: dashboard ─────────────────────────────
 
     await test("desktop dashboard: the switcher takes the brand's place once the navigation is read (one GET), and the three destinations are separate links", async () => {
-      const e = await env({ path: "/dashboard" });
+      const e = await env({ path: "/dashboard", active: A });
       await eventually(async () => (await e.aside.locator('[data-slot="workspace-switcher"]').count()) === 1, "switcher in the sidebar");
       assert.equal(await e.aside.locator('[data-slot="brand"]').count(), 0, "the brand is gone once the switcher is there");
-      assert.equal(await e.aside.locator('[data-slot="workspace-switcher"]').getAttribute("aria-label"), "Espacio de trabajo: Marca B");
+      assert.equal(await e.aside.locator('[data-slot="workspace-switcher"]').getAttribute("aria-label"), "Espacio de trabajo: AI Growth");
       assert.equal(e.requests("GET", /^\/api\/workspaces\/navigation$/).length, 1, "the navigation is read once");
 
       const nav = e.aside.locator("nav");
       assert.deepEqual(
         await nav.locator("a").evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.textContent.trim()])),
-        [["/dashboard", "Dashboard"], ["/content", "Biblioteca"], ["/calendar", "Calendario"], ["/scripts", "Guiones"], ["/audience", "Público"], ["/agents", "Agentes"], ["/workspaces", "Espacios de trabajo"], ["/workspaces/credentials", "Credenciales"], ["/account", "Settings"]],
+        LEGACY_NAV,
       );
       assert.equal(await nav.locator('[aria-current="page"]').count(), 1);
       assert.equal(await nav.locator('[aria-current="page"]').getAttribute("href"), "/dashboard");
@@ -383,7 +386,7 @@ async function eventually(check, label, timeout = 5000) {
       noLeakTo(e, /^\/api\/workspaces\/[^/]+\/(connections|credentials)$/);
       assert.equal(await e.connectLinks(), 0, "no connect action on the dashboard");
       const prefetched = await e.page.evaluate(() => window.__prefetched || []);
-      assert.equal(prefetched.some((href) => href.startsWith("/workspaces")), false, `nothing of /workspaces* prefetched: ${JSON.stringify(prefetched)}`);
+      assert.equal(prefetched.some((href) => href.startsWith("/workspaces") || href === "/credentials"), false, `no workspace routes prefetched: ${JSON.stringify(prefetched)}`);
       await shot(e, "desktop-dashboard");
       assert.deepEqual(e.problems, []);
       await e.close();
@@ -448,7 +451,7 @@ async function eventually(check, label, timeout = 5000) {
       assert.equal(await slow.header.locator('[data-slot="header-brand"]').count(), 1);
       assert.equal(await slow.page.locator('[data-slot="workspace-switch-error"]').count(), 0);
       // Not blocked: a destination can be opened before the answer ever arrives.
-      await Promise.all([slow.page.waitForURL(`${ORIGIN}/workspaces/credentials`), slow.aside.getByRole("link", { name: "Credenciales" }).click()]);
+      await Promise.all([slow.page.waitForURL(`${ORIGIN}/credentials`), slow.aside.getByRole("link", { name: "Credenciales" }).click()]);
       slow.state.holds.navigation.release();
       assert.deepEqual(slow.problems, []);
       await slow.close();
@@ -483,7 +486,12 @@ async function eventually(check, label, timeout = 5000) {
       await headerSwitcher.click();
       await e.page.getByRole("menuitemradio", { name: "Marca C", exact: true }).waitFor();
       await Promise.all([e.page.waitForURL(`${ORIGIN}/workspaces`), e.page.getByRole("menuitemradio", { name: "Marca C", exact: true }).click()]);
+      await e.ready();
       assert.equal(e.state.active, C);
+      assert.equal(await e.aside.evaluate((node) => node.inert), true);
+      assert.equal(await headerSwitcher.isVisible(), true);
+      await e.page.getByRole("button", { name: "Mostrar navegación" }).click();
+      assert.equal(await e.aside.evaluate((node) => node.inert), false);
       assert.deepEqual(e.problems, []);
       await e.close();
     });
@@ -497,8 +505,8 @@ async function eventually(check, label, timeout = 5000) {
         await e.page.keyboard.press("Tab");
         seen.push(await e.page.evaluate(() => document.activeElement.getAttribute("href")));
       }
-      for (const href of ["/workspaces", "/workspaces/credentials", "/account"]) assert.equal(seen.includes(href), true, `Tab reaches ${href}: ${JSON.stringify(seen)}`);
-      assert.equal(seen.indexOf("/workspaces") < seen.indexOf("/workspaces/credentials") && seen.indexOf("/workspaces/credentials") < seen.indexOf("/account"), true, "in visual order");
+      for (const href of ["/workspaces", "/credentials", "/account"]) assert.equal(seen.includes(href), true, `Tab reaches ${href}: ${JSON.stringify(seen)}`);
+      assert.equal(seen.indexOf("/workspaces") < seen.indexOf("/credentials") && seen.indexOf("/credentials") < seen.indexOf("/account"), true, "in visual order");
       await e.aside.getByRole("link", { name: "Credenciales" }).focus();
       await e.page.keyboard.press("Shift+Tab");
       await e.page.keyboard.press("Tab");
@@ -520,12 +528,41 @@ async function eventually(check, label, timeout = 5000) {
 
     // ───────────────────────────── workspace flow: three separate screens ─────────────────────────────
 
+    await test("AI Growth: Dashboard and Guiones lead to the same chrome on /credentials and /workspaces, on desktop and mobile", async () => {
+      for (const [start, viewport] of [["/dashboard", { width: 1280, height: 800 }], ["/scripts", { width: 375, height: 667 }]]) {
+        const e = await env({ path: start, viewport, active: A });
+        await eventually(async () => (await e.switcher().getAttribute("aria-label")) === "Espacio de trabajo: AI Growth", "AI Growth switcher");
+        const sidebar = () => hrefsOf(e.aside.locator("nav a"));
+        const bottom = () => hrefsOf(e.page.locator('nav[aria-label="Navegación móvil"] a'));
+        const baselineSidebar = await sidebar();
+        const baselineBottom = await bottom();
+        assert.deepEqual(baselineSidebar, LEGACY_NAV.map(([href]) => href));
+        assert.equal(baselineBottom.length, 7);
+        const destinations = viewport.width > 1024 ? e.aside : e.header;
+        for (const [label, href] of [["Credenciales", "/credentials"], ["Espacios de trabajo", "/workspaces"]]) {
+          const link = destinations.getByRole("link", { name: label });
+          assert.equal(await link.getAttribute("href"), href);
+          assert.equal(await link.getAttribute("data-fixture-prefetch"), "false");
+          await Promise.all([e.page.waitForURL(`${ORIGIN}${href}`), link.click()]);
+          await e.ready();
+          assert.deepEqual(await sidebar(), baselineSidebar);
+          assert.deepEqual(await bottom(), baselineBottom);
+          assert.equal(await e.aside.count(), 1);
+          assert.equal(await e.main.count(), 1);
+          assert.equal(e.pageRequests("GET", /^\/api\/workspaces\/navigation$/).length, 0);
+          assert.equal(await e.switcher().getAttribute("aria-label"), "Espacio de trabajo: AI Growth");
+        }
+        assert.deepEqual(e.problems, []);
+        await e.close();
+      }
+    });
+
     await test("desktop: Espacios de trabajo, Credenciales and Settings are three different pages; each mounts only its own sections and makes only its own requests", async () => {
       const e = await env({ path: "/workspaces", active: B });
       const sidebarLinks = async () => e.aside.locator("nav a").evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.textContent.trim(), node.getAttribute("aria-current")]));
 
       // 1) Overview: management only.
-      assert.deepEqual(await sidebarLinks(), [["/workspaces", "Espacios de trabajo", "page"], ["/workspaces/credentials", "Credenciales", null], ["/workspaces/settings", "Settings", null]]);
+      assert.deepEqual(await sidebarLinks(), [["/workspaces", "Espacios de trabajo", "page"], ["/credentials", "Credenciales", null], ["/workspaces/settings", "Settings", null]]);
       assert.equal(await e.h1.innerText(), "Marca B");
       assert.equal(await e.page.locator("h2").evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())).then((all) => all.join("|")), "Logo|Tus espacios de trabajo");
       await expectScreen(e, "overview");
@@ -534,10 +571,10 @@ async function eventually(check, label, timeout = 5000) {
       await shot(e, "desktop-overview");
 
       // 2) Credentials: only the form of the active workspace.
-      await Promise.all([e.page.waitForURL(`${ORIGIN}/workspaces/credentials`), e.aside.getByRole("link", { name: "Credenciales" }).click()]);
+      await Promise.all([e.page.waitForURL(`${ORIGIN}/credentials`), e.aside.getByRole("link", { name: "Credenciales" }).click()]);
       await e.ready();
       await e.page.locator('[data-slot="workspace-credentials"] form').waitFor();
-      assert.deepEqual(await sidebarLinks(), [["/workspaces", "Espacios de trabajo", null], ["/workspaces/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]]);
+      assert.deepEqual(await sidebarLinks(), [["/workspaces", "Espacios de trabajo", null], ["/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]]);
       assert.equal(await e.h1.innerText(), "Marca B");
       await expectScreen(e, "credentials");
       assert.deepEqual(e.pageRequests("GET", API_CREDENTIALS).map((entry) => entry.path), [`/api/workspaces/${B}/credentials`]);
@@ -550,7 +587,7 @@ async function eventually(check, label, timeout = 5000) {
       await e.ready();
       await e.page.locator('[data-slot="workspace-connections"]').waitFor();
       await eventually(async () => (await e.connectLinks()) > 0, "connect actions are there");
-      assert.deepEqual(await sidebarLinks(), [["/workspaces", "Espacios de trabajo", null], ["/workspaces/credentials", "Credenciales", null], ["/workspaces/settings", "Settings", "page"]]);
+      assert.deepEqual(await sidebarLinks(), [["/workspaces", "Espacios de trabajo", null], ["/credentials", "Credenciales", null], ["/workspaces/settings", "Settings", "page"]]);
       assert.equal(await e.h1.innerText(), "Marca B");
       await expectScreen(e, "settings");
       assert.deepEqual(
@@ -570,19 +607,19 @@ async function eventually(check, label, timeout = 5000) {
       await e.close();
     });
 
-    await test("the workspace flow uses plain anchors for its three destinations: nothing is prefetched and no router navigation happens", async () => {
+    await test("the workspace flow does not prefetch its three destinations", async () => {
       const e = await env({ path: "/workspaces", active: B });
       await e.page.waitForTimeout(250);
       assert.equal((await e.page.evaluate(() => window.__prefetched || [])).length, 0, "no router prefetch");
       assert.equal(await e.page.evaluate(() => (window.__pushed || []).length), 0);
       await Promise.all([e.page.waitForURL(`${ORIGIN}/workspaces/settings`), e.aside.getByRole("link", { name: "Settings" }).click()]);
-      assert.equal(e.requests("GET", /^\/workspaces\/credentials$/).length, 0, "the credentials page was never requested ahead of time");
+      assert.equal(e.requests("GET", /^\/credentials$/).length, 0, "the credentials page was never requested ahead of time");
       assert.deepEqual(e.problems, []);
       await e.close();
     });
 
     await test("credentials: switching workspace stays on the page, loads only the new workspace's state, and nothing typed travels", async () => {
-      const e = await env({ path: "/workspaces/credentials", active: B, configured: { [B]: ["TIKTOK_CLIENT_KEY"], [C]: [] } });
+      const e = await env({ path: "/credentials", active: B, configured: { [B]: ["TIKTOK_CLIENT_KEY"], [C]: [] } });
       const section = e.page.locator('[data-slot="workspace-credentials"]');
       await section.locator("form").waitFor();
       assert.equal(await section.getByText("Guardada", { exact: true }).count(), 1, "B has one saved key");
@@ -591,7 +628,7 @@ async function eventually(check, label, timeout = 5000) {
       await e.switchTo("Marca C");
       await eventually(async () => (await e.h1.innerText()) === "Marca C", "C is active");
       await section.locator("form").waitFor();
-      assert.equal(e.pathname(), "/workspaces/credentials", "same page for any workspace");
+      assert.equal(e.pathname(), "/credentials", "same page for any workspace");
       assert.equal(await section.getByText("Guardada", { exact: true }).count(), 0, "C's own state");
       assert.equal(await e.page.getByLabel("Client ID de Instagram", { exact: true }).inputValue(), "", "the typed value stayed behind");
       assert.deepEqual(e.requests("GET", API_CREDENTIALS).map((entry) => entry.path), [`/api/workspaces/${B}/credentials`, `/api/workspaces/${C}/credentials`]);
@@ -633,7 +670,7 @@ async function eventually(check, label, timeout = 5000) {
       const e = await env({ path: "/workspaces", active: A });
       assert.deepEqual(
         await e.aside.locator("nav a").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))),
-        ["/workspaces", "/workspaces/credentials", "/account"],
+        LEGACY_NAV.map(([href]) => href),
       );
       assert.equal(await e.page.locator('[data-slot="legacy-history"]').count(), 1);
       const history = await e.page.locator('[data-slot="legacy-link"]').evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.textContent.trim()]));
@@ -641,7 +678,7 @@ async function eventually(check, label, timeout = 5000) {
       const text = await e.main.innerText();
       assert.equal(/Cuentas anteriores|Cuentas conectadas|cuentas que conectaste antes/.test(text), false, "no duplicated-accounts note, no native list");
       await expectScreen(e, "overview");
-      await Promise.all([e.page.waitForURL(`${ORIGIN}/workspaces/credentials`), e.aside.getByRole("link", { name: "Credenciales" }).click()]);
+      await Promise.all([e.page.waitForURL(`${ORIGIN}/credentials`), e.aside.getByRole("link", { name: "Credenciales" }).click()]);
       await e.ready();
       await e.page.locator('[data-slot="workspace-credentials"] form').waitFor();
       assert.equal(await e.h1.innerText(), "AI Growth");
@@ -677,7 +714,7 @@ async function eventually(check, label, timeout = 5000) {
     });
 
     await test("no active workspace: Credenciales and Settings ask to choose or create one, with the same picker, and request nothing", async () => {
-      for (const screen of ["/workspaces/credentials", "/workspaces/settings"]) {
+      for (const screen of ["/credentials", "/workspaces/settings"]) {
         const e = await env({ path: screen, active: null, legacy: null });
         assert.equal(await e.h1.innerText(), "Elegí un espacio de trabajo");
         assert.equal(await e.page.locator('[data-slot="workspace-credentials"], [data-slot="workspace-connections"]').count(), 0);
@@ -699,7 +736,7 @@ async function eventually(check, label, timeout = 5000) {
       const e = await env({ path: "/dashboard", goto: true });
       await eventually(async () => (await e.switcher().getAttribute("aria-label")) !== null, "dashboard ready");
       await e.page.goto(`${ORIGIN}/workspaces#workspace-credentials-heading`);
-      await eventually(async () => e.pathname() === "/workspaces/credentials", "forwarded to the credentials page");
+      await eventually(async () => e.pathname() === "/credentials", "forwarded to the credentials page");
       await e.ready();
       assert.equal(new URL(e.page.url()).hash, "", "the old anchor is gone");
       await e.page.locator('[data-slot="workspace-credentials"] form').waitFor();
@@ -732,7 +769,7 @@ async function eventually(check, label, timeout = 5000) {
       const shortcuts = e.header.locator('[data-slot="workspace-shortcut"]');
       assert.deepEqual(
         await shortcuts.evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.getAttribute("aria-label")])),
-        [["/workspaces", "Espacios de trabajo"], ["/workspaces/credentials", "Credenciales"]],
+        [["/workspaces", "Espacios de trabajo"], ["/credentials", "Credenciales"]],
       );
       // Everything in the header is inside the viewport, and every target is at least 40px.
       const boxes = await e.header.locator("a, button").evaluateAll((nodes) => nodes.filter((node) => node.getClientRects().length > 0).map((node) => {
@@ -741,7 +778,7 @@ async function eventually(check, label, timeout = 5000) {
       }));
       assert.equal(boxes.length >= 5, true, `switcher, two shortcuts, theme and account: ${JSON.stringify(boxes)}`);
       for (const box of boxes) assert.equal(box.left >= 0 && box.right <= 375 && box.width >= 32 && box.height >= 32, true, `header control inside 375px: ${JSON.stringify(box)}`);
-      for (const href of ["/workspaces", "/workspaces/credentials"]) {
+      for (const href of ["/workspaces", "/credentials"]) {
         const box = await e.header.locator(`a[href="${href}"]`).boundingBox();
         assert.equal(box.width >= 40 && box.height >= 40, true, `${href} is touch-sized: ${JSON.stringify(box)}`);
       }
@@ -763,7 +800,7 @@ async function eventually(check, label, timeout = 5000) {
       const e = await env({ viewport: { width: 375, height: 667 }, path: "/workspaces", active: B });
       assert.equal(await e.aside.isVisible(), false);
       const shortcuts = () => e.header.locator('[data-slot="workspace-shortcut"]').evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.getAttribute("aria-label"), node.getAttribute("aria-current")]));
-      assert.deepEqual(await shortcuts(), [["/workspaces", "Espacios de trabajo", "page"], ["/workspaces/credentials", "Credenciales", null], ["/workspaces/settings", "Settings", null]]);
+      assert.deepEqual(await shortcuts(), [["/workspaces", "Espacios de trabajo", "page"], ["/credentials", "Credenciales", null], ["/workspaces/settings", "Settings", null]]);
       const boxes = await e.header.locator("a, button").evaluateAll((nodes) => nodes.filter((node) => node.getClientRects().length > 0).map((node) => {
         const box = node.getBoundingClientRect();
         return { label: node.getAttribute("aria-label") || node.textContent.trim(), left: Math.round(box.left), right: Math.round(box.right), height: Math.round(box.height) };
@@ -775,10 +812,10 @@ async function eventually(check, label, timeout = 5000) {
       await expectScreen(e, "overview");
       await shot(e, "mobile-overview");
 
-      await Promise.all([e.page.waitForURL(`${ORIGIN}/workspaces/credentials`), e.header.getByRole("link", { name: "Credenciales" }).click()]);
+      await Promise.all([e.page.waitForURL(`${ORIGIN}/credentials`), e.header.getByRole("link", { name: "Credenciales" }).click()]);
       await e.ready();
       await e.page.locator('[data-slot="workspace-credentials"] form').waitFor();
-      assert.deepEqual(await shortcuts(), [["/workspaces", "Espacios de trabajo", null], ["/workspaces/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]]);
+      assert.deepEqual(await shortcuts(), [["/workspaces", "Espacios de trabajo", null], ["/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]]);
       await expectScreen(e, "credentials");
       const credentials = await e.page.evaluate(() => {
         const main = document.querySelector("main");

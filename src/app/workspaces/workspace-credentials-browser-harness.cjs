@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ORIGIN = "http://workspaces.test";
-const PAGE_URL = `${ORIGIN}/workspaces/credentials`;
+const PAGE_URL = `${ORIGIN}/credentials`;
 const src = path.resolve(__dirname, "../../");
 const shots = process.env.WORKSPACES_HARNESS_SCREENSHOTS;
 
@@ -93,9 +93,10 @@ const nextShims = {
         args.path === "next/navigation"
           ? `const router = { refresh: () => window.__refresh && window.__refresh(), push() {}, replace() {}, prefetch() {} };
              export const useRouter = () => router;
-             export const usePathname = () => "/workspaces/credentials";
+             export const usePathname = () => "/credentials";
              export const useSearchParams = () => new URLSearchParams();`
-          : `import React from "react";
+           : `import React from "react";
+             export const useLinkStatus = () => ({ pending: false });
              export default function Link({ href, children, prefetch, ...rest }) { return React.createElement("a", { href, ...rest }, children); }`,
     }));
   },
@@ -281,7 +282,7 @@ async function eventually(check, label, timeout = 4000) {
       e.saved = () => e.section.getByText("Guardada", { exact: true }).count();
       e.unsaved = () => e.section.getByText("No guardada", { exact: true }).count();
       e.form = () => e.section.locator("form").waitFor();
-      // API calls only: the page itself is `/workspaces/credentials`, whose tail would match the same patterns.
+      // API calls only, not the page request.
       e.requests = (method, pattern) => api.log.filter((entry) => entry.method === method && entry.path.startsWith("/api/") && pattern.test(entry.path));
       /**
        * Same action the user takes; the shim's router.refresh() then applies `id` as the server data would. This page has no list
@@ -350,7 +351,7 @@ async function eventually(check, label, timeout = 4000) {
       assert.equal(await e.page.locator("aside").isVisible(), true);
       assert.deepEqual(
         await e.navLinks.evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.textContent.trim(), node.getAttribute("aria-current")])),
-        [["/workspaces", "Espacios de trabajo", null], ["/workspaces/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]],
+        [["/workspaces", "Espacios de trabajo", null], ["/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]],
       );
       assert.equal(await e.shortcuts.first().isVisible(), false, "the header shortcuts are for small screens");
       assert.equal(await e.page.locator('aside [data-slot="account-menu-trigger"]').isVisible(), true, "the account menu stays in the sidebar footer");
@@ -380,7 +381,7 @@ async function eventually(check, label, timeout = 4000) {
       assert.equal(await e.shortcuts.first().isVisible(), true);
       assert.deepEqual(
         await e.shortcuts.evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.getAttribute("aria-label"), node.getAttribute("aria-current")])),
-        [["/workspaces", "Espacios de trabajo", null], ["/workspaces/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]],
+        [["/workspaces", "Espacios de trabajo", null], ["/credentials", "Credenciales", "page"], ["/workspaces/settings", "Settings", null]],
       );
       for (const box of await e.shortcuts.evaluateAll((nodes) => nodes.map((node) => { const r = node.getBoundingClientRect(); return { x: r.x, width: r.width, height: r.height }; }))) {
         assert.equal(box.height >= 40 && box.x >= 0 && box.x + box.width <= 375, true, `shortcut must be visible and touch-sized: ${JSON.stringify(box)}`);

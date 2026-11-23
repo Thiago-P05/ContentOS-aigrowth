@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 const loader = vi.hoisted(() => ({ loadWorkspacesPage: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/workspaces/credentials",
+  usePathname: () => "/credentials",
   useRouter: () => ({ refresh: () => {}, replace: () => {}, push: () => {}, prefetch: () => {} }),
 }));
 vi.mock("@/lib/theme", () => ({
@@ -12,7 +12,7 @@ vi.mock("@/lib/theme", () => ({
 }));
 vi.mock("./workspaces-data", () => loader);
 
-import WorkspaceCredentialsPage from "./credentials/page";
+import WorkspaceCredentialsPage from "../credentials/page";
 import { CredentialsApp } from "./credentials-app";
 import { WorkspacesView } from "./workspaces-view";
 
@@ -67,20 +67,20 @@ describe("CredentialsApp: the form of the active workspace", () => {
   it("marks only Credenciales as the current page, and keeps the other two destinations separate", () => {
     const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
     const links = [...nav.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
-    expect(links.map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
+    expect(links.map((match) => match[1])).toEqual(["/workspaces", "/credentials", "/workspaces/settings"]);
     expect(count(nav, "aria-current")).toBe(1);
     expect(links[1][0]).toContain('aria-current="page"');
   });
 
   it("points to Settings from the intro, to connect accounts, with the native page for a native workspace", () => {
     const intro = main.slice(main.indexOf('data-slot="credentials-intro"'));
-    expect(intro.slice(0, intro.indexOf("</p>"))).toMatch(/Para conectar cuentas con ellas, andá a <a href="\/workspaces\/settings"[^>]*>Settings<\/a>\./);
+    expect(intro.slice(0, intro.indexOf("</p>"))).toMatch(/Para conectar cuentas con ellas, andá a <a [^>]*href="\/workspaces\/settings"[^>]*>Settings<\/a>\./);
   });
 
   it("points that same link at /account when the active workspace is the one that owns the history", () => {
     const linked = render({ legacyWorkspaceId: A });
     const intro = linked.slice(linked.indexOf('data-slot="credentials-intro"'));
-    expect(intro.slice(0, intro.indexOf("</p>"))).toContain('<a href="/account"');
+    expect(intro.slice(0, intro.indexOf("</p>"))).toMatch(/<a [^>]*href="\/account"[^>]*>Settings<\/a>/);
     // Credentials of that workspace are still its own: the form is there.
     expect(count(linked, 'data-slot="workspace-credentials"')).toBe(1);
     // …and none of the history access is, which belongs to the overview.

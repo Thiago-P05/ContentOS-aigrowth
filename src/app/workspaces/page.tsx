@@ -12,7 +12,7 @@ export const metadata: Metadata = {
  * caller's own workspaces.
  *
  * This page is only about managing the workspace (logo, history access, list):
- * credentials are `/workspaces/credentials` and accounts are `/workspaces/settings`,
+ * credentials are `/credentials` and accounts are `/workspaces/settings`,
  * which is where an OAuth return lands. The URL is not read here at all.
  */
 export default async function WorkspacesPage() {

@@ -99,7 +99,7 @@ describe("WorkspacesApp: active workspace", () => {
   it("offers three separate destinations in the navigation, only the current page marked, and never a legacy section", () => {
     const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
     const links = [...nav.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
-    expect(links.map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
+    expect(links.map((match) => match[1])).toEqual(["/workspaces", "/credentials", "/workspaces/settings"]);
     expect([...nav.matchAll(/<span>([^<]+)<\/span>/g)].map((match) => match[1])).toEqual(["Espacios de trabajo", "Credenciales", "Settings"]);
     // Exact current page: only «Espacios de trabajo», and no in-page anchor is current.
     expect(count(nav, "aria-current")).toBe(1);
@@ -108,7 +108,7 @@ describe("WorkspacesApp: active workspace", () => {
     expectNoLegacyLinks(html);
   });
 
-  it("uses plain anchors for them: no router link, so nothing is prefetched", () => {
+  it("renders links for them, not buttons", () => {
     const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
     for (const [tag] of nav.matchAll(/<a [^>]*>/g)) {
       expect(tag).toContain('data-slot="workspace-nav-link"');
@@ -119,7 +119,7 @@ describe("WorkspacesApp: active workspace", () => {
   it("gives small screens the same three destinations as labelled icon shortcuts in the header, not a page button", () => {
     const shortcuts = header.slice(header.indexOf('data-slot="workspace-shortcuts"'));
     const tags = [...shortcuts.matchAll(/<a [^>]*>/g)].map((match) => match[0]);
-    expect(tags.map((tag) => tag.match(/href="([^"]+)"/)?.[1])).toEqual(["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
+    expect(tags.map((tag) => tag.match(/href="([^"]+)"/)?.[1])).toEqual(["/workspaces", "/credentials", "/workspaces/settings"]);
     expect(tags.map((tag) => tag.match(/aria-label="([^"]+)"/)?.[1])).toEqual(["Espacios de trabajo", "Credenciales", "Settings"]);
     expect(count(shortcuts.slice(0, shortcuts.indexOf("</nav>")), "aria-current")).toBe(1);
     expect(header.slice(0, header.indexOf('data-slot="workspace-shortcuts"'))).toContain("lg:hidden");
@@ -398,25 +398,26 @@ describe("WorkspacesApp: history of the workspace linked to the existing data", 
       expect(html).not.toContain("no se copiaron cuentas");
     });
 
-    it("points Settings at /account in the navigation and the shortcuts (not at the native page), the other two stay separate", () => {
+    it("points Settings at /account in the sidebar and mobile tabs; the other two stay separate", () => {
       const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
-      expect([...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/account"]);
+      expect([...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]).slice(-3)).toEqual(["/workspaces", "/credentials", "/account"]);
       const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-      expect([...header.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/workspaces", "/workspaces/credentials", "/account"]);
+      expect([...header.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/workspaces", "/credentials"]);
+      expect(html.slice(html.lastIndexOf('<nav class="fixed'))).toContain('href="/account"');
       expect(html).not.toContain('href="/workspaces/settings"');
       // Still only one page is the current one.
       expect(count(nav, "aria-current")).toBe(1);
     });
 
-    it("keeps the sidebar, the header and the account menu workspace-scoped: no history link outside the page body but Settings", () => {
+    it("keeps the full historical sidebar for the linked workspace", () => {
       const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
       const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
       for (const href of legacyHrefs.filter((candidate) => candidate !== "/account")) {
-        expect(sidebar).not.toContain(`href="${href}"`);
+        expect(sidebar).toContain(`href="${href}"`);
         expect(header).not.toContain(`href="${href}"`);
       }
       const nav = sidebar.slice(sidebar.indexOf("<nav"), sidebar.indexOf("</nav>"));
-      expect(count(nav, "<a ")).toBe(3);
+      expect(count(nav, "<a ")).toBe(9);
       expect(count(html, "<aside")).toBe(1);
       expect(count(html, "<main")).toBe(1);
       expect(count(html, 'data-slot="account-menu-trigger"')).toBe(2);

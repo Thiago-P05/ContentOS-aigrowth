@@ -25,7 +25,7 @@ export type WorkspacesAppProps = {
 
 /**
  * Client half of `/workspaces`: managing the active workspace (logo, access to its history) and the
- * list. Credentials and social accounts are separate pages (`/workspaces/credentials`,
+ * list. Credentials and social accounts are separate pages (`/credentials`,
  * `/workspaces/settings`) and are not mounted here.
  */
 export function WorkspacesApp({ workspaces, activeWorkspaceId, legacyWorkspaceId = null }: WorkspacesAppProps) {

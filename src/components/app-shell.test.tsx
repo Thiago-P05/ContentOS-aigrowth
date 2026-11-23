@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 
 const nav = vi.hoisted(() => ({ pathname: "/dashboard", prefetch: undefined as unknown as (href: string) => void }));
 const hook = vi.hoisted(() => ({ override: null as null | (() => unknown) }));
@@ -16,7 +17,9 @@ vi.mock("@/lib/theme", () => ({
 // Server rendering skips effects. Running them inline lets the tests observe what AppShell prefetches and fetches.
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useEffect: (effect: () => void) => {
+  useEffect: (effect: () => void, deps?: unknown[]) => {
+    // The browser harness covers the overview's hash forwarding after hydration.
+    if (deps?.length === 1 && typeof deps[0] === "object" && deps[0] && "replace" in deps[0]) return;
     effect();
   },
 }));
@@ -31,6 +34,8 @@ vi.mock("@/components/workspaces/use-app-shell-workspaces", async (importOrigina
 });
 
 import { AppShell, isWorkspaceFlowPath } from "./app-shell";
+import { CredentialsApp } from "@/app/workspaces/credentials-app";
+import { WorkspacesApp } from "@/app/workspaces/workspaces-app";
 
 const LEGACY_HREFS = ["/dashboard", "/content", "/calendar", "/scripts", "/audience", "/agents", "/account"];
 const A = "11111111-1111-4111-8111-111111111111";
@@ -52,10 +57,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const shell = () =>
+const shell = (children: ReactNode = <p>contenido</p>) =>
   renderToStaticMarkup(
     <AppShell>
-      <p>contenido</p>
+      {children}
     </AppShell>,
   );
 
@@ -142,7 +147,7 @@ describe("AppShell workspace destinations (legacy chrome)", () => {
   it("adds «Espacios de trabajo» and «Credenciales» to the System section, as separate links ahead of Settings", () => {
     const sidebar = sidebarMarkup();
     const workspaces = tagOf(sidebar, /<a [^>]*href="\/workspaces"[^>]*>/);
-    const credentials = tagOf(sidebar, /<a [^>]*href="\/workspaces\/credentials"[^>]*>/);
+    const credentials = tagOf(sidebar, /<a [^>]*href="\/credentials"[^>]*>/);
     expect(workspaces).toContain('data-slot="workspace-nav-link"');
     expect(credentials).toContain('data-slot="workspace-nav-link"');
     expect(sidebar).toMatch(/data-nav="workspaces"[^>]*>.*?<span>Espacios de trabajo<\/span><\/a>/);
@@ -150,7 +155,7 @@ describe("AppShell workspace destinations (legacy chrome)", () => {
     const order = [
       sidebar.indexOf("System"),
       sidebar.indexOf('href="/workspaces"'),
-      sidebar.indexOf('href="/workspaces/credentials"'),
+      sidebar.indexOf('href="/credentials"'),
       sidebar.indexOf('href="/account"'),
     ];
     expect(order.every((index) => index > -1)).toBe(true);
@@ -166,18 +171,18 @@ describe("AppShell workspace destinations (legacy chrome)", () => {
     expect(sidebar).not.toContain('href="/workspaces/settings"');
   });
 
-  it("uses plain anchors for the workspace destinations (full navigation, no router link, nothing prefetched)", () => {
+  it("does not prefetch workspace destinations", () => {
     const html = shell();
     for (const slot of ["workspace-nav-link", "workspace-shortcut"]) {
       for (const [tag] of html.matchAll(new RegExp(`<a [^>]*data-slot="${slot}"[^>]*>`, "g"))) {
         expect(tag).not.toContain("data-prefetch");
-        expect(tag).toMatch(/href="\/workspaces(\/credentials)?"/);
+        expect(tag).toMatch(/href="\/(workspaces|credentials)"/);
       }
     }
     nav.prefetch = vi.fn();
     shell();
     expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces");
-    expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces/credentials");
+    expect(nav.prefetch).not.toHaveBeenCalledWith("/credentials");
     expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces/settings");
     expect(nav.prefetch).not.toHaveBeenCalledWith("/workspaces#workspace-credentials-heading");
   });
@@ -187,7 +192,7 @@ describe("AppShell workspace destinations (legacy chrome)", () => {
     expect(count(sidebar, 'aria-current="page"')).toBe(1);
     expect(tagOf(sidebar, /<a [^>]*href="\/dashboard"[^>]*>/)).toContain('aria-current="page"');
     expect(tagOf(sidebar, /<a [^>]*href="\/workspaces"[^>]*>/)).not.toContain("aria-current");
-    expect(tagOf(sidebar, /<a [^>]*href="\/workspaces\/credentials"[^>]*>/)).not.toContain("aria-current");
+    expect(tagOf(sidebar, /<a [^>]*href="\/credentials"[^>]*>/)).not.toContain("aria-current");
     expect(tagOf(sidebar, /<a [^>]*href="\/account"[^>]*>/)).not.toContain("aria-current");
   });
 
@@ -214,7 +219,7 @@ describe("AppShell workspace destinations (legacy chrome)", () => {
     const header = headerOf(shell());
     const shortcuts = header.slice(header.indexOf('data-slot="workspace-shortcuts"') - 40, header.indexOf("</nav>") + 6);
     const tags = [...shortcuts.matchAll(/<a [^>]*>/g)].map((match) => match[0]);
-    expect(tags.map((tag) => tag.match(/href="([^"]+)"/)?.[1])).toEqual(["/workspaces", "/workspaces/credentials"]);
+    expect(tags.map((tag) => tag.match(/href="([^"]+)"/)?.[1])).toEqual(["/workspaces", "/credentials"]);
     expect(tags.map((tag) => tag.match(/aria-label="([^"]+)"/)?.[1])).toEqual(["Espacios de trabajo", "Credenciales"]);
     expect(shortcuts).toContain("lg:hidden");
     for (const tag of tags) expect(tag).toContain("size-10");
@@ -255,7 +260,7 @@ describe("AppShell workspace switcher (legacy chrome)", () => {
       const html = shell();
       expect(html).toContain('data-slot="brand"');
       expect(html).not.toContain('data-slot="workspace-switcher"');
-      expect(html).toContain('href="/workspaces/credentials"');
+      expect(html).toContain('href="/credentials"');
       expect(html).toContain("contenido");
     }
   });
@@ -332,7 +337,7 @@ describe("AppShell reads the navigation once", () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it.each(["/login", "/workspaces", "/workspaces/credentials", "/workspaces/settings"])("does not ask for it on %s", (pathname) => {
+  it.each(["/login", "/workspaces", "/credentials", "/workspaces/credentials", "/workspaces/settings"])("does not ask for it on %s", (pathname) => {
     nav.pathname = pathname;
     shell();
     expect(navigationCalls()).toHaveLength(0);
@@ -356,7 +361,7 @@ describe("AppShell login", () => {
 });
 
 describe("AppShell in the workspace flow", () => {
-  it.each(["/workspaces", "/workspaces/credentials", "/workspaces/settings", "/workspaces/anything"])(
+  it.each(["/workspaces", "/credentials", "/workspaces/credentials", "/workspaces/settings", "/workspaces/anything"])(
     "renders only the page for %s: no second shell",
     (pathname) => {
       nav.pathname = pathname;
@@ -381,17 +386,68 @@ describe("AppShell in the workspace flow", () => {
     expect(nav.prefetch).not.toHaveBeenCalled();
   });
 
-  it.each(["/workspaces-old", "/workspacesx/y", "/api/workspaces"])("treats %s as legacy chrome", (pathname) => {
+  it.each(["/workspaces-old", "/workspacesx/y", "/api/workspaces", "/credentials/child", "/credentials-old"])("treats %s as legacy chrome", (pathname) => {
     nav.pathname = pathname;
 
     expect(shell()).toContain("<aside");
     expect(isWorkspaceFlowPath(pathname)).toBe(false);
   });
 
-  it("matches /workspaces and its children only", () => {
+  it("matches /workspaces and its children, plus exactly /credentials", () => {
     expect(isWorkspaceFlowPath("/workspaces")).toBe(true);
     expect(isWorkspaceFlowPath("/workspaces/abc")).toBe(true);
     expect(isWorkspaceFlowPath("/")).toBe(false);
     expect(isWorkspaceFlowPath("/login")).toBe(false);
+    expect(isWorkspaceFlowPath("/credentials")).toBe(true);
+  });
+});
+
+describe("AppChrome across the legacy and workspace surfaces", () => {
+  const stableHtml = (html: string) => html
+    .replace(/ id="radix-[^"]*"/g, "")
+    .replace(/ aria-current="page"/g, "")
+    .replaceAll("bg-surface-elevated text-foreground", "nav-color")
+    .replaceAll("text-muted-foreground hover:bg-surface-elevated hover:text-foreground", "nav-color")
+    .replaceAll("nav-color", "text-muted-foreground");
+
+  it("keeps AI Growth's sidebar, theme/account header and mobile tabs when moving from dashboard or guiones", () => {
+    const { navigation } = hookState();
+    const matches = (html: string) => [
+      tagOf(html, /<aside\b.*?<\/aside>/),
+      tagOf(html, /<header\b.*?<\/header>/),
+      tagOf(html, /<nav class="fixed.*?<\/nav>/),
+    ].map(stableHtml);
+    hook.override = () => hookState();
+    const baseline = matches(shell());
+    nav.pathname = "/scripts";
+    expect(matches(shell())).toEqual(baseline);
+    fetchMock.mockClear();
+    nav.prefetch = vi.fn();
+    for (const [pathname, Page] of [["/credentials", CredentialsApp], ["/workspaces", WorkspacesApp]] as const) {
+      nav.pathname = pathname;
+      const html = shell(<Page {...navigation} />);
+      expect(matches(html)).toEqual(baseline);
+      expect(count(html, "<aside")).toBe(1);
+      expect(count(html, "<main")).toBe(1);
+      expect(count(html, 'aria-label="Navegación principal"')).toBe(1);
+      expect(count(html, 'data-slot="account-menu-trigger"')).toBe(2);
+      expect(fetchMock.mock.calls.filter(([url]) => url === "/api/auth/profile")).toHaveLength(1);
+      expect(fetchMock.mock.calls.some(([url]) => url === NAVIGATION_URL)).toBe(false);
+      expect(nav.prefetch).not.toHaveBeenCalled();
+      fetchMock.mockClear();
+    }
+  });
+
+  it.each([
+    [B, A], [A, null], [null, null], ["missing", "missing"],
+  ])("filters all historical links when active=%s and linked=%s", (activeWorkspaceId, legacyWorkspaceId) => {
+    nav.pathname = "/credentials";
+    const { workspaces } = hookState().navigation;
+    const html = shell(<CredentialsApp {...{ workspaces, activeWorkspaceId, legacyWorkspaceId }} />);
+    for (const href of LEGACY_HREFS) expect(html).not.toContain(`href="${href}"`);
+    expect(html).toContain('href="/workspaces/settings"');
+    expect(html).toContain('aria-label="Ocultar navegación"');
+    expect(headerOf(html)).toContain('data-slot="workspace-shortcuts"');
+    expect(nav.prefetch).not.toHaveBeenCalled();
   });
 });

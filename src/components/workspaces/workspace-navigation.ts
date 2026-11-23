@@ -1,6 +1,6 @@
 /**
- * Pure model for the workspace navigation that is shared by the two chromes (the legacy `AppShell` and
- * the workspace flow's `WorkspaceShell`): where each destination lives, how the answer of
+ * Pure model for the navigation of the one app chrome (`AppChrome`, in `app-shell.tsx`), which the root
+ * `AppShell` and the workspace pages both render: where each destination lives, how the answer of
  * `GET /api/workspaces/navigation` is validated, and where a workspace switch should land.
  * No React, no DOM and no `server-only`, so it is safe to import from anywhere and easy to test.
  *
@@ -8,12 +8,17 @@
  *  - The answer is untrusted until parsed: ids must be UUIDs, the active and legacy ids must belong
  *    to the user's own list, and only `id`, `name` and `logoUrl` of each workspace are kept.
  *  - Nothing here reads the URL to decide which workspace is active. That is the server cookie.
+ *  - Nothing here derives a permission from the pathname either: whether the historical sections are
+ *    offered (`offersLegacyNavigation`) is decided from the server's own data, never from where the user is.
  */
 
 import type { WorkspaceSummary } from "./workspace-model";
 
 export const WORKSPACES_HREF = "/workspaces";
-export const CREDENTIALS_PAGE_HREF = "/workspaces/credentials";
+/** Canonical credentials page: top level, not inside `/workspaces`. */
+export const CREDENTIALS_PAGE_HREF = "/credentials";
+/** Where credentials used to live. Still answered, but only to forward to `CREDENTIALS_PAGE_HREF`. */
+export const OLD_CREDENTIALS_PAGE_HREF = "/workspaces/credentials";
 /** Settings of a workspace created in the app. */
 export const NATIVE_SETTINGS_HREF = "/workspaces/settings";
 /** Settings of the workspace that owns the pre-existing history (its three real connections live here). */
@@ -29,11 +34,12 @@ export function isOldCredentialsHash(hash: string) {
 }
 
 /**
- * The workspace flow (`/workspaces`) renders its own scoped chrome from each page, because users there
- * cannot open the legacy sections. Same match as the proxy.
+ * The workspace flow (`/workspaces`, `/workspaces/*` and `/credentials`) renders its own chrome from each
+ * page: only the page knows, server side, which workspace is active and whether it owns the history, so
+ * the root `AppShell` lets these paths through untouched. Same match as the proxy (`/credentials` exactly).
  */
 export function isWorkspaceFlowPath(pathname: string) {
-  return pathname === WORKSPACES_HREF || pathname.startsWith(`${WORKSPACES_HREF}/`);
+  return pathname === WORKSPACES_HREF || pathname.startsWith(`${WORKSPACES_HREF}/`) || pathname === CREDENTIALS_PAGE_HREF;
 }
 
 // ---------------------------------------------------------------------------
@@ -52,6 +58,22 @@ function isLegacyId(activeWorkspaceId: string | null | undefined, legacyWorkspac
     typeof legacyWorkspaceId === "string" &&
     activeWorkspaceId === legacyWorkspaceId
   );
+}
+
+/**
+ * Whether the chrome offers the historical sections (Dashboard, Biblioteca, … and `/account`): only when
+ * the ACTIVE workspace is in the user's own list and is exactly the one the server linked to the history.
+ * Any other workspace, no active one, or no link at all gets the same chrome without those routes.
+ * The inputs are the server's own data (list, cookie checked against the list, owner binding); the
+ * pathname, the query and any client flag play no part.
+ */
+export function offersLegacyNavigation(
+  workspaces: readonly { id: string }[],
+  activeWorkspaceId: string | null | undefined,
+  legacyWorkspaceId: string | null | undefined,
+) {
+  const active = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
+  return active !== undefined && isLegacyId(active.id, legacyWorkspaceId);
 }
 
 /** Settings for the active workspace: the existing page for the legacy one, the new page for the rest. */

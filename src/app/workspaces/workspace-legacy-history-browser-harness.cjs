@@ -33,6 +33,7 @@ const HISTORY = [
 ];
 const SECONDARY = [["/audience", "Público"], ["/agents", "Agentes"]];
 const LEGACY_PATHS = [...HISTORY.map(([, href]) => href), ...SECONDARY.map(([href]) => href)];
+const CHROME_HREFS = ["/dashboard", "/content", "/calendar", "/scripts", "/audience", "/agents", "/workspaces", "/credentials", "/account"];
 
 const COMMON = `
 import { useEffect, useState } from "react";
@@ -74,7 +75,8 @@ const nextShims = {
              export const useRouter = () => router;
              export const usePathname = () => "/workspaces";
              export const useSearchParams = () => new URLSearchParams();`
-          : `import React from "react";
+           : `import React from "react";
+             export const useLinkStatus = () => ({ pending: false });
              export default function Link({ href, children, prefetch, ...rest }) { return React.createElement("a", { href, ...rest }, children); }`,
     }));
   },
@@ -296,11 +298,8 @@ async function compileCss() {
       await e.page.waitForTimeout(250);
       assert.equal(e.requests(/\/(connections|credentials)$/).length, 0, "the overview reads neither accounts nor credentials");
 
-      // Sidebar and header stay workspace-scoped (the only legacy href in the chrome is Settings, with the history workspace active).
-      for (const href of LEGACY_PATHS.filter((candidate) => candidate !== "/account")) {
-        assert.equal(await e.page.locator(`aside a[href="${href}"], header a[href="${href}"]`).count(), 0, `${href} must not be in the chrome`);
-      }
-      assert.deepEqual(await e.page.locator("aside nav a").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))), ["/workspaces", "/workspaces/credentials", "/account"]);
+      // The linked workspace gets the same sidebar as the legacy screens.
+      assert.deepEqual(await e.page.locator("aside nav a").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))), CHROME_HREFS);
       assert.equal(await e.page.locator("h1").count(), 1);
       assert.equal(await e.page.locator("main").count(), 1);
       const o = await e.overflow();
@@ -323,7 +322,7 @@ async function compileCss() {
       }
       assert.deepEqual(seen, LEGACY_PATHS, "the header shortcuts are hidden at this width and sit before the page anyway: the first stop is the history");
       // The focus ring is real (box-shadow from the shared Button style), not just the default outline being removed.
-      await e.page.locator('a[href="/dashboard"]').focus();
+      await e.main.locator('a[href="/dashboard"]').focus();
       await e.page.keyboard.press("Shift+Tab");
       await e.page.keyboard.press("Tab");
       const ring = await e.page.evaluate(() => {
@@ -334,7 +333,7 @@ async function compileCss() {
       assert.notEqual(ring.boxShadow, "none", `a focus ring must be painted: ${JSON.stringify(ring)}`);
       await shot(e, "desktop-focus");
 
-      await e.page.locator('a[href="/calendar"]').focus();
+      await e.main.locator('a[href="/calendar"]').focus();
       await Promise.all([e.page.waitForURL(`${ORIGIN}/calendar`), e.page.keyboard.press("Enter")]);
       assert.equal(await e.page.title(), "legacy /calendar");
       assert.equal(e.page.context().pages().length, 1, "no new tab or window");
@@ -363,11 +362,12 @@ async function compileCss() {
         seen.push(await e.page.evaluate(() => document.activeElement.getAttribute("href")));
       }
       assert.deepEqual(seen, LEGACY_PATHS);
-      // The header offers the three destinations as labelled icon shortcuts instead.
+      // The header holds workspace shortcuts; Settings remains in the mobile tabs.
       assert.deepEqual(
         await e.page.locator('header [data-slot="workspace-shortcut"]').evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("href"), node.getAttribute("aria-label")])),
-        [["/workspaces", "Espacios de trabajo"], ["/workspaces/credentials", "Credenciales"], ["/account", "Settings"]],
+        [["/workspaces", "Espacios de trabajo"], ["/credentials", "Credenciales"]],
       );
+      assert.equal(await e.page.locator('nav.fixed a[href="/account"]').isVisible(), true);
       await shot(e, "mobile-linked");
       assert.deepEqual(e.problems, []);
       await e.close();
@@ -447,7 +447,7 @@ async function compileCss() {
         await e.noHistoryAnywhere();
         assert.equal(await e.page.locator('[data-slot="workspace-connections"]').count(), 0, "accounts are in Settings, not here");
         assert.equal(await e.page.locator('[data-slot="workspace-credentials"]').count(), 0, "credentials are in Credenciales, not here");
-        assert.deepEqual(await e.page.locator("aside nav a").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))), ["/workspaces", "/workspaces/credentials", "/workspaces/settings"]);
+        assert.deepEqual(await e.page.locator("aside nav a").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))), ["/workspaces", "/credentials", "/workspaces/settings"]);
         assert.deepEqual(e.problems, []);
         await e.close();
       }
