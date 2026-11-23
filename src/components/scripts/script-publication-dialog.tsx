@@ -334,7 +334,7 @@ export function ScriptPublicationDialog({ script, connections, pendingAttempts, 
           </div>
         </div>
         <AttemptSummary attempt={submit.attempt} />
-        <p className="text-xs leading-5 text-muted-foreground">El reintento usa la misma carga, cuenta y texto. Si el acceso falla, recuperalo antes de reintentar; no inicies otro envío en la red sin revisar qué pasó. El intento se conserva mientras sigas en Guiones, no después de recargar la página.</p>
+        <p className="text-xs leading-5 text-muted-foreground">El reintento usa la misma carga, cuenta y texto. Si el acceso falla, recuperalo antes de reintentar; no inicies otro envío en la red sin revisar qué pasó. El intento se conserva si cerrás y volvés a abrir este panel sin salir de la página. Si salís o recargás, revisá el historial y la red antes de confirmar de nuevo.</p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="lg" onClick={() => void session.retryStart()}>Reintentar con el mismo video</Button>
         </div>

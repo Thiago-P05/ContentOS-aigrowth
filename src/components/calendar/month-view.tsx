@@ -10,14 +10,15 @@ import { Button } from "@/components/ui/button";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import type { PlatformConnection, ContentListItem, ContentScript, ScriptWorkflowColumn } from "@/lib/types";
 import { indexByCalendarDay } from "./calendar-day-index";
+import { useCalendarScripts } from "./calendar-scripts";
 
 function scheduledAtForDay(day: Date) {
   return `${format(day, "yyyy-MM-dd")}T12:00:00.000Z`;
 }
 
-export function MonthView({ connections, items = [], scripts = [], workflowColumns }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[], workflowColumns: ScriptWorkflowColumn[] }) {
+export function MonthView({ connections, items = [], workflowColumns }: { connections: PlatformConnection[], items?: ContentListItem[], workflowColumns: ScriptWorkflowColumn[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [scriptItems, setScriptItems] = useState(scripts);
+  const [scriptItems, setScriptItems] = useCalendarScripts();
   const [selectedScriptId, setSelectedScriptId] = useState<string | null>(null);
   const [draggedScriptId, setDraggedScriptId] = useState<string | null>(null);
   const [dropDateKey, setDropDateKey] = useState<string | null>(null);

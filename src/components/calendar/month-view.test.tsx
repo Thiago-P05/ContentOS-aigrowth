@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentScript } from "@/lib/types";
 import { MonthView } from "./month-view";
+import { CalendarScriptsProvider } from "./calendar-scripts";
 
 const script: ContentScript = {
   id: "script-1",
@@ -33,7 +34,9 @@ describe("MonthView script chip", () => {
 
   it("renders the chip without the left accent border and stays draggable", () => {
     const html = renderToStaticMarkup(
-      <MonthView connections={[]} scripts={[script]} workflowColumns={[]} />,
+      <CalendarScriptsProvider scripts={[script]}>
+        <MonthView connections={[]} workflowColumns={[]} />
+      </CalendarScriptsProvider>,
     );
     const chip = html.match(/<button[^>]*aria-label="Guion: Guion de prueba[^>]*>/)?.[0];
 
@@ -42,5 +45,6 @@ describe("MonthView script chip", () => {
     expect(chip).not.toContain("border-line-strong");
     expect(chip).toContain('draggable="true"');
     expect(chip).toContain("bg-surface-elevated");
+    expect(html).not.toContain('aria-label="Publicar');
   });
 });
