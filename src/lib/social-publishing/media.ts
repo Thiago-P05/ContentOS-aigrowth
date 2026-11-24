@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { PUBLICATION_MAX_VIDEO_BYTES } from "./types";
+import { PUBLICATION_MAX_VIDEO_BYTES, type PublicationScope } from "./types";
 
 export { PUBLICATION_MAX_VIDEO_BYTES } from "./types";
 export const PUBLICATION_VIDEO_BUCKET = "publication-videos";
@@ -17,17 +17,21 @@ export class PublicationMediaError extends Error {
   }
 }
 
-export function publicationObjectPath(scriptId: string, uploadId: string): string {
-  if (typeof scriptId !== "string" || typeof uploadId !== "string" || !uuid.test(scriptId) || !uuid.test(uploadId)) {
-    throw new PublicationMediaError("invalid_id");
-  }
-  return `${scriptId.toLowerCase()}/${uploadId.toLowerCase()}.mp4`;
+function canonicalUuid(value: string): string {
+  if (typeof value !== "string" || value.length !== 36 || !uuid.test(value)) throw new PublicationMediaError("invalid_id");
+  return value.toLowerCase();
 }
 
-// Internal service-role helpers. The route must authorize the historical script
+export function publicationObjectPath({ ownerId, scriptId }: PublicationScope, uploadId: string): string {
+  const owner = canonicalUuid(ownerId);
+  const prefix = scriptId === null ? `standalone/${owner}` : canonicalUuid(scriptId);
+  return `${prefix}/${canonicalUuid(uploadId)}.mp4`;
+}
+
+// Internal service-role helpers. The caller must authorize the exact publication scope
 // before minting either capability; a UUID is not an authorization credential.
-export async function createPublicationUpload(scriptId: string, uploadId: string) {
-  const path = publicationObjectPath(scriptId, uploadId);
+export async function createPublicationUpload(scope: PublicationScope, uploadId: string) {
+  const path = publicationObjectPath(scope, uploadId);
   const { data, error } = await getSupabaseAdmin().storage.from(PUBLICATION_VIDEO_BUCKET)
     .createSignedUploadUrl(path, { upsert: false });
   if (error || !data?.token || !data.signedUrl) throw new PublicationMediaError("storage_unavailable");
@@ -39,8 +43,8 @@ function validSize(size: unknown): boolean {
     && size > 0 && size <= PUBLICATION_MAX_VIDEO_BYTES;
 }
 
-export async function getPublicationMediaUrl(scriptId: string, uploadId: string): Promise<string> {
-  const path = publicationObjectPath(scriptId, uploadId);
+export async function getPublicationMediaUrl(scope: PublicationScope, uploadId: string): Promise<string> {
+  const path = publicationObjectPath(scope, uploadId);
   const bucket = getSupabaseAdmin().storage.from(PUBLICATION_VIDEO_BUCKET);
   const { data, error } = await bucket.info(path);
   if (error) {
@@ -51,7 +55,9 @@ export async function getPublicationMediaUrl(scriptId: string, uploadId: string)
 
   let { size, contentType } = data;
   if (size == null || contentType == null) {
-    const [prefix, filename] = path.split("/");
+    const split = path.lastIndexOf("/");
+    const prefix = path.slice(0, split);
+    const filename = path.slice(split + 1);
     // info().metadata is USER metadata on current Storage. The v1 list endpoint
     // separates system metadata; only accept the exact file, never a fuzzy match.
     const result = await bucket.list(prefix, { search: filename, limit: 2 });

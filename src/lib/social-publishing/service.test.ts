@@ -86,7 +86,8 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_URL", "https://file.example.com");
   row = null;
   m.media.mockResolvedValue(storage);
-  m.find.mockImplementation(async () => row);
+  m.find.mockImplementation(async (owner, script, connection, upload) =>
+    row?.ownerId === owner && row?.scriptId === script && row?.connectionId === connection && row?.uploadId === upload ? row : null);
   m.get.mockImplementation(async (owner, script, jobId) =>
     row?.ownerId === owner && row?.scriptId === script && row?.id === jobId ? row : null);
   m.reserve.mockImplementation(async (input: ReservePublishJobInput) => {
@@ -122,6 +123,36 @@ describe("publication state machine", () => {
     expect(a.job.status).toBe("processing");
     expect((await startPublication(request)).created).toBe(false);
     expect(m.reserve).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the same confirmed Instagram start/replay and refresh CAS for a standalone reservation", async () => {
+    const standalone = { ...request, scriptId: null };
+    const standaloneStorage = storage.replace(`/${scriptId}/`, `/standalone/${ownerId}/`);
+    m.media.mockResolvedValue(standaloneStorage);
+    const [a, b] = await Promise.all([
+      startPublication(standalone), startPublication({ ...standalone, caption: "changed on replay" }),
+    ]);
+    expect([a.created, b.created]).toEqual([true, false]);
+    expect(b.job).toMatchObject({ id, scriptId: null, ownerId, caption: request.caption });
+    expect(a.job).toMatchObject({ scriptId: null, status: "processing", version: 2 });
+    expect(m.find).toHaveBeenNthCalledWith(1, ownerId, null, connectionId, uploadId);
+    expect(m.media).toHaveBeenCalledWith({ ownerId, scriptId: null }, uploadId);
+    expect(m.igStart).toHaveBeenCalledExactlyOnceWith(expect.anything(), standaloneStorage, request.caption);
+
+    passCooldown();
+    await expect(refreshPublication(ownerId, scriptId, id)).rejects.toMatchObject({ status: 404 });
+    await expect(refreshPublication(connectionId, null, id)).rejects.toMatchObject({ status: 404 });
+    expect(m.igStatus).not.toHaveBeenCalled();
+    expect(m.igPublish).not.toHaveBeenCalled();
+    m.igStatus.mockResolvedValue("FINISHED");
+    const refreshStandalone = () => refreshPublication(ownerId, null, id);
+    await Promise.all([refreshStandalone(), refreshStandalone()]);
+    await expect(refreshStandalone()).resolves.toMatchObject({
+      id, ownerId, scriptId: null, status: "published", remotePostId: "7890", version: 5,
+    });
+    expect(m.igPublish).toHaveBeenCalledExactlyOnceWith(expect.anything(), "3456");
+    expect(m.complete).toHaveBeenLastCalledWith(expect.objectContaining({ ownerId, scriptId: null }),
+      { kind: "publish", containerId: "3456", remotePostId: "7890" });
   });
 
   it("validates the grant and TikTok opt-in before reserving", async () => {
@@ -227,11 +258,12 @@ describe("publication state machine", () => {
     expect(m.igPublish).not.toHaveBeenCalled();
   });
 
-  it("does not refresh a foreign owner or script job", async () => {
+  it("does not refresh a linked job from another owner, script or standalone scope", async () => {
     await startPublication(request);
     passCooldown();
     await expect(refreshPublication(id, scriptId, id)).rejects.toMatchObject({ status: 404 });
     await expect(refreshPublication(ownerId, id, id)).rejects.toMatchObject({ status: 404 });
+    await expect(refreshPublication(ownerId, null, id)).rejects.toMatchObject({ status: 404 });
     expect(m.igStatus).not.toHaveBeenCalled();
   });
 });

@@ -8,7 +8,7 @@ import { SecurityError } from "@/lib/security-error";
 import { getPublicationMediaUrl, publicationObjectPath, PUBLICATION_VIDEO_BUCKET, PublicationMediaError } from "./media";
 import { publicationCapabilityPattern, publicationMediaPrefix } from "./provider-media-path";
 import { getPublishJob } from "./store";
-import { PUBLICATION_MAX_VIDEO_BYTES, type PublishJob } from "./types";
+import { PUBLICATION_MAX_VIDEO_BYTES, type PublicationScope, type PublishJob } from "./types";
 
 const TTL_SECONDS = 90 * 60;
 const mediaHeaders = {
@@ -23,7 +23,7 @@ const claimsSchema = z.strictObject({
   iat: z.int().nonnegative(),
   exp: z.int().positive(),
   owner: z.uuid(),
-  script: z.uuid(),
+  script: z.uuid().nullable(),
   upload: z.uuid(),
   job: z.uuid(),
 });
@@ -63,13 +63,14 @@ export function createTikTokMediaUrl(job: PublishJob) {
 }
 
 /** Allow exactly the configured Storage origin and operation/object; never a caller-supplied URL. */
-export function requirePublicationStorageUrl(value: string, scriptId: string, uploadId: string, upload = false) {
+export function requirePublicationStorageUrl(value: string, scope: PublicationScope, uploadId: string, upload = false) {
   try {
     const url = new URL(value);
     const storage = new URL(env.SUPABASE_URL ?? "");
-    const expected = `/storage/v1/object/${upload ? "upload/" : ""}sign/${PUBLICATION_VIDEO_BUCKET}/${publicationObjectPath(scriptId, uploadId)}`;
+    const expected = `/storage/v1/object/${upload ? "upload/" : ""}sign/${PUBLICATION_VIDEO_BUCKET}/${publicationObjectPath(scope, uploadId)}`;
     const token = url.searchParams.get("token");
     if (url.protocol !== "https:" || url.origin !== storage.origin || url.pathname !== expected ||
+        !value.startsWith(`${url.origin}${expected}?`) ||
         url.username || url.password || url.hash || Array.from(url.searchParams).length !== 1 ||
         !token || !/^[A-Za-z0-9._-]{1,4096}$/.test(token)) throw new Error("Unexpected Storage URL");
     return url.toString();
@@ -155,7 +156,8 @@ export async function serveTikTokMedia(request: Request, capability: string) {
     } catch {
       return errorResponse(416);
     }
-    const url = requirePublicationStorageUrl(await getPublicationMediaUrl(script, upload), script, upload);
+    const scope = { ownerId: owner, scriptId: script };
+    const url = requirePublicationStorageUrl(await getPublicationMediaUrl(scope, upload), scope, upload);
     const upstream = await fetch(url, {
       method: request.method,
       headers: { "Accept-Encoding": "identity", ...(rangeHeader ? { Range: rangeHeader } : {}) },

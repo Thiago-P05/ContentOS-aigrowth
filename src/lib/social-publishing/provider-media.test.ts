@@ -15,6 +15,7 @@ const scriptId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const uploadId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const objectUrl = `${storage}/storage/v1/object/sign/publication-videos/${scriptId}/${uploadId}.mp4?token=private`;
+const standaloneObjectUrl = objectUrl.replace(`/${scriptId}/`, `/standalone/${ownerId}/`);
 const job: PublishJob = { ownerId, scriptId, uploadId, id, connectionId: id, platform: "tiktok",
   status: "starting", caption: "Private", version: 1, errorCode: null, providerId: null, remotePostId: null,
   createdAt: "2026-11-23T00:00:00Z", updatedAt: "2026-11-23T00:00:00Z" };
@@ -51,17 +52,21 @@ describe("TikTok job-bound media", () => {
     },
   );
 
+  function signed(fields: object = {}) {
+    const iat = Math.floor(Date.now() / 1000);
+    return `${app}/api/publish-media/${createSignedPayload({
+      aud: "contentos.tiktok-inbox.media", v: 1, iat, exp: iat + 3600,
+      owner: ownerId, script: scriptId, upload: uploadId, origin: app, job: id, ...fields,
+    }).replace(".", "~")}`;
+  }
+
   it("rejects disabled, tampered, expired, wrong-origin and wrong-audience capabilities before the DB", async () => {
     const valid = createTikTokMediaUrl(job);
     expect((await call(valid.replace(/~./, "~!"))).status).toBe(404);
     expect((await call(valid.replace(/~[A-Za-z]/, (letter) => letter === "~A" ? "~B" : "~A"))).status).toBe(404);
     expect((await call(valid.replace(app, "https://foreign.example.com"))).status).toBe(404);
     const iat = Math.floor(Date.now() / 1000);
-    const signed = (fields: object) => `${app}/api/publish-media/${createSignedPayload({
-      aud: "contentos.tiktok-inbox.media", v: 1, iat, exp: iat + 3600,
-      owner: ownerId, script: scriptId, upload: uploadId, origin: app, job: id, ...fields,
-    }).replace(".", "~")}`;
-    for (const fields of [{ aud: "oauth-media" }, { extra: true }, { v: 0 }, { iat: iat + 1 }, { exp: iat + 5401 }]) {
+    for (const fields of [{ aud: "oauth-media" }, { extra: true }, { v: 0 }, { iat: iat + 1 }, { exp: iat + 5401 }, { script: undefined }]) {
       expect((await call(signed(fields))).status).toBe(404);
     }
     vi.stubEnv("CONTENTOS_TIKTOK_PUBLISHING_MEDIA_VERIFIED", "false");
@@ -72,6 +77,34 @@ describe("TikTok job-bound media", () => {
     expect(m.job).not.toHaveBeenCalled();
     expect(m.url).not.toHaveBeenCalled();
     expect(m.fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts a preexisting V1 UUID claim and a newly signed null claim only for their own scopes", async () => {
+    const standaloneJob = { ...job, scriptId: null };
+    const legacyUrl = signed();
+    const standaloneUrl = createTikTokMediaUrl(standaloneJob);
+    const head = { method: "HEAD" };
+    m.fetch.mockImplementation(async () => new Response(null, { headers: { "Content-Type": "video/mp4", "Content-Length": "1" } }));
+
+    expect((await call(legacyUrl, head)).status).toBe(200);
+    expect(m.job).toHaveBeenLastCalledWith(ownerId, scriptId, id);
+    expect((await call(standaloneUrl, head)).status).toBe(404); // linked job cannot satisfy null
+    expect(m.job).toHaveBeenLastCalledWith(ownerId, null, id);
+    m.job.mockResolvedValue(standaloneJob);
+    expect((await call(legacyUrl, head)).status).toBe(404); // null job cannot satisfy linked UUID
+    expect((await call(signed({ script: null, owner: id }), head)).status).toBe(404);
+    expect((await call(signed({ script: null, upload: id }), head)).status).toBe(404);
+    expect((await call(signed({ script: null, job: ownerId }), head)).status).toBe(404);
+    expect(m.fetch).toHaveBeenCalledTimes(1);
+    expect((await call(standaloneUrl, head)).status).toBe(503); // linked upstream path rejected
+    m.url.mockResolvedValue(standaloneObjectUrl);
+    const response = await call(standaloneUrl, head);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(JSON.stringify(Object.fromEntries(response.headers))).not.toMatch(/token=|storage\.example\.com/);
+    expect(m.url).toHaveBeenLastCalledWith({ ownerId, scriptId: null }, uploadId);
+    expect(m.fetch).toHaveBeenCalledTimes(2);
+    expect(m.fetch).toHaveBeenLastCalledWith(standaloneObjectUrl, expect.anything());
   });
 
   it("checks all bindings and only serves a job still eligible for transfer", async () => {
@@ -110,7 +143,8 @@ describe("TikTok job-bound media", () => {
   it("serves HEAD without body and rejects invalid ranges, unsafe upstreams and mismatched response metadata", async () => {
     const valid = createTikTokMediaUrl(job);
     expect((await call(valid, { headers: { Range: "bytes=1-2,3-4" } })).status).toBe(416);
-    for (const unsafe of ["https://other.example.com", objectUrl.replace(uploadId, id), `${objectUrl}&extra=bad`]) {
+    for (const unsafe of ["https://other.example.com", objectUrl.replace(uploadId, id), `${objectUrl}&extra=bad`,
+      objectUrl.replace(`/${scriptId}/`, `/standalone/../${scriptId}/`), standaloneObjectUrl]) {
       m.url.mockResolvedValueOnce(unsafe);
       expect((await call(valid)).status).toBe(503);
     }

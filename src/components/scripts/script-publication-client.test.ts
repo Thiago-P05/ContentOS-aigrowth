@@ -15,10 +15,10 @@ const jobBody = { id: "job-1", connectionId: "c1", platform: "instagram", captio
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function setup(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
+function setup(handler: (url: string, init: RequestInit) => Response | Promise<Response>, scriptId: string | null = SCRIPT) {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   const fetcher: PublicationFetch = async (url, init) => { calls.push({ url, init }); return handler(url, init); };
-  return { api: createPublicationApi(SCRIPT, fetcher), calls, signal: new AbortController().signal };
+  return { api: createPublicationApi(scriptId, fetcher), calls, signal: new AbortController().signal };
 }
 
 async function rejection(promise: Promise<unknown>) {
@@ -28,6 +28,28 @@ async function rejection(promise: Promise<unknown>) {
 describe("publication API client", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it.each([
+    [SCRIPT, `/api/scripts/${SCRIPT}/publications`],
+    [null, "/api/publications"],
+  ] as const)("routes all requests for scope %s without adding scope fields to the payload", async (scriptId, base) => {
+    const { api, calls, signal } = setup((url, init) => {
+      if (init.method === "GET") return json({ jobs: [jobBody], tiktokTransferEnabled: true });
+      if (url.endsWith("/upload")) return json({ uploadId: UPLOAD_ID, signedUrl: SIGNED });
+      return json({ job: jobBody });
+    }, scriptId);
+    await api.list(signal);
+    await api.requestUpload(12, signal);
+    await api.start({ connectionId: "c1", uploadId: UPLOAD_ID, caption: "Hola" }, signal);
+    await api.refresh(jobBody.id, signal);
+
+    expect(calls.map(({ url, init }) => [init.method, url, init.body && JSON.parse(String(init.body))])).toEqual([
+      ["GET", base, undefined],
+      ["POST", `${base}/upload`, { size: 12, mime: "video/mp4" }],
+      ["POST", base, { connectionId: "c1", uploadId: UPLOAD_ID, caption: "Hola", confirmed: true }],
+      ["POST", `${base}/${jobBody.id}/refresh`, undefined],
+    ]);
+  });
 
   it("lists jobs with a same-origin GET and no body", async () => {
     const { api, calls, signal } = setup(() => json({ jobs: [jobBody], tiktokTransferEnabled: true }));

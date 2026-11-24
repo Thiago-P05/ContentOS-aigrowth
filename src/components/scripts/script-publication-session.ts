@@ -1,5 +1,5 @@
 /**
- * Sesión de publicación de UN guion mientras el panel está abierto. Es un contenedor de estado sin React
+ * Sesión de publicación de un guion o sin guion mientras el panel está abierto. Es un contenedor de estado sin React
  * (se conecta con `useSyncExternalStore`) para poder probar con timers y red falsos las reglas que importan:
  *
  *  - Ninguna carga ni inicio llega a la red sin confirmación humana.
@@ -63,7 +63,7 @@ export type SubmitRequest = {
 
 export type SessionDeps = {
   api: PublicationApi;
-  scriptId?: string;
+  scriptId: string | null;
   pendingAttempts?: PendingPublicationAttempts;
   now?: () => number;
   setTimer?: (callback: () => void, ms: number) => unknown;
@@ -73,7 +73,6 @@ export type SessionDeps = {
 };
 
 type Retained = {
-  scriptId: string;
   uploadId: string;
   connectionId: string;
   platform: PublicationPlatform;
@@ -83,8 +82,8 @@ type Retained = {
   fileSize: number;
 };
 
-/** Memoria de Guiones. Nunca guarda el Blob, la URL firmada ni credenciales. */
-export type PendingPublicationAttempts = Map<string, Retained>;
+/** null es el ámbito sin guion, separado de todos los IDs. Nunca guarda el Blob, la URL firmada ni credenciales. */
+export type PendingPublicationAttempts = Map<string | null, Retained>;
 
 function resume(attempt: Retained, problem?: string): SubmitState {
   const network = PUBLICATION_NETWORK_LABELS[attempt.platform];
@@ -108,7 +107,7 @@ const errorMessage = (error: unknown, fallback: string) => error instanceof Publ
 const isAbort = (error: unknown) => error instanceof PublicationAbortError;
 
 export function createPublicationSession(deps: SessionDeps) {
-  const { api, scriptId = "", pendingAttempts = new Map() as PendingPublicationAttempts } = deps;
+  const { api, scriptId, pendingAttempts = new Map() as PendingPublicationAttempts } = deps;
   const now = deps.now ?? (() => Date.now());
   const setTimer = deps.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
   const clearTimer = deps.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
@@ -271,8 +270,9 @@ export function createPublicationSession(deps: SessionDeps) {
     if (videoProblem) return fail(videoProblemMessage(videoProblem));
     const captionProblem = checkCaption(request.caption);
     if (captionProblem) return fail(captionProblemMessage(captionProblem));
-    if (state.history.status !== "ready") return fail("Todavía no pudimos cargar el historial de este guion. Actualizalo antes de publicar.");
-    if (blockingJob(state.jobs, request.connectionId)) return fail("Esta cuenta ya tiene una publicación en curso o sin confirmar para este guion. Esperá el resultado o revisá la red social antes de publicar de nuevo.");
+    if (state.history.status !== "ready") return fail("Todavía no pudimos cargar el historial. Actualizalo antes de publicar.");
+    // Sin guion, un trabajo del historial puede ser de otro video. Solo el intento retenido arriba bloquea un nuevo envío.
+    if (scriptId !== null && blockingJob(state.jobs, request.connectionId)) return fail("Esta cuenta ya tiene una publicación en curso o sin confirmar para este guion. Esperá el resultado o revisá la red social antes de publicar de nuevo.");
     if (request.platform === "tiktok" && state.tiktokTransferEnabled !== true) return fail("El envío a TikTok no está habilitado en este entorno.");
 
     const token = generation;
@@ -291,7 +291,7 @@ export function createPublicationSession(deps: SessionDeps) {
       return fail(errorMessage(error, "No se pudo subir el video."));
     }
     await startPublication({
-      scriptId, uploadId, connectionId: request.connectionId, platform: request.platform, caption: request.caption,
+      uploadId, connectionId: request.connectionId, platform: request.platform, caption: request.caption,
       accountLabel: request.accountLabel ?? request.connectionId,
       fileName: (request.file as File).name ?? "video.mp4", fileSize: request.file.size,
     }, false);

@@ -10,6 +10,7 @@ import { createPublicationSession, type PendingPublicationAttempts, type SubmitR
 
 const UPLOAD_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const T0 = Date.parse("2026-11-23T10:00:00.000Z");
+const SCRIPT_ID = "11111111-1111-4111-8111-111111111111";
 
 const job = (overrides: Partial<PublicationJob> = {}): PublicationJob => ({
   id: "job-1", connectionId: "ig-pub", platform: "instagram", caption: "Hola", status: "processing", remotePostId: null,
@@ -28,7 +29,7 @@ function deferred<T>() {
 }
 
 /** Reloj, timers y visibilidad manuales: nada espera tiempo real. */
-function harness(options: { jobs?: PublicationJob[]; tiktokTransferEnabled?: boolean; visible?: boolean } = {}) {
+function harness(options: { jobs?: PublicationJob[]; tiktokTransferEnabled?: boolean; visible?: boolean; scriptId?: string | null } = {}) {
   let clock = T0;
   let visible = options.visible ?? true;
   const timers = new Map<number, { at: number; callback: () => void }>();
@@ -46,6 +47,7 @@ function harness(options: { jobs?: PublicationJob[]; tiktokTransferEnabled?: boo
 
   const session = createPublicationSession({
     api,
+    scriptId: options.scriptId === undefined ? SCRIPT_ID : options.scriptId,
     now: () => clock,
     setTimer: (callback, ms) => { const id = nextTimer++; timers.set(id, { at: clock + ms, callback }); return id; },
     clearTimer: (handle) => { timers.delete(handle as number); },
@@ -178,6 +180,38 @@ describe("publication session — upload then start", () => {
 });
 
 describe("publication session — ambiguous start", () => {
+  it("does not block a new unlinked video on an unrelated uncertain history row", async () => {
+    const h = await ready({ scriptId: null, jobs: [job({ id: "older", status: "uncertain" })] });
+    await h.session.submit(request());
+    expect(h.session.getState().submit.phase).toBe("accepted");
+    expect(h.session.getState().jobs.map(({ id }) => id)).toContain("older");
+  });
+
+  it("keeps an ambiguous unlinked attempt in its own scope and retries it without signing again", async () => {
+    const h = harness();
+    const pendingAttempts: PendingPublicationAttempts = new Map();
+    const makeSession = (scriptId: string | null) => createPublicationSession({ api: h.api, scriptId, pendingAttempts });
+    const first = makeSession(null);
+    first.start();
+    await flush();
+    h.api.start.mockRejectedValueOnce(new PublicationRequestError("ambiguous", "Sin respuesta"));
+    await first.submit(request());
+    first.dispose();
+    expect(makeSession(SCRIPT_ID).getState().submit.phase).toBe("idle");
+    const reopened = makeSession(null);
+    reopened.start();
+    await flush();
+    expect(reopened.getState().submit).toMatchObject({ phase: "needs_retry", attempt: { uploadId: UPLOAD_ID } });
+    expect(h.api.start).toHaveBeenCalledTimes(1);
+    await reopened.submit(request({ caption: "Otro video" }));
+    expect(h.api.requestUpload).toHaveBeenCalledTimes(1);
+    await reopened.retryStart();
+    expect(h.api.start.mock.calls[1][0]).toEqual(h.api.start.mock.calls[0][0]);
+    expect(h.api.requestUpload).toHaveBeenCalledTimes(1);
+    expect(pendingAttempts.size).toBe(0);
+    reopened.dispose();
+  });
+
   it("keeps the same uploadId, retries with it, and never uploads again", async () => {
     const h = await ready();
     h.api.start.mockRejectedValueOnce(new PublicationRequestError("ambiguous", "No pudimos confirmar si se inició la publicación."));
@@ -251,7 +285,7 @@ describe("publication session — ambiguous start", () => {
     await flush();
     const done = first.submit(request({ caption: " Exacto \n😀 " }));
     await flush();
-    expect(pendingAttempts.get("first")).toMatchObject({ uploadId: UPLOAD_ID, caption: " Exacto \n😀 ", scriptId: "first" });
+    expect(pendingAttempts.get("first")).toMatchObject({ uploadId: UPLOAD_ID, caption: " Exacto \n😀 " });
     first.dispose();
     const other = createPublicationSession({ api: h.api, scriptId: "other", pendingAttempts });
     expect(other.getState().submit.phase).toBe("idle");

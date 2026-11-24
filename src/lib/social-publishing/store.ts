@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   PUBLISH_JOB_ERROR_CODES,
+  type PublicationScope,
   type PublishJob,
   type PublishJobPatch,
   type ReservePublishJobInput,
@@ -15,7 +16,7 @@ const errorCodes = new Set<string>(PUBLISH_JOB_ERROR_CODES);
 
 type JobRow = Pick<PublishJob, "id" | "platform" | "caption" | "status" | "version"> & {
   owner_id: string;
-  script_id: string;
+  script_id: PublicationScope["scriptId"];
   connection_id: string;
   upload_id: string;
   provider_id: string | null;
@@ -38,30 +39,33 @@ function jobsTable() {
   return (getSupabaseAdmin() as unknown as SupabaseClient).from("script_publish_jobs");
 }
 
-// These are service-role operations; callers must authorize the historical tenant and
-// script/connection before calling. The owner filter is scope, not authentication.
-export async function listPublishJobs(ownerId: string, scriptId: string): Promise<PublishJob[]> {
-  const { data, error } = await jobsTable().select(JOB_COLUMNS)
-    .eq("owner_id", ownerId).eq("script_id", scriptId)
+// These are service-role operations. Callers authorize the historical tenant and any
+// linked script/connection first. NULL is an exact standalone scope, not a wildcard.
+export async function listPublishJobs(ownerId: string, scriptId: PublicationScope["scriptId"]): Promise<PublishJob[]> {
+  const owned = jobsTable().select(JOB_COLUMNS).eq("owner_id", ownerId);
+  const scoped = scriptId === null ? owned.is("script_id", null) : owned.eq("script_id", scriptId);
+  const { data, error } = await scoped
     .order("created_at", { ascending: false }).order("id", { ascending: false })
     .returns<JobRow[]>();
   if (error) throw new Error("Unable to list publication jobs");
   return (data ?? []).map(toJob);
 }
 
-export async function getPublishJob(ownerId: string, scriptId: string, jobId: string): Promise<PublishJob | null> {
-  const { data, error } = await jobsTable().select(JOB_COLUMNS)
-    .eq("owner_id", ownerId).eq("script_id", scriptId).eq("id", jobId)
+export async function getPublishJob(ownerId: string, scriptId: PublicationScope["scriptId"], jobId: string): Promise<PublishJob | null> {
+  const owned = jobsTable().select(JOB_COLUMNS).eq("owner_id", ownerId);
+  const scoped = scriptId === null ? owned.is("script_id", null) : owned.eq("script_id", scriptId);
+  const { data, error } = await scoped.eq("id", jobId)
     .maybeSingle<JobRow>();
   if (error) throw new Error("Unable to read publication job");
   return data ? toJob(data) : null;
 }
 
 export async function findPublishJobForUpload(
-  ownerId: string, scriptId: string, connectionId: string, uploadId: string,
+  ownerId: string, scriptId: PublicationScope["scriptId"], connectionId: string, uploadId: string,
 ): Promise<PublishJob | null> {
-  const { data, error } = await jobsTable().select(JOB_COLUMNS)
-    .eq("owner_id", ownerId).eq("script_id", scriptId)
+  const owned = jobsTable().select(JOB_COLUMNS).eq("owner_id", ownerId);
+  const scoped = scriptId === null ? owned.is("script_id", null) : owned.eq("script_id", scriptId);
+  const { data, error } = await scoped
     .eq("connection_id", connectionId).eq("upload_id", uploadId)
     .maybeSingle<JobRow>();
   if (error) throw new Error("Unable to read publication reservation");
@@ -69,6 +73,7 @@ export async function findPublishJobForUpload(
 }
 
 export async function reservePublishJob(input: ReservePublishJobInput): Promise<{ job: PublishJob; created: boolean }> {
+  // NULLS NOT DISTINCT deduplicates standalone reservations on the same triple too.
   // INSERT ... ON CONFLICT DO NOTHING: a replay must not overwrite the first reservation.
   const { data, error } = await jobsTable().upsert({
     owner_id: input.ownerId,
@@ -115,7 +120,7 @@ export async function completePublishReceipt(job: PublishJob, receipt: MutationR
 }
 
 export async function updatePublishJob(job: PublishJob, patch: PublishJobPatch): Promise<PublishJob | null> {
-  const { data, error } = await jobsTable().update({
+  const owned = jobsTable().update({
     version: job.version + 1,
     ...(patch.status !== undefined ? { status: patch.status } : {}),
     ...(patch.providerId !== undefined ? { provider_id: providerIdentifier(patch.providerId) } : {}),
@@ -123,8 +128,9 @@ export async function updatePublishJob(job: PublishJob, patch: PublishJobPatch):
     ...(patch.errorCode !== undefined ? {
       error_code: patch.errorCode === null || errorCodes.has(patch.errorCode) ? patch.errorCode : "publication_failed",
     } : {}),
-  }).eq("owner_id", job.ownerId).eq("script_id", job.scriptId)
-    .eq("id", job.id).eq("version", job.version)
+  }).eq("owner_id", job.ownerId);
+  const scoped = job.scriptId === null ? owned.is("script_id", null) : owned.eq("script_id", job.scriptId);
+  const { data, error } = await scoped.eq("id", job.id).eq("version", job.version)
     .select(JOB_COLUMNS).maybeSingle<JobRow>();
   if (error) throw new Error("Unable to update publication job");
   return data ? toJob(data) : null;

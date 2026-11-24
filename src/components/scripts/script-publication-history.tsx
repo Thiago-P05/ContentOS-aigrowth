@@ -76,6 +76,7 @@ function TikTokCaption({ caption }: { caption: string }) {
 }
 
 export type PublicationHistoryProps = {
+  unlinked?: boolean;
   history: { status: "loading" | "ready" | "error"; message: string | null };
   jobs: readonly PublicationJob[];
   notes: Readonly<Record<string, string>>;
@@ -87,17 +88,17 @@ export type PublicationHistoryProps = {
 };
 
 /**
- * Historial de publicaciones de ESTE guion, una fila por trabajo y cuenta. Cada fila dice qué pasó y qué sigue en
+ * Historial de publicaciones del guion o sin guion, una fila por trabajo y cuenta. Cada fila dice qué pasó y qué sigue en
  * palabras de la persona; `sent_to_tiktok` nunca se presenta como «Publicado».
  */
-export function PublicationHistory({ history, jobs, notes, refreshing, accountLabelFor, onReload, onRefresh }: PublicationHistoryProps) {
+export function PublicationHistory({ unlinked = false, history, jobs, notes, refreshing, accountLabelFor, onReload, onRefresh }: PublicationHistoryProps) {
   const loading = history.status === "loading";
   const anyRefreshing = refreshing.length > 0;
 
   return (
     <section aria-labelledby="publication-history-title" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <h3 id="publication-history-title" className="text-sm font-semibold text-foreground">Historial de este guion</h3>
+        <h3 id="publication-history-title" className="text-sm font-semibold text-foreground">{unlinked ? "Historial de publicaciones sin guion" : "Historial de este guion"}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={onReload} disabled={loading}>
           {loading ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
           Actualizar historial
@@ -113,7 +114,9 @@ export function PublicationHistory({ history, jobs, notes, refreshing, accountLa
       {loading && !jobs.length ? <p role="status" className="text-sm text-muted-foreground">Cargando el historial…</p> : null}
 
       {history.status === "ready" && !jobs.length ? (
-        <p className="rounded-lg border border-dashed border-line px-3 py-4 text-sm text-muted-foreground">Este guion todavía no se publicó ni se envió a ninguna red.</p>
+        <p className="rounded-lg border border-dashed border-line px-3 py-4 text-sm text-muted-foreground">
+          {unlinked ? "Todavía no hay publicaciones sin guion." : "Este guion todavía no se publicó ni se envió a ninguna red."}
+        </p>
       ) : null}
 
       {jobs.length ? (

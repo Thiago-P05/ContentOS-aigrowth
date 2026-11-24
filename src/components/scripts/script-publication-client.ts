@@ -54,9 +54,10 @@ const STATUS_MESSAGES: Record<number, string> = {
   429: "Hiciste demasiados intentos seguidos. Esperá un minuto y volvé a intentar.",
 };
 
-function serverMessage(payload: unknown, status: number) {
+function serverMessage(payload: unknown, status: number, scriptId: string | null) {
   const message = typeof payload === "object" && payload !== null ? (payload as { error?: unknown }).error : undefined;
   if (typeof message === "string" && message.trim() && message.length <= 300) return message.trim();
+  if (status === 404 && scriptId === null) return "No se encontró la publicación.";
   return STATUS_MESSAGES[status] ?? (status >= 500 ? "El servicio de publicación no está disponible en este momento." : "No se pudo completar la operación.");
 }
 
@@ -75,8 +76,8 @@ function withTimeout(external: AbortSignal, ms: number) {
   };
 }
 
-export function createPublicationApi(scriptId: string, fetcher: PublicationFetch = (input, init) => fetch(input, init)): PublicationApi {
-  const base = `/api/scripts/${encodeURIComponent(scriptId)}/publications`;
+export function createPublicationApi(scriptId: string | null, fetcher: PublicationFetch = (input, init) => fetch(input, init)): PublicationApi {
+  const base = scriptId === null ? "/api/publications" : `/api/scripts/${encodeURIComponent(scriptId)}/publications`;
 
   /** Petición al propio servidor. Un corte de red o un 5xx son ambiguos; un 4xx es definitivo. */
   async function call(
@@ -106,7 +107,7 @@ export function createPublicationApi(scriptId: string, fetcher: PublicationFetch
       const payload: unknown = await response.json().catch(() => null);
       if (external.aborted) throw new PublicationAbortError();
       if (!response.ok) {
-        throw new PublicationRequestError(response.status >= 500 ? "ambiguous" : "definitive", serverMessage(payload, response.status), response.status);
+        throw new PublicationRequestError(response.status >= 500 ? "ambiguous" : "definitive", serverMessage(payload, response.status, scriptId), response.status);
       }
       return { payload, status: response.status };
     } finally {
@@ -162,8 +163,8 @@ export function createPublicationApi(scriptId: string, fetcher: PublicationFetch
       }
     },
 
-    async start(input, signal) {
-      const { payload, status } = await call("", { method: "POST", body: { ...input, confirmed: true } }, PUBLICATION_TIMEOUTS_MS.start, signal, "No pudimos confirmar si se inició la publicación.");
+    async start({ connectionId, uploadId, caption }, signal) {
+      const { payload, status } = await call("", { method: "POST", body: { connectionId, uploadId, caption, confirmed: true } }, PUBLICATION_TIMEOUTS_MS.start, signal, "No pudimos confirmar si se inició la publicación.");
       const job = parsePublicationJobResponse(payload);
       // 2xx sin un trabajo legible: el servidor pudo haberlo creado, así que es ambiguo y no definitivo.
       if (!job) throw malformed();

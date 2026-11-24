@@ -22,7 +22,8 @@ export async function proxy(request: NextRequest) {
   const isWorkspaceRoute = pathname === "/workspaces" || pathname.startsWith("/workspaces/") ||
     pathname === "/api/workspaces" || pathname.startsWith("/api/workspaces/");
   const isPublicationMediaRoute = pathname.startsWith(publicationMediaPrefix);
-  const isPrivatePublicationRoute = /^\/api\/scripts\/[^/]+\/publications(?:\/upload|\/[^/]+\/refresh)?$/.test(pathname);
+  // Next redirects trailing slashes by default; classify either form if it reaches Proxy.
+  const isPrivatePublicationRoute = /^\/api\/(?:scripts\/[^/]+\/)?publications(?:\/upload|\/[^/]+\/refresh)?\/?$/.test(pathname);
 
   // This route owns verification of its time-limited, job-bound credential.
   if (isPublicationMediaRoute && (request.method === "GET" || request.method === "HEAD") &&

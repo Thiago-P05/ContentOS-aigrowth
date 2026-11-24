@@ -33,7 +33,7 @@ import {
 import { createPublicationSession, type PendingPublicationAttempts, type PublicationSession } from "./script-publication-session";
 
 export type ScriptPublicationDialogProps = {
-  script: { id: string; title: string; targetConnectionIds: readonly string[] };
+  script: { id: string; title: string; targetConnectionIds: readonly string[] } | null;
   /** Conexiones activas; solo se usan `id`, plataforma, usuario, estado y los scopes ya concedidos (nunca tokens). */
   connections: readonly PublicationAccountSource[];
   pendingAttempts: PendingPublicationAttempts;
@@ -169,7 +169,9 @@ function AttemptSummary({ attempt }: { attempt: Attempt }) {
 
 export function ScriptPublicationDialog({ script, connections, pendingAttempts, onClose, onCloseAutoFocus }: ScriptPublicationDialogProps) {
   const ids = { file: useId(), caption: useId(), counter: useId(), hint: useId(), account: useId() };
-  const session = useMemo<PublicationSession>(() => createPublicationSession({ api: createPublicationApi(script.id), scriptId: script.id, pendingAttempts }), [script.id, pendingAttempts]);
+  const scriptId = script?.id ?? null;
+  const targetConnectionIds = script?.targetConnectionIds;
+  const session = useMemo<PublicationSession>(() => createPublicationSession({ api: createPublicationApi(scriptId), scriptId, pendingAttempts }), [scriptId, pendingAttempts]);
   useEffect(() => {
     session.start();
     return () => session.dispose();
@@ -204,13 +206,13 @@ export function ScriptPublicationDialog({ script, connections, pendingAttempts, 
 
   const { submit, history, jobs } = state;
   const accounts = useMemo(
-    () => listPublicationAccounts(connections, { tiktokTransferEnabled: state.tiktokTransferEnabled, targetConnectionIds: script.targetConnectionIds }),
-    [connections, state.tiktokTransferEnabled, script.targetConnectionIds],
+    () => listPublicationAccounts(connections, { tiktokTransferEnabled: state.tiktokTransferEnabled, targetConnectionIds }),
+    [connections, state.tiktokTransferEnabled, targetConnectionIds],
   );
   const selected = accounts.find((account) => account.id === accountId) ?? null;
   const captionProblem = checkCaption(caption);
-  const busyJob = selected ? blockingJob(jobs, selected.id) : null;
-  const alreadyDelivered = selected ? deliveredJob(jobs, selected.id) : null;
+  const busyJob = script && selected ? blockingJob(jobs, selected.id) : null;
+  const alreadyDelivered = script && selected ? deliveredJob(jobs, selected.id) : null;
   const labelFor = useCallback((connectionId: string) => {
     const connection = connections.find((item) => item.id === connectionId);
     return connection ? accountLabel(connection) : null;
@@ -228,7 +230,7 @@ export function ScriptPublicationDialog({ script, connections, pendingAttempts, 
   }
 
   const reasonDisabled = history.status !== "ready"
-    ? history.status === "loading" ? "Esperá a que cargue el historial del guion." : "Actualizá el historial: sin él no se puede publicar."
+    ? history.status === "loading" ? "Esperá a que cargue el historial." : "Actualizá el historial: sin él no se puede publicar."
     : !video ? "Elegí un video MP4."
     : !selected ? "Elegí la cuenta de destino."
     : selected.block ? accountBlockMessage(selected, history.status !== "ready")
@@ -420,7 +422,7 @@ export function ScriptPublicationDialog({ script, connections, pendingAttempts, 
             <p id={ids.hint} className="text-xs leading-5 text-muted-foreground">
               {selected?.platform === "tiktok"
                 ? "TikTok no recibe este texto: el video llega a tu bandeja y lo escribís en la app de TikTok. Podés copiarlo con «Copiar texto»."
-                : "Es un texto independiente del guion: solo se publica lo que escribas acá."}
+                : script ? "Es un texto independiente del guion: solo se publica lo que escribas acá." : "Solo se publica lo que escribas acá."}
             </p>
             <p id={ids.counter} className={cn("shrink-0 text-xs tabular-nums", captionProblem ? "font-medium text-destructive" : "text-muted-foreground")}>
               {formatCount(countCaptionCharacters(caption))} / {formatCount(PUBLICATION_MAX_CAPTION_CHARACTERS)}
@@ -455,7 +457,7 @@ export function ScriptPublicationDialog({ script, connections, pendingAttempts, 
         >
           <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0 flex flex-col gap-1">
-              <DialogPrimitive.Title className="break-words text-lg font-semibold">Publicar «{script.title || "Sin título"}»</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="break-words text-lg font-semibold">{script ? `Publicar «${script.title || "Sin título"}»` : "Publicar sin guion"}</DialogPrimitive.Title>
               <DialogPrimitive.Description className="text-sm text-muted-foreground">
                 Cargá el video, elegí la cuenta y revisá el texto. No se publica nada hasta que lo confirmes.
               </DialogPrimitive.Description>
@@ -467,6 +469,7 @@ export function ScriptPublicationDialog({ script, connections, pendingAttempts, 
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
             {body}
             <PublicationHistory
+              unlinked={script === null}
               history={history}
               jobs={jobs}
               notes={state.notes}

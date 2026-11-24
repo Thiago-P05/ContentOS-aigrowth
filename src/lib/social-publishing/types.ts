@@ -26,9 +26,12 @@ export const PUBLISH_JOB_ERROR_CODES = [
 
 export type PublishJobErrorCode = (typeof PUBLISH_JOB_ERROR_CODES)[number];
 
-export type ReservePublishJobInput = {
+export type PublicationScope = {
   ownerId: string;
-  scriptId: string;
+  scriptId: string | null;
+};
+
+export type ReservePublishJobInput = PublicationScope & {
   connectionId: string;
   uploadId: string;
   platform: PublicationPlatform;

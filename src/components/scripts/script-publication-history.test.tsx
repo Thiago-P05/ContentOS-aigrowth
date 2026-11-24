@@ -47,6 +47,13 @@ describe("publication history", () => {
     expect(html).not.toContain("<ul");
   });
 
+  it("labels the unrelated history and its empty state without implying a script exists", () => {
+    const html = text(render({ unlinked: true }));
+    expect(html).toContain("Historial de publicaciones sin guion");
+    expect(html).toContain("Todavía no hay publicaciones sin guion.");
+    expect(html).not.toMatch(/este guion/i);
+  });
+
   it("shows loading without claiming the history is empty", () => {
     const html = render({ history: { status: "loading", message: null } });
     expect(text(html)).toContain("Cargando el historial…");

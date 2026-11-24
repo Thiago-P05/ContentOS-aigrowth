@@ -11,10 +11,11 @@ import { createPublicationUpload, PublicationMediaError } from "./media";
 import { isTikTokTransferEnabled, requirePublicationStorageUrl } from "./provider-media";
 import { refreshPublication, startPublication, toPublicJob } from "./service";
 import { listPublishJobs } from "./store";
-import { PUBLICATION_MAX_CAPTION_CHARACTERS, PUBLICATION_MAX_VIDEO_BYTES } from "./types";
+import { PUBLICATION_MAX_CAPTION_CHARACTERS, PUBLICATION_MAX_VIDEO_BYTES, type PublicationScope } from "./types";
 
 type RouteParams = { params: Promise<{ id: string }> };
 type RefreshParams = { params: Promise<{ id: string; jobId: string }> };
+type StandaloneRefreshParams = { params: Promise<{ jobId: string }> };
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const uploadRequest = z.strictObject({
@@ -55,9 +56,9 @@ function json(value: unknown, status = 200) {
 
 async function privatePublicationRoute(
   request: Request,
-  params: RouteParams["params"],
+  scriptParams: RouteParams["params"] | null,
   action: "list" | "upload" | "start" | "refresh",
-  handler: (scope: { ownerId: string; scriptId: string }) => Promise<Response>,
+  handler: (scope: PublicationScope) => Promise<Response>,
 ) {
   try {
     const { id: ownerId } = await enforceApiRouteSecurity(request, {
@@ -68,9 +69,12 @@ async function privatePublicationRoute(
       requireOrigin: action !== "list" || request.headers.has("origin"),
     });
     await assertLegacyPublishingScope(ownerId);
-    const scriptId = parseId((await params).id, "Guion inválido.");
-    const script = await getContentScript(scriptId);
-    if (!script || script.id !== scriptId) throw new SecurityError(404, "Guion no encontrado.");
+    let scriptId = null;
+    if (scriptParams !== null) {
+      scriptId = parseId((await scriptParams).id, "Guion inválido.");
+      const script = await getContentScript(scriptId);
+      if (!script || script.id !== scriptId) throw new SecurityError(404, "Guion no encontrado.");
+    }
     return await handler({ ownerId, scriptId });
   } catch (error) {
     // Never log request/provider bodies, capabilities, signed URLs or tokens.
@@ -82,24 +86,24 @@ async function privatePublicationRoute(
   }
 }
 
-export function listPublications(request: Request, { params }: RouteParams) {
+function list(request: Request, params: RouteParams["params"] | null) {
   return privatePublicationRoute(request, params, "list", async ({ ownerId, scriptId }) => {
     const jobs = await listPublishJobs(ownerId, scriptId);
     return json({ jobs: jobs.map(toPublicJob), tiktokTransferEnabled: isTikTokTransferEnabled() });
   });
 }
 
-export function signUpload(request: Request, { params }: RouteParams) {
-  return privatePublicationRoute(request, params, "upload", async ({ scriptId }) => {
+function upload(request: Request, params: RouteParams["params"] | null) {
+  return privatePublicationRoute(request, params, "upload", async (scope) => {
     const body = await parseBody(request, 1024, true);
     if (body !== undefined && !uploadRequest.safeParse(body).success) throw invalidBody();
     const uploadId = randomUUID();
-    const { signedUrl } = await createPublicationUpload(scriptId, uploadId);
-    return json({ uploadId, signedUrl: requirePublicationStorageUrl(signedUrl, scriptId, uploadId, true) });
+    const { signedUrl } = await createPublicationUpload(scope, uploadId);
+    return json({ uploadId, signedUrl: requirePublicationStorageUrl(signedUrl, scope, uploadId, true) });
   });
 }
 
-export function postPublication(request: Request, { params }: RouteParams) {
+function start(request: Request, params: RouteParams["params"] | null) {
   return privatePublicationRoute(request, params, "start", async (scope) => {
     const input = startRequest.safeParse(await parseBody(request, 12 * 1024));
     if (!input.success) throw invalidBody();
@@ -108,9 +112,41 @@ export function postPublication(request: Request, { params }: RouteParams) {
   });
 }
 
-export function postPublicationRefresh(request: Request, { params }: RefreshParams) {
-  return privatePublicationRoute(request, params, "refresh", async ({ ownerId, scriptId }) => {
+function refresh(request: Request, scriptParams: RouteParams["params"] | null, params: StandaloneRefreshParams["params"]) {
+  return privatePublicationRoute(request, scriptParams, "refresh", async ({ ownerId, scriptId }) => {
     const jobId = parseId((await params).jobId, "Publicación inválida.");
     return json({ job: toPublicJob(await refreshPublication(ownerId, scriptId, jobId)) });
   });
+}
+
+export function listPublications(request: Request, { params }: RouteParams) {
+  return list(request, params);
+}
+
+export function signUpload(request: Request, { params }: RouteParams) {
+  return upload(request, params);
+}
+
+export function postPublication(request: Request, { params }: RouteParams) {
+  return start(request, params);
+}
+
+export function postPublicationRefresh(request: Request, { params }: RefreshParams) {
+  return refresh(request, params, params);
+}
+
+export function listStandalonePublications(request: Request) {
+  return list(request, null);
+}
+
+export function signStandaloneUpload(request: Request) {
+  return upload(request, null);
+}
+
+export function postStandalonePublication(request: Request) {
+  return start(request, null);
+}
+
+export function postStandalonePublicationRefresh(request: Request, { params }: StandaloneRefreshParams) {
+  return refresh(request, null, params);
 }

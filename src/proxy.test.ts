@@ -12,9 +12,17 @@ vi.mock("@/lib/supabase/server", () => ({
   createProxySupabaseClient: supabaseMocks.createProxySupabaseClient,
 }));
 
-function request(pathname: string) {
-  return new NextRequest(`http://localhost:3000${pathname}`);
+function request(pathname: string, method = "GET") {
+  return new NextRequest(`http://localhost:3000${pathname}`, { method });
 }
+
+const publicationId = "11111111-1111-4111-8111-111111111111";
+const standalonePublicationPaths = [
+  ["/api/publications", "GET"],
+  ["/api/publications", "POST"],
+  ["/api/publications/upload", "POST"],
+  [`/api/publications/${publicationId}/refresh`, "POST"],
+] as const;
 
 function expectPassThrough(response: Response) {
   expect(response.status).toBe(200);
@@ -168,6 +176,40 @@ describe("auth proxy", () => {
       expect(response.status).toBe(401);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
     }
+  });
+
+  it.each([401, 503])("marca con no-store solo las rutas de publicación exactas ante un %i temprano", async (status) => {
+    if (status === 503) {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    }
+    for (const [path, method] of standalonePublicationPaths) {
+      for (const suffix of ["", "/"]) {
+        for (const publicationPath of [path, path.replace("/api/", `/api/scripts/${publicationId}/`)]) {
+          const response = await proxy(request(`${publicationPath}${suffix}`, method));
+          expect(response.status).toBe(status);
+          expect(response.headers.get("cache-control")).toBe("private, no-store");
+        }
+      }
+    }
+    for (const path of ["/api/publications-other", "/api/publications/upload/extra", "/api/publications/refresh",
+      `/api/publications/${publicationId}/refresh/extra`, `/api/publications/nested/${publicationId}/refresh`]) {
+      const response = await proxy(request(path, "POST"));
+      expect(response.status).toBe(status);
+      expect(response.headers.get("cache-control")).toBeNull();
+    }
+    if (status === 503) expect(supabaseMocks.getClaims).not.toHaveBeenCalled();
+  });
+
+  it("deja pasar al titular de la allowlist en las rutas de publicación sin guion", async () => {
+    vi.stubEnv("ALLOWED_USER_ID", publicationId);
+    supabaseMocks.getClaims.mockResolvedValue({ data: { claims: { sub: publicationId } }, error: null });
+    for (const [path, method] of standalonePublicationPaths) {
+      const response = await proxy(request(path, method));
+      expectPassThrough(response);
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    }
+    expect(supabaseMocks.getClaims).toHaveBeenCalledTimes(standalonePublicationPaths.length);
   });
 
   it("delega solamente los métodos exactos de perfil y contraseña a sus handlers", async () => {

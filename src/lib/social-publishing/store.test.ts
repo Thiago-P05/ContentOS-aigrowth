@@ -27,9 +27,9 @@ function query(index = 0) {
   expect(parsed.pathname).toBe("/rest/v1/script_publish_jobs");
   return parsed.searchParams;
 }
-function expectScope(params: URLSearchParams) {
+function expectScope(params: URLSearchParams, scriptFilter = "eq.script") {
   expect(params.get("owner_id")).toBe("eq.owner");
-  expect(params.get("script_id")).toBe("eq.script");
+  expect(params.getAll("script_id")).toEqual([scriptFilter]);
 }
 
 beforeEach(() => {
@@ -52,8 +52,9 @@ describe("publication job store", () => {
     expect(query(1).get("id")).toBe("eq.other");
   });
 
-  it("uses insert-ignore for simultaneous reservations and returns the original job to the loser", async () => {
-    let saved: typeof row | undefined;
+  it.each(["script", null])("uses insert-ignore for simultaneous reservations in scope %s", async (scriptId) => {
+    let saved: (Omit<typeof row, "script_id"> & { script_id: string | null }) | undefined;
+    const scopedInput = { ...input, scriptId };
     request.mockImplementation(async (_url, options) => {
       if (options?.method === "POST") {
         if (saved) return response([]);
@@ -62,25 +63,56 @@ describe("publication job store", () => {
       return response(saved ? [saved] : []);
     });
     const [first, replay] = await Promise.all([
-      reservePublishJob(input), reservePublishJob({ ...input, caption: "modified" }),
+      reservePublishJob(scopedInput), reservePublishJob({ ...scopedInput, caption: "modified" }),
     ]);
-    expect(first).toMatchObject({ created: true, job: { status: "starting", version: 0, caption: "original" } });
+    expect(first).toMatchObject({ created: true, job: { scriptId, status: "starting", version: 0, caption: "original" } });
     expect(replay).toEqual({ created: false, job: first.job });
     expect(request).toHaveBeenCalledTimes(3);
     for (const index of [0, 1]) {
       expect(query(index).get("on_conflict")).toBe("script_id,connection_id,upload_id");
+      expect(JSON.parse(String(request.mock.calls[index]![1]?.body))).toMatchObject({ script_id: scriptId, owner_id: "owner" });
       expect(new Headers(request.mock.calls[index]![1]?.headers).get("prefer"))
         .toContain("resolution=ignore-duplicates");
     }
-    expectScope(query(2));
+    expectScope(query(2), scriptId === null ? "is.null" : "eq.script");
     expect(query(2).get("connection_id")).toBe("eq.connection");
     expect(query(2).get("upload_id")).toBe("eq.upload");
   });
 
-  it("does not return a conflicting reservation outside the caller's owner scope", async () => {
+  it.each(["script", null])("does not return a conflicting reservation outside the caller's owner in scope %s", async (scriptId) => {
     request.mockResolvedValueOnce(response([])).mockResolvedValueOnce(response([]));
-    await expect(reservePublishJob(input)).rejects.toThrow("Unable to resolve publication reservation");
-    expectScope(query(1));
+    await expect(reservePublishJob({ ...input, scriptId })).rejects.toThrow("Unable to resolve publication reservation");
+    expectScope(query(1), scriptId === null ? "is.null" : "eq.script");
+  });
+
+  it("uses owner and exact null scope for standalone list, job lookup and CAS; sends JSON null to the receipt RPC", async () => {
+    const standaloneRow = { ...row, script_id: null };
+    request.mockResolvedValueOnce(response([standaloneRow]))
+      .mockResolvedValueOnce(response([standaloneRow]))
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response([{ ...standaloneRow, version: 1 }]))
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response([{ ...standaloneRow, version: 2, status: "processing", provider_id: "3456" }]));
+    await expect(listPublishJobs("owner", null)).resolves.toMatchObject([{ id: "job", scriptId: null }]);
+    const job = (await getPublishJob("owner", null, "job"))!;
+    expect(job.scriptId).toBeNull();
+    await expect(getPublishJob("owner", "script", "job")).resolves.toBeNull();
+    await expect(updatePublishJob(job, {})).resolves.toMatchObject({ version: 1, scriptId: null });
+    await expect(updatePublishJob(job, {})).resolves.toBeNull();
+    await expect(completePublishReceipt(job, { kind: "init", providerId: "3456" }))
+      .resolves.toMatchObject({ version: 2, scriptId: null, status: "processing", providerId: "3456" });
+
+    for (const index of [0, 1, 3, 4]) expectScope(query(index), "is.null");
+    expectScope(query(2));
+    expect(query(0).get("order")).toBe("created_at.desc,id.desc");
+    for (const index of [1, 2, 3, 4]) expect(query(index).get("id")).toBe("eq.job");
+    for (const index of [3, 4]) expect(query(index).get("version")).toBe("eq.0");
+    const [url, options] = request.mock.calls[5]!;
+    expect(new URL(String(url)).pathname).toBe("/rest/v1/rpc/complete_script_publish_receipt");
+    expect(JSON.parse(String(options?.body))).toEqual({
+      p_job_id: "job", p_owner_id: "owner", p_script_id: null, p_connection_id: "connection",
+      p_upload_id: "upload", p_platform: "instagram", p_kind: "init", p_container_id: null, p_receipt_id: "3456",
+    });
   });
 
   it("sets the next version only through owner/script/id/version CAS and ignores stale writes", async () => {

@@ -11,7 +11,7 @@ import {
   publishInstagram, startInstagram, startTikTokInbox,
 } from "./providers";
 import { completePublishReceipt, findPublishJobForUpload, getPublishJob, reservePublishJob, updatePublishJob, type MutationReceipt } from "./store";
-import type { PublicationPlatform, PublishJob, PublishJobPatch, ReservePublishJobInput } from "./types";
+import type { PublicationPlatform, PublicationScope, PublishJob, PublishJobPatch, ReservePublishJobInput } from "./types";
 
 export const PUBLICATION_REFRESH_INTERVAL_MS = 60_000;
 type StartInput = Omit<ReservePublishJobInput, "platform"> & { confirmed: true };
@@ -31,7 +31,7 @@ export function toPublicJob(job: PublishJob): PublicJob {
   return { id, connectionId, platform, caption, status, remotePostId, errorCode, updatedAt, createdAt, version };
 }
 
-async function getScopedJob(ownerId: string, scriptId: string, jobId: string) {
+async function getScopedJob(ownerId: string, scriptId: PublicationScope["scriptId"], jobId: string) {
   const job = await getPublishJob(ownerId, scriptId, jobId);
   if (!job) throw notFound();
   return job;
@@ -82,7 +82,8 @@ export async function startPublication({ confirmed, ...input }: StartInput) {
   if (platform === "tiktok" && !isTikTokTransferEnabled()) {
     throw new SecurityError(503, "La transferencia a TikTok no está disponible.");
   }
-  const storageUrl = requirePublicationStorageUrl(await getPublicationMediaUrl(scriptId, uploadId), scriptId, uploadId);
+  const scope = { ownerId, scriptId };
+  const storageUrl = requirePublicationStorageUrl(await getPublicationMediaUrl(scope, uploadId), scope, uploadId);
   // Every reservation comes through the confirmed path. Existence is persisted
   // consent for this exact caption, account and upload; replay cannot change it.
   const { job, created } = await reservePublishJob({ ...input, platform });
@@ -112,7 +113,7 @@ export async function startPublication({ confirmed, ...input }: StartInput) {
   return { job: await saveMutationReceipt(claimed, { kind: "init", providerId }), created };
 }
 
-export async function refreshPublication(ownerId: string, scriptId: string, jobId: string) {
+export async function refreshPublication(ownerId: string, scriptId: PublicationScope["scriptId"], jobId: string) {
   const job = await getScopedJob(ownerId, scriptId, jobId);
   if (job.status === "published" || job.status === "failed" ||
       (job.status === "uncertain" && !job.providerId)) return job;
