@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { McpAuthContext } from "@/lib/mcp/auth";
 import { prospectsTools, type ProspectsAction } from "@/lib/mcp/prospects-contract";

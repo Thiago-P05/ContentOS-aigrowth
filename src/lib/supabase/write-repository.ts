@@ -58,7 +58,7 @@ function toContentScriptPayload(input: ScriptInput, workflowColumnId?: string | 
     ...(input.title !== undefined ? { title: input.title.trim() || "Sin titulo" } : {}),
     ...(input.document !== undefined ? { document: input.document } : {}),
     ...(input.status !== undefined ? { status: input.status } : {}),
-    ...(workflowColumnId !== undefined && workflowColumnId !== null
+    ...(workflowColumnId !== undefined
       ? { workflow_column_id: workflowColumnId }
       : {}),
     ...(input.format !== undefined ? { format: input.format?.trim() || null } : {}),
@@ -86,9 +86,8 @@ function throwScriptAssociationConflict(error: { code?: string | null; message?:
 }
 
 async function resolveScriptWorkflowColumnId(input: ScriptInput, useDefault: boolean) {
-  if (!input.workflowColumnId && !input.status && !useDefault) {
-    return null;
-  }
+  if (input.workflowColumnId === null) return null;
+  if (input.workflowColumnId === undefined && !input.status && !useDefault) return undefined;
 
   const supabase = getSupabaseAdmin();
   let query = supabase
@@ -108,6 +107,7 @@ async function resolveScriptWorkflowColumnId(input: ScriptInput, useDefault: boo
   assertNoError(error);
   const resolvedColumn = data as { id?: string } | null;
 
+  if (!resolvedColumn?.id && useDefault && !input.workflowColumnId && !input.status) return null;
   if (!resolvedColumn?.id) {
     throw new SecurityError(400, "La columna del guion no esta disponible.");
   }
@@ -208,7 +208,7 @@ export async function updateContentScript(scriptId: string, input: ScriptInput):
 function normalizeWorkflowColumnName(name: string) {
   const normalizedName = name.trim();
 
-  if (!normalizedName || normalizedName.length > 80) {
+  if (!normalizedName || normalizedName.length > 80 || /^sin\s+estado$/iu.test(normalizedName)) {
     throw new SecurityError(400, "El nombre de la columna debe tener entre 1 y 80 caracteres.");
   }
 
@@ -256,6 +256,19 @@ export async function renameScriptWorkflowColumn(
     .maybeSingle();
   assertNoError(error);
   return data ? toScriptWorkflowColumn(data as unknown as ScriptWorkflowColumnRow) : null;
+}
+
+export async function deleteScriptWorkflowColumn(columnId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("script_workflow_columns")
+    .delete()
+    .eq("id", columnId)
+    .eq("lifecycle", "active")
+    .select("id");
+  assertNoError(error);
+  const deleted = (data ?? []).length > 0;
+  if (deleted) await bumpDashboardCacheGeneration();
+  return deleted;
 }
 
 export async function deleteContentScript(scriptId: string) {
@@ -390,29 +403,33 @@ export async function upsertPlatformConnectionBrief(
 }
 
 export async function updatePlatformConnectionTokens(
-  connectionId: string,
+  snapshot: { id: string; updatedAt: string },
   payload: {
     accessToken: string;
     refreshToken: string | null;
     tokenExpiresAt: string | null;
     refreshTokenExpiresAt: string | null;
   },
-) {
+): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   const updatePayload = {
     access_token_encrypted: encryptSecret(payload.accessToken),
     refresh_token_encrypted: payload.refreshToken ? encryptSecret(payload.refreshToken) : null,
     token_expires_at: payload.tokenExpiresAt,
     refresh_token_expires_at: payload.refreshTokenExpiresAt,
-    status: "active",
-    disconnected_at: null,
   } as never;
-  const { error } = await supabase
+  // A refresh must not overwrite a reconnect/opt-in or revive a disconnected account.
+  const { data, error } = await supabase
     .from("platform_connections")
     .update(updatePayload)
-    .eq("id", connectionId);
+    .eq("id", snapshot.id)
+    .eq("status", "active")
+    .eq("updated_at", snapshot.updatedAt)
+    .select("id")
+    .maybeSingle<Pick<ConnectionRow, "id">>();
 
   assertNoError(error);
+  return data?.id === snapshot.id;
 }
 
 export async function updatePlatformConnectionAgentSettings(
@@ -755,6 +772,7 @@ export async function claimContentTranscriptionProcessing(
   expected: {
     status: TranscriptionStatus;
     updatedAt: string | null;
+    model?: string;
   },
 ) {
   const supabase = getSupabaseAdmin();
@@ -763,7 +781,7 @@ export async function claimContentTranscriptionProcessing(
     .from("content_items")
     .update({
       transcription_status: "processing",
-      transcription_model: env.OPENROUTER_TRANSCRIPTION_MODEL,
+      transcription_model: expected.model ?? env.OPENROUTER_TRANSCRIPTION_MODEL,
       transcription_error: null,
       transcription_updated_at: claimedAt,
     } as never)

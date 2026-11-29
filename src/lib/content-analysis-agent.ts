@@ -3,7 +3,7 @@ import {
   generateInsight,
 } from "@/lib/ai/analysis";
 import { getDefaultPlatformConnectionBriefFields } from "@/lib/connection-briefs";
-import { env } from "@/lib/env";
+import { resolveLegacyOpenRouterConfig, type OpenRouterAgentConfig, type OpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 import { withLangfuseSpan } from "@/lib/observability/langfuse";
 import {
   claimContentAnalysisProcessing,
@@ -153,7 +153,7 @@ export function updateContentAnalysisStats(
 
 export async function maybeAnalyzeContentItem(
   persisted: Pick<ContentItem, "id" | "externalId" | "rawPayload">,
-  options: { retryFailed?: boolean; claimToken?: string } = {},
+  options: { retryFailed?: boolean; claimToken?: string; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver } = {},
 ): Promise<ContentAnalysisResult> {
   return withLangfuseSpan(
     {
@@ -176,7 +176,7 @@ export async function maybeAnalyzeContentItem(
 
 async function runContentItemAnalysis(
   persisted: Pick<ContentItem, "id" | "externalId" | "rawPayload">,
-  options: { retryFailed?: boolean; claimToken?: string },
+  options: { retryFailed?: boolean; claimToken?: string; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver },
 ): Promise<ContentAnalysisResult> {
   const startedAt = Date.now();
   const detail = await getContentDetail(persisted.id);
@@ -212,6 +212,12 @@ async function runContentItemAnalysis(
     };
   }
 
+  if (!options.claimToken && detail.item.analysisStatus === "processing" &&
+      !isAnalysisProcessingStale(detail.item)) {
+    return { attempted: false, durationMs: Date.now() - startedAt, outcome: "skipped" };
+  }
+
+  const config = options.config ?? await (options.resolveConfig ?? resolveLegacyOpenRouterConfig)("analysis");
   const claimToken = options.claimToken ?? (await claimContentAnalysisItem(detail.item));
   if (!claimToken) {
     return {
@@ -240,11 +246,11 @@ async function runContentItemAnalysis(
       });
     }
 
-    const insight = await generateInsight(detail.item, analysisInput, brief);
+    const insight = await generateInsight(detail.item, analysisInput, brief, config);
 
     await upsertInsight(detail.item.id, {
       ...insight,
-      model: env.OPENROUTER_ANALYSIS_MODEL,
+      model: config.model,
     });
 
     const finalStatus =

@@ -1,6 +1,7 @@
 ﻿import { upsertPlatformConnectionBrief } from "@/lib/supabase/repository";
 import { enforceApiRouteSecurity, logRouteError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
+import { canonicalUrl } from "@/lib/app-origin";
 
 export const runtime = "nodejs";
 
@@ -37,9 +38,11 @@ export async function POST(request: Request, { params }: RouteProps) {
       notes: readField(formData, "notes"),
     });
 
-    return NextResponse.redirect(new URL(`/account?briefSaved=${id}`, request.url), 303);
+    const target = canonicalUrl(request, "/account");
+    target.searchParams.set("briefSaved", id);
+    return NextResponse.redirect(target, 303);
   } catch (error) {
     logRouteError("api-connection-brief", error);
-    return NextResponse.redirect(new URL("/account?error=brief", request.url), 303);
+    return NextResponse.redirect(canonicalUrl(request, "/account?error=brief"), 303);
   }
 }

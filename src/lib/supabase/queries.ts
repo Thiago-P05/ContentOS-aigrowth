@@ -7,6 +7,7 @@ import type {
   ContentRow,
   ContentScriptRow,
   ContentScriptSummaryRow,
+  ContentScriptAssociationRow,
   ContentScriptFormatRow,
   ScriptWorkflowColumnRow,
   PlatformCommentRow,
@@ -70,6 +71,21 @@ export async function fetchContentScriptRows(filters?: ContentScriptRowsFilters)
   const { data, error } = await query.order("updated_at", { ascending: false });
   assertNoError(error);
   return (data ?? []) as ContentScriptRow[];
+}
+
+export async function fetchContentScriptAssociationRows(contentItemId: string): Promise<ContentScriptAssociationRow[]> {
+  // PostgREST's or() accepts raw filter syntax: interpolate canonical UUIDs only.
+  if (contentItemId.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contentItemId)) {
+    return [];
+  }
+
+  const { data, error } = await getSupabaseAdmin()
+    .from("content_scripts")
+    .select("id,title,source_content_item_id")
+    .or(`source_content_item_id.is.null,source_content_item_id.eq.${contentItemId}`)
+    .order("updated_at", { ascending: false });
+  assertNoError(error);
+  return (data ?? []) as ContentScriptAssociationRow[];
 }
 
 export async function fetchContentScriptSummaryRows(filters?: ContentScriptRowsFilters) {

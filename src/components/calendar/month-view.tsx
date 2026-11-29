@@ -10,14 +10,15 @@ import { Button } from "@/components/ui/button";
 import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import type { PlatformConnection, ContentListItem, ContentScript, ScriptWorkflowColumn } from "@/lib/types";
 import { indexByCalendarDay } from "./calendar-day-index";
+import { useCalendarScripts } from "./calendar-scripts";
 
 function scheduledAtForDay(day: Date) {
   return `${format(day, "yyyy-MM-dd")}T12:00:00.000Z`;
 }
 
-export function MonthView({ connections, items = [], scripts = [], workflowColumns }: { connections: PlatformConnection[], items?: ContentListItem[], scripts?: ContentScript[], workflowColumns: ScriptWorkflowColumn[] }) {
+export function MonthView({ connections, items = [], workflowColumns }: { connections: PlatformConnection[], items?: ContentListItem[], workflowColumns: ScriptWorkflowColumn[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [scriptItems, setScriptItems] = useState(scripts);
+  const [scriptItems, setScriptItems] = useCalendarScripts();
   const [selectedScriptId, setSelectedScriptId] = useState<string | null>(null);
   const [draggedScriptId, setDraggedScriptId] = useState<string | null>(null);
   const [dropDateKey, setDropDateKey] = useState<string | null>(null);
@@ -214,7 +215,7 @@ export function MonthView({ connections, items = [], scripts = [], workflowColum
                         onDragStart={(event) => handleDragStart(event, script.id)}
                         onDragEnd={clearDragState}
                         onClick={(event) => { event.stopPropagation(); setSelectedScriptId(script.id); }}
-                        className="block w-full cursor-grab truncate rounded-[6px] border-l-2 border-line-strong bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface active:cursor-grabbing sm:text-xs"
+                        className="block w-full cursor-grab truncate rounded-[6px] bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface active:cursor-grabbing sm:text-xs"
                         title={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
                         aria-label={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
                         aria-busy={movingScriptId === script.id}

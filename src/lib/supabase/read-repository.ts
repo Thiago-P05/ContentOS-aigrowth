@@ -73,6 +73,7 @@ import {
   fetchContentItemCount,
   fetchContentRows,
   fetchContentScriptRow,
+  fetchContentScriptAssociationRows,
   fetchContentScriptSummaryRows,
   fetchContentScriptFormatRows,
   fetchContentScriptRows,
@@ -115,6 +116,7 @@ import type {
   AutomationType,
   ContentDetail,
   ContentScript,
+  ContentScriptAssociationOption,
   ContentScriptSummary,
   ContentLibraryItem,
   ContentListItem,
@@ -1015,6 +1017,26 @@ export async function listContentScripts(filters?: {
   try {
     const rows = await fetchContentScriptRows(filters);
     return rows.map(toContentScript);
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function listContentScriptAssociationOptions(contentItemId: string): Promise<ContentScriptAssociationOption[]> {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows = await fetchContentScriptAssociationRows(contentItemId);
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      sourceContentItemId: row.source_content_item_id,
+    }));
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];

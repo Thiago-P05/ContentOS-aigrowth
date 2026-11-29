@@ -465,7 +465,7 @@ export interface ContentScriptSummary {
   id: string;
   title: string;
   status: import("@/lib/scripts").ScriptStatus;
-  workflowColumnId: string;
+  workflowColumnId: string | null;
   format: string | null;
   scheduledAt: string | null;
   sourceContentItemId: string | null;
@@ -481,3 +481,5 @@ export interface ContentScriptSummary {
 export interface ContentScript extends ContentScriptSummary {
   document: import("@/lib/scripts").ScriptDocument;
 }
+
+export type ContentScriptAssociationOption = Pick<ContentScriptSummary, "id" | "title" | "sourceContentItemId">;

@@ -1,0 +1,11 @@
+[Unit]
+Description=ContentOS Dashboard sync tick
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/curl --config /etc/contentos/tick.curl --fail --silent --output /dev/null --max-time 310
+TimeoutStartSec=320
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

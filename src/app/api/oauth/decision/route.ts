@@ -6,6 +6,8 @@ import { createRouteHandlerSupabaseClient } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const noStore = { "Cache-Control": "private, no-store" };
+
 export async function POST(request: NextRequest) {
   try {
     assertAllowedOrigin(request);
@@ -14,7 +16,7 @@ export async function POST(request: NextRequest) {
     const decision = formData.get("decision");
 
     if (typeof authorizationId !== "string" || !authorizationId || (decision !== "approve" && decision !== "deny")) {
-      return NextResponse.json({ error: "Invalid authorization decision." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid authorization decision." }, { status: 400, headers: noStore });
     }
 
     const response = NextResponse.next();
@@ -22,7 +24,7 @@ export async function POST(request: NextRequest) {
     const { data: userData, error: userError } = await supabase.auth.getUser();
 
     if (userError || !isAllowedSupabaseUser(userData.user)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: noStore });
     }
 
     const { data, error } = decision === "approve"
@@ -30,7 +32,7 @@ export async function POST(request: NextRequest) {
       : await supabase.auth.oauth.denyAuthorization(authorizationId);
 
     if (error || !data?.redirect_url) {
-      return NextResponse.json({ error: error?.message ?? "Unable to process authorization." }, { status: 400 });
+      return NextResponse.json({ error: "Unable to process authorization." }, { status: 400, headers: noStore });
     }
 
     // 303 y no el 307 por defecto: el navegador llega aca por un form POST y el
@@ -38,9 +40,16 @@ export async function POST(request: NextRequest) {
     // claude.ai responde "Method Not Allowed".
     const redirectResponse = NextResponse.redirect(data.redirect_url, 303);
     response.cookies.getAll().forEach((cookie) => redirectResponse.cookies.set(cookie));
+    for (const name of ["cache-control", "pragma", "expires"]) {
+      const value = response.headers.get(name);
+      if (value) redirectResponse.headers.set(name, value);
+    }
+    // The SSR adapter validates these headers; always protect the redirect even
+    // when no cookie refresh took place.
+    if (!response.headers.has("cache-control")) redirectResponse.headers.set("Cache-Control", noStore["Cache-Control"]);
     return redirectResponse;
   } catch (error) {
     console.error("[oauth-decision]", error);
-    return NextResponse.json({ error: "Unable to process authorization." }, { status: 500 });
+    return NextResponse.json({ error: "Unable to process authorization." }, { status: 500, headers: noStore });
   }
 }

@@ -7,6 +7,7 @@ import {
   getContentDetail,
   getContentScript,
   listContentScripts,
+  listScriptWorkflowColumns,
   updateContentScript,
 } from "@/lib/supabase/repository";
 import type { ContentScript } from "@/lib/types";
@@ -100,8 +101,25 @@ function toWriteInput(input: McpScriptWriteInput, targetPlatforms: ScriptTargetP
 }
 
 export async function listMcpScripts(input: { status?: ScriptStatus; limit: number }) {
-  const scripts = await listContentScripts({ status: input.status });
-  return scripts.slice(0, input.limit).map((script) => toMcpScript(script, false));
+  const [scripts, columns] = await Promise.all([
+    listContentScripts(),
+    input.status ? listScriptWorkflowColumns() : Promise.resolve([]),
+  ]);
+  const columnId = input.status ? columns.find((column) => column.legacyStatus === input.status)?.id : undefined;
+  return scripts
+    .filter((script) => !input.status || (columnId !== undefined && script.workflowColumnId === columnId))
+    .slice(0, input.limit).map((script) => toMcpScript(script, false));
+}
+
+export async function getMcpScript(scriptId: string) {
+  const script = await getContentScript(scriptId);
+  if (!script) throw new Error("El guion solicitado no existe.");
+  return { ...toMcpScript(script), workflowColumnId: script.workflowColumnId };
+}
+
+export async function listMcpScriptWorkflowColumns() {
+  const columns = await listScriptWorkflowColumns();
+  return columns.map(({ id, name, legacyStatus }) => ({ id, name, legacyStatus }));
 }
 
 export async function createMcpScript(input: McpScriptWriteInput & { agentName: string }) {

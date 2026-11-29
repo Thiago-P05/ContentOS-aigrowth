@@ -1,6 +1,6 @@
 import "server-only";
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { writeMcpAuditEvent } from "@/lib/mcp/audit";
 import type { McpAuthContext } from "@/lib/mcp/auth";
@@ -14,7 +14,7 @@ import {
   listMcpConnections,
   searchMcpContent,
 } from "@/lib/mcp/content";
-import { createMcpScript, listMcpScripts, updateMcpScript } from "@/lib/mcp/scripts";
+import { createMcpScript, getMcpScript, listMcpScripts, listMcpScriptWorkflowColumns, updateMcpScript } from "@/lib/mcp/scripts";
 import { SCRIPT_STATUSES } from "@/lib/scripts";
 import { registerProspectsTools } from "@/lib/mcp/prospects";
 
@@ -31,8 +31,8 @@ function toolResult(value: unknown) {
   };
 }
 
-function toolError(error: unknown) {
-  const message = error instanceof Error ? error.message : "No se pudo completar la consulta.";
+function toolError() {
+  const message = "No se pudo completar la consulta.";
   return {
     content: [{ type: "text" as const, text: message }],
     isError: true,
@@ -60,7 +60,7 @@ async function runTool<T>(
       status: "success",
     });
     return toolResult(value);
-  } catch (error) {
+  } catch {
     await writeMcpAuditEvent({
       userId: auth.userId,
       clientId: auth.clientId,
@@ -69,7 +69,7 @@ async function runTool<T>(
       durationMs: Date.now() - startedAt,
       status: "error",
     });
-    return toolError(error);
+    return toolError();
   }
 }
 
@@ -95,7 +95,7 @@ async function runThumbnailTool(auth: McpAuthContext, contentId: string) {
         },
       ],
     };
-  } catch (error) {
+  } catch {
     await writeMcpAuditEvent({
       userId: auth.userId,
       clientId: auth.clientId,
@@ -103,14 +103,42 @@ async function runThumbnailTool(auth: McpAuthContext, contentId: string) {
       durationMs: Date.now() - startedAt,
       status: "error",
     });
-    return toolError(error);
+    return toolError();
   }
 }
 
-export function createContentMcpServer(auth: McpAuthContext) {
+export function createContentMcpServer(auth: McpAuthContext, codeMode = false) {
   const server = new McpServer({ name: "contentos", version: "0.1.0" });
+  const operations: Array<{
+    name: string;
+    description: string;
+    schema: z.ZodObject<z.ZodRawShape>;
+    readOnly: boolean;
+    run: (input: unknown) => Promise<CallToolResult>;
+  }> = [];
 
-  server.registerTool(
+  function register<S extends z.ZodRawShape>(
+    name: string,
+    config: { title: string; description: string; inputSchema: S; annotations: { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean } },
+    run: (input: z.output<z.ZodObject<S>>) => Promise<CallToolResult>,
+  ) {
+    const schema = z.object(config.inputSchema);
+    const safeRun = async (input: z.output<z.ZodObject<S>>) => {
+      try {
+        return await run(input);
+      } catch {
+        return toolError();
+      }
+    };
+    operations.push({
+      name, description: config.description, schema,
+      readOnly: config.annotations.readOnlyHint,
+      run: (input) => safeRun(schema.parse(input)),
+    });
+    if (!codeMode) server.registerTool(name, { ...config, inputSchema: schema }, safeRun);
+  }
+
+  register(
     "list_connections",
     {
       title: "List content accounts",
@@ -121,7 +149,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     ({ platform }) => runTool(auth, "list_connections", undefined, () => listMcpConnections(platform), (value) => value.length),
   );
 
-  server.registerTool(
+  register(
     "list_scripts",
     {
       title: "List scripts",
@@ -135,7 +163,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     (input) => runTool(auth, "list_scripts", undefined, () => listMcpScripts(input), (value) => value.length),
   );
 
-  server.registerTool(
+  register(
     "create_script",
     {
       title: "Create script",
@@ -156,11 +184,11 @@ export function createContentMcpServer(auth: McpAuthContext) {
     (input) => runTool(auth, "create_script", undefined, () => createMcpScript(input), () => 1),
   );
 
-  server.registerTool(
+  register(
     "update_script",
     {
       title: "Update script",
-      description: "Edita los campos proporcionados de un guion existente. Omite los campos que no quieras modificar.",
+      description: "Edita los campos proporcionados de un guion existente. Omite los campos que no quieras modificar. Si se proporciona content, reemplaza el documento completo, incluidos bloques e imagenes.",
       inputSchema: {
         scriptId: z.string().uuid(),
         agentName: z.string().trim().min(2).max(120).optional(),
@@ -173,12 +201,12 @@ export function createContentMcpServer(auth: McpAuthContext) {
         targetConnectionIds: z.array(z.string().uuid()).max(50).optional(),
         sourceContentItemId: z.string().uuid().nullable().optional(),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
     ({ scriptId, ...input }) => runTool(auth, "update_script", undefined, () => updateMcpScript(scriptId, input), () => 1),
   );
 
-  server.registerTool(
+  register(
     "get_business_brief",
     {
       title: "Get business brief",
@@ -189,7 +217,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     ({ connectionId }) => runTool(auth, "get_business_brief", connectionId, () => getMcpBusinessBrief(connectionId)),
   );
 
-  server.registerTool(
+  register(
     "search_content",
     {
       title: "Search analyzed content",
@@ -207,7 +235,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     (input) => runTool(auth, "search_content", input.connectionId, () => searchMcpContent(input), (value) => value.length),
   );
 
-  server.registerTool(
+  register(
     "get_content_detail",
     {
       title: "Get content detail",
@@ -218,7 +246,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     ({ contentId }) => runTool(auth, "get_content_detail", undefined, () => getMcpContentDetail(contentId)),
   );
 
-  server.registerTool(
+  register(
     "get_content_transcript",
     {
       title: "Get content transcript",
@@ -233,7 +261,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     (input) => runTool(auth, "get_content_transcript", undefined, () => getMcpTranscript(input)),
   );
 
-  server.registerTool(
+  register(
     "get_content_thumbnail",
     {
       title: "Get content thumbnail",
@@ -244,7 +272,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     ({ contentId }) => runThumbnailTool(auth, contentId),
   );
 
-  server.registerTool(
+  register(
     "get_performance_overview",
     {
       title: "Get performance overview",
@@ -259,7 +287,7 @@ export function createContentMcpServer(auth: McpAuthContext) {
     (input) => runTool(auth, "get_performance_overview", input.connectionId, () => getMcpPerformanceOverview(input)),
   );
 
-  server.registerTool(
+  register(
     "get_script_context",
     {
       title: "Get script context",
@@ -276,6 +304,87 @@ export function createContentMcpServer(auth: McpAuthContext) {
     (input) => runTool(auth, "get_script_context", input.connectionId, () => getMcpScriptContext(input), (value) => value.references.length),
   );
 
-  registerProspectsTools(server, auth);
+  register(
+    "get_script",
+    {
+      title: "Get script",
+      description: "Obtiene el detalle y contenido completo de un guion existente.",
+      inputSchema: { scriptId: z.string().uuid() },
+      annotations: { readOnlyHint: true },
+    },
+    ({ scriptId }) => runTool(auth, "get_script", undefined, () => getMcpScript(scriptId)),
+  );
+
+  register(
+    "list_script_workflow_columns",
+    {
+      title: "List script workflow columns",
+      description: "Lista las columnas activas del flujo de guiones.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => runTool(auth, "list_script_workflow_columns", undefined, () => listMcpScriptWorkflowColumns(), (value) => value.length),
+  );
+
+  if (!codeMode) {
+    registerProspectsTools(server, auth);
+  } else {
+    // Image and delegated operations are intentionally excluded from composition.
+    const allowed = operations.filter((op) => op.name !== "get_content_thumbnail");
+    server.registerTool("search", {
+      description: "Catálogo filtrado de operaciones y esquemas; inspirado en Code Mode, sin ejecución de código.",
+      inputSchema: z.object({ query: z.string().trim().max(100).optional() }).strict(),
+      annotations: { readOnlyHint: true },
+    }, async ({ query }) => toolResult(allowed
+      .filter((op) => !query || `${op.name} ${op.description}`.toLowerCase().includes(query.toLowerCase()))
+      .map((op) => ({ name: op.name, description: op.description, readOnly: op.readOnly, inputSchema: z.toJSONSchema(op.schema.strict(), { io: "input" }) }))));
+
+    server.registerTool("execute", {
+      description: "Composición JSON declarativa inspirada en Code Mode: hasta 6 lecturas o una sola escritura; nunca ejecuta JavaScript.",
+      inputSchema: z.object({
+        steps: z.array(z.object({ operation: z.string().min(1).max(100), input: z.record(z.string(), z.unknown()) }).strict()).min(1).max(6),
+      }).strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    }, async ({ steps }) => {
+      if (Buffer.byteLength(JSON.stringify(steps)) > 48 * 1024) return toolError();
+      const prepared = steps.map((step) => {
+        const op = allowed.find((candidate) => candidate.name === step.operation);
+        const parsed = op?.schema.strict().safeParse(step.input);
+        return op && parsed?.success ? { op, input: parsed.data } : null;
+      });
+      if (prepared.some((item) => !item) ||
+          (steps.length !== 1 && prepared.some((item) => !item?.op.readOnly))) return toolError();
+      const results: Array<{ operation: string; result: CallToolResult }> = [];
+      for (const [index, item] of prepared.entries()) {
+        if (!item) return toolError();
+        const result = await item.op.run(item.input);
+        const candidate = [...results, { operation: item.op.name, result }];
+        const tooLarge = Buffer.byteLength(JSON.stringify(toolResult(candidate))) > 256 * 1024;
+        if (tooLarge || result.isError) {
+          if (!tooLarge) results.push({ operation: item.op.name, result });
+          const failure = {
+            reason: tooLarge ? "output_limit" : "step_failed",
+            failedStep: index,
+            operation: item.op.name,
+            sideEffects: item.op.readOnly ? "none" : result.isError ? "possible" : "confirmed",
+            message: item.op.readOnly
+              ? "La ejecución se detuvo; no se ejecutaron los pasos restantes."
+              : "La escritura pudo haberse aplicado. Verifica su estado antes de intentar de nuevo.",
+            results,
+            omittedResults: tooLarge ? 1 : 0,
+          };
+          let response = { ...toolResult(failure), isError: true };
+          while (Buffer.byteLength(JSON.stringify(response)) > 256 * 1024 && results.length > 0) {
+            results.pop();
+            failure.omittedResults++;
+            response = { ...toolResult(failure), isError: true };
+          }
+          return response;
+        }
+        results.push({ operation: item.op.name, result });
+      }
+      return toolResult(results);
+    });
+  }
   return server;
 }

@@ -9,6 +9,7 @@ import type { Platform, PlatformConnectionCredentials } from "@/lib/types";
 
 const OAUTH_STATE_TTL_SECONDS = 60 * 10;
 
+export type OAuthAppCredentials = { clientId: string; clientSecret: string };
 
 type OAuthConnectionResult = {
   platform: Platform;
@@ -35,6 +36,10 @@ function asString(value: unknown) {
 
 function asNumber(value: unknown) {
   return typeof value === "number" ? value : null;
+}
+
+function asInstagramId(value: unknown) {
+  return asString(value) ?? (typeof value === "number" && Number.isSafeInteger(value) ? String(value) : null);
 }
 
 function getTikTokErrorCode(payload: Record<string, unknown>) {
@@ -90,6 +95,31 @@ function getTikTokScopes() {
   return ["user.info.basic", "user.info.profile", "user.info.stats", "video.list"];
 }
 
+export function hasPublishingScope(platform: Platform, scopes: readonly string[]) {
+  return platform === "instagram"
+    ? scopes.includes("instagram_business_content_publish")
+    : platform === "tiktok" && scopes.includes("video.upload");
+}
+
+export class PublishingPermissionError extends Error {
+  constructor() {
+    super("No se concedieron los permisos necesarios para publicar.");
+  }
+}
+
+export function assertPublishingGrant(platform: Platform, scopes: readonly string[]) {
+  const base = platform === "instagram" ? getInstagramScopes() : getTikTokScopes();
+  if (!hasPublishingScope(platform, scopes) || !base.every((scope) => scopes.includes(scope))) {
+    throw new PublishingPermissionError();
+  }
+}
+
+function grantedScopes(value: unknown): string[] | null {
+  if (typeof value === "string") return value.split(/[,\s]+/).filter(Boolean);
+  if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value;
+  return null;
+}
+
 function getYouTubeScopes() {
   return [
     "https://www.googleapis.com/auth/youtube.readonly",
@@ -143,16 +173,22 @@ export function buildOAuthAuthorizationUrl(
   baseUrl?: string,
   options?: {
     codeChallenge?: string;
+    credentials?: OAuthAppCredentials;
+    purpose?: "publishing";
   },
 ) {
+  if (options?.purpose === "publishing" && (platform === "youtube" || options.credentials)) {
+    throw new Error("Publishing OAuth unavailable");
+  }
   switch (platform) {
     case "instagram": {
       const url = new URL("https://www.instagram.com/oauth/authorize");
 
-      url.searchParams.set("client_id", requireEnvValue("INSTAGRAM_CLIENT_ID"));
+      url.searchParams.set("client_id", options?.credentials?.clientId ?? requireEnvValue("INSTAGRAM_CLIENT_ID"));
       url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
       url.searchParams.set("response_type", "code");
-      url.searchParams.set("scope", getInstagramScopes().join(","));
+      url.searchParams.set("scope", [...getInstagramScopes(), ...(options?.purpose === "publishing" ? ["instagram_business_content_publish"] : [])].join(","));
+      if (options?.purpose === "publishing") url.searchParams.set("force_reauth", "true");
       url.searchParams.set("state", state);
 
       return url.toString();
@@ -165,10 +201,11 @@ export function buildOAuthAuthorizationUrl(
         throw new Error();
       }
 
-      url.searchParams.set("client_key", requireEnvValue("TIKTOK_CLIENT_KEY"));
+      url.searchParams.set("client_key", options?.credentials?.clientId ?? requireEnvValue("TIKTOK_CLIENT_KEY"));
       url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
       url.searchParams.set("response_type", "code");
-      url.searchParams.set("scope", getTikTokScopes().join(","));
+      url.searchParams.set("scope", [...getTikTokScopes(), ...(options?.purpose === "publishing" ? ["video.upload"] : [])].join(","));
+      if (options?.purpose === "publishing") url.searchParams.set("disable_auto_auth", "1");
       url.searchParams.set("state", state);
       url.searchParams.set('code_challenge', codeChallenge);
       url.searchParams.set('code_challenge_method', 'S256');
@@ -178,7 +215,7 @@ export function buildOAuthAuthorizationUrl(
     case "youtube": {
       const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
 
-      url.searchParams.set("client_id", requireEnvValue("YOUTUBE_CLIENT_ID"));
+      url.searchParams.set("client_id", options?.credentials?.clientId ?? requireEnvValue("YOUTUBE_CLIENT_ID"));
       url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
       url.searchParams.set("response_type", "code");
       url.searchParams.set("scope", getYouTubeScopes().join(" "));
@@ -206,10 +243,12 @@ async function fetchInstagramProfile(accessToken: string) {
 async function exchangeInstagramCode(
   code: string,
   baseUrl?: string,
+  credentials?: OAuthAppCredentials,
+  purpose?: "publishing",
 ): Promise<OAuthConnectionResult> {
   const body = new URLSearchParams({
-    client_id: requireEnvValue("INSTAGRAM_CLIENT_ID"),
-    client_secret: requireEnvValue("INSTAGRAM_CLIENT_SECRET"),
+    client_id: credentials?.clientId ?? requireEnvValue("INSTAGRAM_CLIENT_ID"),
+    client_secret: credentials?.clientSecret ?? requireEnvValue("INSTAGRAM_CLIENT_SECRET"),
     grant_type: "authorization_code",
     redirect_uri: getOAuthCallbackUrl("instagram", baseUrl),
     code,
@@ -222,11 +261,16 @@ async function exchangeInstagramCode(
     },
     body,
   });
-  const shortLivedAccessToken = asString(shortLivedPayload.access_token);
+  const shortLivedData = Array.isArray(shortLivedPayload.data) && shortLivedPayload.data.length === 1
+    ? asRecord(shortLivedPayload.data[0]) ?? {}
+    : shortLivedPayload;
+  const shortLivedAccessToken = asString(shortLivedData.access_token);
 
   if (!shortLivedAccessToken) {
     throw new Error("Instagram no devolvio access_token.");
   }
+  const scopes = grantedScopes(shortLivedData.permissions) ?? grantedScopes(shortLivedData.scope);
+  if (purpose === "publishing") assertPublishingGrant("instagram", scopes ?? []);
 
   let accessToken = shortLivedAccessToken;
   let tokenExpiresAt: string | null = null;
@@ -235,7 +279,7 @@ async function exchangeInstagramCode(
     const exchangeUrl = new URL("https://graph.instagram.com/access_token");
 
     exchangeUrl.searchParams.set("grant_type", "ig_exchange_token");
-    exchangeUrl.searchParams.set("client_secret", requireEnvValue("INSTAGRAM_CLIENT_SECRET"));
+    exchangeUrl.searchParams.set("client_secret", credentials?.clientSecret ?? requireEnvValue("INSTAGRAM_CLIENT_SECRET"));
     exchangeUrl.searchParams.set("access_token", shortLivedAccessToken);
 
     const longLivedPayload = await fetchJson(exchangeUrl);
@@ -248,12 +292,13 @@ async function exchangeInstagramCode(
   } catch {
     tokenExpiresAt = null;
   }
+  if (purpose === "publishing" && !tokenExpiresAt) throw new Error("Instagram OAuth unavailable");
 
   const profile = await fetchInstagramProfile(accessToken);
   const accountExternalId =
-    asString(profile.user_id) ??
-    asString(shortLivedPayload.user_id) ??
-    asString(profile.id);
+    asInstagramId(profile.user_id) ??
+    asInstagramId(shortLivedData.user_id) ??
+    asInstagramId(profile.id);
 
   if (!accountExternalId) {
     throw new Error("Instagram no devolvio un user_id utilizable.");
@@ -265,12 +310,11 @@ async function exchangeInstagramCode(
     refreshToken: null,
     tokenExpiresAt,
     refreshTokenExpiresAt: null,
-    scopes: getInstagramScopes(),
+    scopes: scopes ?? getInstagramScopes(),
     accountExternalId,
     accountUsername: asString(profile.username),
     displayName: asString(profile.name) ?? asString(profile.username),
     rawProfile: {
-      token: shortLivedPayload,
       profile,
     },
   };
@@ -295,13 +339,15 @@ async function exchangeTikTokCode(
   code: string,
   baseUrl?: string,
   codeVerifier?: string | null,
+  credentials?: OAuthAppCredentials,
+  purpose?: "publishing",
 ): Promise<OAuthConnectionResult> {
   if (!codeVerifier) {
     throw new Error("TikTok OAuth requiere code_verifier.");
   }
   const body = new URLSearchParams({
-    client_key: requireEnvValue("TIKTOK_CLIENT_KEY"),
-    client_secret: requireEnvValue("TIKTOK_CLIENT_SECRET"),
+    client_key: credentials?.clientId ?? requireEnvValue("TIKTOK_CLIENT_KEY"),
+    client_secret: credentials?.clientSecret ?? requireEnvValue("TIKTOK_CLIENT_SECRET"),
     code,
     grant_type: "authorization_code",
     redirect_uri: getOAuthCallbackUrl("tiktok", baseUrl),
@@ -326,6 +372,13 @@ async function exchangeTikTokCode(
   if (!accessToken) {
     throw new Error("TikTok no devolvio access_token.");
   }
+  const scopes = grantedScopes(tokenData.scope) ?? grantedScopes(tokenData.granted_scopes);
+  const tokenExpiresAt = expiresAtFromSeconds(asNumber(tokenData.expires_in));
+  if (purpose === "publishing") {
+    assertPublishingGrant("tiktok", scopes ?? []);
+    // Do not let an older (possibly read-only) refresh token be carried forward.
+    if (!refreshToken || !tokenExpiresAt) throw new Error("TikTok OAuth unavailable");
+  }
 
   const profilePayload = await fetchTikTokProfile(accessToken);
   const profileErrorCode = getTikTokErrorCode(profilePayload);
@@ -347,17 +400,13 @@ async function exchangeTikTokCode(
     platform: "tiktok",
     accessToken,
     refreshToken,
-    tokenExpiresAt: expiresAtFromSeconds(asNumber(tokenData.expires_in)),
+    tokenExpiresAt,
     refreshTokenExpiresAt: expiresAtFromSeconds(asNumber(tokenData.refresh_expires_in)),
-    scopes:
-      asString(tokenData.scope)?.split(",").filter(Boolean) ??
-      asString(tokenData.granted_scopes)?.split(",").filter(Boolean) ??
-      getTikTokScopes(),
+    scopes: scopes ?? getTikTokScopes(),
     accountExternalId,
     accountUsername: asString(user.username),
     displayName: asString(user.display_name) ?? "Cuenta de TikTok",
     rawProfile: {
-      token: tokenPayload,
       profile: profilePayload,
     },
   };
@@ -379,10 +428,12 @@ async function fetchYouTubeChannel(accessToken: string) {
 async function exchangeYouTubeCode(
   code: string,
   baseUrl?: string,
+  allowMissingRefreshToken = false,
+  credentials?: OAuthAppCredentials,
 ): Promise<OAuthConnectionResult> {
   const body = new URLSearchParams({
-    client_id: requireEnvValue("YOUTUBE_CLIENT_ID"),
-    client_secret: requireEnvValue("YOUTUBE_CLIENT_SECRET"),
+    client_id: credentials?.clientId ?? requireEnvValue("YOUTUBE_CLIENT_ID"),
+    client_secret: credentials?.clientSecret ?? requireEnvValue("YOUTUBE_CLIENT_SECRET"),
     code,
     grant_type: "authorization_code",
     redirect_uri: getOAuthCallbackUrl("youtube", baseUrl),
@@ -402,7 +453,7 @@ async function exchangeYouTubeCode(
 
   const refreshToken = asString(tokenPayload.refresh_token);
 
-  if (!refreshToken) {
+  if (!refreshToken && !allowMissingRefreshToken) {
     throw new Error("YouTube no devolvio refresh_token. Revoca el acceso de la app en Google y reconecta el canal.");
   }
 
@@ -445,22 +496,41 @@ export async function exchangeOAuthCode(
   baseUrl?: string,
   options?: {
     codeVerifier?: string | null;
+    allowMissingRefreshToken?: boolean;
+    credentials?: OAuthAppCredentials;
+    purpose?: "publishing";
   },
 ) {
+  if (options?.purpose === "publishing" && (platform === "youtube" || options.credentials)) {
+    throw new Error("Publishing OAuth unavailable");
+  }
   switch (platform) {
     case "instagram":
-      return exchangeInstagramCode(code, baseUrl);
+      return exchangeInstagramCode(code, baseUrl, options?.credentials, options?.purpose);
     case "tiktok":
-      return exchangeTikTokCode(code, baseUrl, options?.codeVerifier ?? null);
+      return exchangeTikTokCode(code, baseUrl, options?.codeVerifier ?? null, options?.credentials, options?.purpose);
     case "youtube":
-      return exchangeYouTubeCode(code, baseUrl);
+      return exchangeYouTubeCode(code, baseUrl, options?.allowMissingRefreshToken === true, options?.credentials);
     default:
       throw new Error(`Unsupported OAuth platform: ${platform satisfies never}`);
   }
 }
 
+function assertRefreshPreservesPublishingGrant(
+  connection: Pick<PlatformConnectionCredentials, "platform" | "scopes">,
+  payload: Record<string, unknown>,
+) {
+  if (!hasPublishingScope(connection.platform, connection.scopes)) return;
+  const field = ["permissions", "scope", "granted_scopes"].find((key) => Object.hasOwn(payload, key));
+  // A refresh can omit unchanged scopes, but cannot silently replace a publishing token with a narrower one.
+  if (field) {
+    const scopes = grantedScopes(payload[field]) ?? [];
+    if (!connection.scopes.every((scope) => scopes.includes(scope))) throw new PublishingPermissionError();
+  }
+}
+
 export async function refreshPlatformConnectionTokens(
-  connection: PlatformConnectionCredentials,
+  connection: Pick<PlatformConnectionCredentials, "platform" | "scopes" | "accessToken" | "refreshToken" | "tokenExpiresAt" | "refreshTokenExpiresAt">,
 ): Promise<Pick<OAuthConnectionResult, "accessToken" | "refreshToken" | "tokenExpiresAt" | "refreshTokenExpiresAt"> | null> {
   switch (connection.platform) {
     case "instagram": {
@@ -485,6 +555,7 @@ export async function refreshPlatformConnectionTokens(
       if (!refreshedToken) {
         return null;
       }
+      assertRefreshPreservesPublishingGrant(connection, payload);
 
       return {
         accessToken: refreshedToken,
@@ -518,11 +589,13 @@ export async function refreshPlatformConnectionTokens(
         body,
       });
       const tokenData = asRecord(payload.data) ?? payload;
+      if (getTikTokErrorCode(payload)) return null;
       const accessToken = asString(tokenData.access_token);
 
       if (!accessToken) {
         return null;
       }
+      assertRefreshPreservesPublishingGrant(connection, tokenData);
 
       return {
         accessToken,

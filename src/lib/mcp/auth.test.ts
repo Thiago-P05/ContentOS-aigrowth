@@ -79,4 +79,20 @@ describe("MCP bearer authentication", () => {
   it("requiere un bearer token", async () => {
     await expect(authenticateMcpRequest(new Request("https://contentos.example.com/mcp"))).rejects.toMatchObject({ status: 401 });
   });
+
+  it.each([
+    { iss: "https://other.example/auth/v1", aud: "https://contentos.example.com/mcp", client_id: "client" },
+    { iss: "https://project.supabase.co/auth/v1", aud: "https://contentos.example.com/mcp", client_id: null },
+  ])("rechaza issuer o client_id invalidos", async (overrides) => {
+    mocks.getClaims.mockResolvedValue({
+      data: { claims: { sub: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", ...overrides } },
+      error: null,
+    });
+    await expect(authenticateMcpRequest(request())).rejects.toBeInstanceOf(Error);
+  });
+
+  it("rechaza usuarios fuera de la allowlist", async () => {
+    mocks.isAllowedSupabaseUser.mockReturnValue(false);
+    await expect(authenticateMcpRequest(request())).rejects.toMatchObject({ status: 403 });
+  });
 });

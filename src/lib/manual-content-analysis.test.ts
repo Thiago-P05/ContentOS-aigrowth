@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentItem } from "@/lib/types";
 
-const { analyzeMock, claimMock, setAnalysisStateMock, transcribeMock } = vi.hoisted(() => ({
+const { analyzeMock, claimMock, setAnalysisStateMock, transcribeMock, configMock } = vi.hoisted(() => ({
   analyzeMock: vi.fn(),
   claimMock: vi.fn(),
   setAnalysisStateMock: vi.fn(),
   transcribeMock: vi.fn(),
+  configMock: vi.fn(),
 }));
+vi.mock("@/lib/ai/legacy-openrouter-config", () => ({ createLegacyOpenRouterConfigResolver: () => configMock }));
 
 vi.mock("@/lib/content-analysis-agent", () => ({
   claimContentAnalysisItem: claimMock,
@@ -35,6 +37,7 @@ const item = {
 describe("runManualContentAnalysis", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    configMock.mockImplementation(async (agent: string) => ({ model: `model/${agent}` }));
     claimMock.mockResolvedValue("2026-07-25T00:00:00.000Z");
     setAnalysisStateMock.mockResolvedValue(true);
     transcribeMock.mockResolvedValue({
@@ -64,12 +67,20 @@ describe("runManualContentAnalysis", () => {
     await runManualContentAnalysis(item);
 
     expect(order).toEqual(["transcription", "analysis"]);
-    expect(transcribeMock).toHaveBeenCalledWith(item, { retryFailed: true });
+    expect(transcribeMock).toHaveBeenCalledWith(item, { retryFailed: true, resolveConfig: configMock });
     expect(claimMock).toHaveBeenCalledWith(item);
     expect(analyzeMock).toHaveBeenCalledWith(item, {
       retryFailed: true,
       claimToken: "2026-07-25T00:00:00.000Z",
+      resolveConfig: configMock,
     });
+  });
+
+  it("keeps analysis working if transcription configuration fails", async () => {
+    transcribeMock.mockRejectedValueOnce(new Error("Workspace configuration unavailable"));
+    const result = await runManualContentAnalysis(item);
+    expect(result.claimed).toBe(true);
+    expect(analyzeMock).toHaveBeenCalledOnce();
   });
 
   it("continua con el analisis si la transcripcion lanza un error", async () => {

@@ -6,24 +6,15 @@ import type { User } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { SecurityError } from "@/lib/security-error";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { isLegacyUserAllowed } from "@/lib/legacy-allowlist";
+import { cookies } from "next/headers";
+import { ACTIVE_WORKSPACE_COOKIE, resolveWorkspace, workspaceIdPattern } from "@/lib/workspaces";
 
 export function isAllowedSupabaseUser(user: Pick<User, "id" | "email"> | null | undefined) {
-  if (!user) {
-    return false;
-  }
-
-  const allowedUserId = env.ALLOWED_USER_ID?.trim();
-  const allowedUserEmail = env.ALLOWED_USER_EMAIL?.trim().toLowerCase();
-
-  if (allowedUserId && user.id === allowedUserId) {
-    return true;
-  }
-
-  if (allowedUserEmail && user.email?.trim().toLowerCase() === allowedUserEmail) {
-    return true;
-  }
-
-  return false;
+  return isLegacyUserAllowed(user, {
+    allowedId: env.ALLOWED_USER_ID, allowedEmail: env.ALLOWED_USER_EMAIL,
+    signupEnabled: process.env.CONTENTOS_ENABLE_SIGNUP === "true",
+  });
 }
 
 const getAllowedUser = cache(async () => {
@@ -51,7 +42,7 @@ const getAllowedUser = cache(async () => {
 });
 
 export async function requireAllowedUser() {
-  if (!(env.ALLOWED_USER_ID || env.ALLOWED_USER_EMAIL)) {
+  if (!(env.ALLOWED_USER_ID || (process.env.CONTENTOS_ENABLE_SIGNUP !== "true" && env.ALLOWED_USER_EMAIL))) {
     throw new SecurityError(503, "Configuracion de seguridad incompleta.");
   }
 
@@ -65,10 +56,28 @@ export async function requireAllowedUser() {
 }
 
 export async function requireAllowedPageUser() {
+  let user;
   try {
-    return await requireAllowedUser();
+    user = await requireAllowedUser();
   } catch (err) {
     if (err instanceof SecurityError && err.status === 503) throw err;
     redirect("/login");
   }
+
+  const ownerId = process.env.ALLOWED_USER_ID;
+  const legacyId = process.env.CONTENTOS_LEGACY_WORKSPACE_ID;
+  const canonicalUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  if (ownerId && legacyId && canonicalUuid.test(ownerId) && canonicalUuid.test(legacyId) && user.id === ownerId) {
+    const selected = (await cookies()).get(ACTIVE_WORKSPACE_COOKIE)?.value;
+    if (selected && workspaceIdPattern.test(selected) && selected.toLowerCase() !== legacyId) {
+      let workspace;
+      try {
+        workspace = await resolveWorkspace(selected);
+      } catch {
+        throw new SecurityError(503, "Workspace unavailable");
+      }
+      if (workspace) redirect("/workspaces");
+    }
+  }
+  return user;
 }

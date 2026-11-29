@@ -1,5 +1,6 @@
 import { isContentEligibleForAIBackfill } from "@/lib/content-media";
 import { resolveAutomaticAgentSettings } from "@/lib/agent-settings";
+import { createLegacyOpenRouterConfigResolver, type OpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 import {
   createContentAnalysisStats,
   maybeAnalyzeContentItem,
@@ -45,10 +46,11 @@ async function processBackfillItem(
   settings: { autoAnalysisEnabled: boolean; autoTranscriptionEnabled: boolean },
   transcriptionStats: ReturnType<typeof createReelTranscriptionStats>,
   analysisStats: ReturnType<typeof createContentAnalysisStats>,
+  resolveConfig: OpenRouterConfigResolver,
 ) {
   if (settings.autoTranscriptionEnabled) {
     try {
-      const transcriptionResult = await maybeTranscribeReel(item);
+      const transcriptionResult = await maybeTranscribeReel(item, { resolveConfig });
       updateReelTranscriptionStats(transcriptionStats, item, transcriptionResult);
     } catch (error) {
       const message = getErrorMessage(error);
@@ -70,7 +72,7 @@ async function processBackfillItem(
 
   if (settings.autoAnalysisEnabled) {
     try {
-      const analysisResult = await maybeAnalyzeContentItem(item);
+      const analysisResult = await maybeAnalyzeContentItem(item, { resolveConfig });
       updateContentAnalysisStats(analysisStats, item, analysisResult);
 
       if (analysisResult.outcome === "failed" && analysisResult.error) {
@@ -125,6 +127,7 @@ async function runAIBackfillInternal(filters: AIBackfillFilters = {}) {
   const startedAt = new Date().toISOString();
   const transcription = createReelTranscriptionStats();
   const analysis = createContentAnalysisStats();
+  const resolveConfig = createLegacyOpenRouterConfigResolver();
   const connections = await listPlatformConnections({
     includeDisconnected: true,
     includeBriefs: false,
@@ -156,6 +159,7 @@ async function runAIBackfillInternal(filters: AIBackfillFilters = {}) {
           defaultSettings,
         transcription,
         analysis,
+        resolveConfig,
       );
     }
 

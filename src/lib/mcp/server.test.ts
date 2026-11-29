@@ -1,4 +1,4 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import { createContentMcpServer } from "@/lib/mcp/server";
 
@@ -24,14 +24,16 @@ describe("ContentOS MCP server", () => {
       expiresAt: undefined,
     };
     async function dispatch(request: Request) {
-      const server = createContentMcpServer(auth);
-      const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-      await server.connect(transport);
+      const handler = createMcpHandler(() => createContentMcpServer(auth));
 
       try {
-        return await transport.handleRequest(request);
+        const response = await handler.fetch(request);
+        const text = await response.text();
+        return new Response(response.headers.get("content-type")?.includes("text/event-stream")
+          ? text.split("\n").find((line) => line.startsWith("data: "))!.slice(6) : text,
+        { status: response.status });
       } finally {
-        await server.close();
+        await handler.close();
       }
     }
 
@@ -59,6 +61,8 @@ describe("ContentOS MCP server", () => {
       "get_content_thumbnail",
       "get_performance_overview",
       "get_script_context",
+      "get_script",
+      "list_script_workflow_columns",
     ]);
     expect(payload.result.tools.find((tool) => tool.name === "list_scripts")?.annotations?.readOnlyHint).toBe(true);
     expect(payload.result.tools.find((tool) => tool.name === "create_script")?.annotations?.readOnlyHint).toBe(false);

@@ -1,5 +1,6 @@
 import { fetchInstagramComments, fetchInstagramContent } from "@/lib/clients/instagram";
 import { resolveAutomaticAgentSettings } from "@/lib/agent-settings";
+import { createLegacyOpenRouterConfigResolver, type OpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 import { fetchInstagramDailyInsights } from "@/lib/clients/instagram-daily";
 import { fetchTikTokVideos } from "@/lib/clients/tiktok";
 import { fetchTikTokDailyInsights } from "@/lib/clients/tiktok-daily";
@@ -39,6 +40,7 @@ import {
 } from "@/lib/supabase/platform-daily-insights";
 import { withLangfuseTrace } from "@/lib/observability/langfuse";
 import { SecurityError } from "@/lib/security-error";
+import { claimDashboardSchedule, isDashboardScheduleEligible } from "@/lib/sync/dashboard-schedule";
 import type {
   NormalizedContentInput,
   Platform,
@@ -56,6 +58,8 @@ type SyncExecutionMode = "full" | "dashboard";
 
 type SyncExecutionOptions = {
   mode: SyncExecutionMode;
+  resolveConfig?: OpenRouterConfigResolver;
+  safeLogs?: boolean;
 };
 
 type FetchedConnectionContent = {
@@ -101,12 +105,13 @@ function isConnectionSecretError(error: unknown) {
   );
 }
 
-function toConnectionSecretError(connection: PlatformConnection, error: unknown) {
+function toConnectionSecretError(connection: PlatformConnection, error: unknown, safeLogs = false) {
   const connectionLabel = connection.accountUsername
     ? `@${connection.accountUsername}`
     : connection.displayName ?? connection.accountExternalId;
 
-  console.error(
+  if (safeLogs) console.error({ event: "scheduled_dashboard_sync", phase: "credential_decryption_failed" });
+  else console.error(
     `[sync-connection-secret:${connection.id}] No se pudieron descifrar las credenciales de ${connection.platform}:${connectionLabel}`,
     error,
   );
@@ -163,9 +168,10 @@ async function persistItem(item: NormalizedContentInput) {
 async function updateTranscriptionWithoutBlockingSync(
   persisted: Awaited<ReturnType<typeof persistItem>>,
   transcriptionStats: ReturnType<typeof createReelTranscriptionStats>,
+  resolveConfig?: OpenRouterConfigResolver,
 ) {
   try {
-    const transcriptionResult = await maybeTranscribeReel(persisted);
+    const transcriptionResult = await maybeTranscribeReel(persisted, { resolveConfig });
     updateReelTranscriptionStats(transcriptionStats, persisted, transcriptionResult);
   } catch (error) {
     const message = getErrorMessage(error);
@@ -186,9 +192,10 @@ async function updateTranscriptionWithoutBlockingSync(
 async function updateAnalysisWithoutBlockingSync(
   persisted: Awaited<ReturnType<typeof persistItem>>,
   analysisStats: ReturnType<typeof createContentAnalysisStats>,
+  resolveConfig?: OpenRouterConfigResolver,
 ) {
   try {
-    const analysisResult = await maybeAnalyzeContentItem(persisted);
+    const analysisResult = await maybeAnalyzeContentItem(persisted, { resolveConfig });
     updateContentAnalysisStats(analysisStats, persisted, analysisResult);
 
     if (analysisResult.outcome === "failed" && analysisResult.error) {
@@ -212,7 +219,7 @@ async function updateAnalysisWithoutBlockingSync(
   }
 }
 
-async function getConnectionWithFreshTokens(connection: PlatformConnection) {
+async function getConnectionWithFreshTokens(connection: PlatformConnection, safeLogs = false) {
   if (connection.id === "legacy-instagram-env") {
     return connection as PlatformConnectionCredentials;
   }
@@ -223,14 +230,16 @@ async function getConnectionWithFreshTokens(connection: PlatformConnection) {
     fullConnection = await getPlatformConnectionCredentials(connection.id);
   } catch (error) {
     if (isConnectionSecretError(error)) {
-      throw toConnectionSecretError(connection, error);
+      throw toConnectionSecretError(connection, error, safeLogs);
     }
 
     throw error;
   }
 
-  if (!fullConnection) {
-    throw new Error(`No se encontro la conexion ${connection.id}.`);
+  if (!fullConnection || fullConnection.status !== "active" ||
+      fullConnection.id !== connection.id || fullConnection.platform !== connection.platform ||
+      fullConnection.accountExternalId !== connection.accountExternalId) {
+    throw new Error("La conexion ya no esta activa o cambio. Volve a sincronizar.");
   }
 
   const refreshedTokens = await refreshPlatformConnectionTokens(fullConnection);
@@ -239,7 +248,10 @@ async function getConnectionWithFreshTokens(connection: PlatformConnection) {
     return fullConnection;
   }
 
-  await updatePlatformConnectionTokens(fullConnection.id, refreshedTokens);
+  const { id, updatedAt } = fullConnection;
+  if (!await updatePlatformConnectionTokens({ id, updatedAt }, refreshedTokens)) {
+    throw new Error("La conexion cambio durante el refresh. Volve a sincronizar.");
+  }
 
   return {
     ...fullConnection,
@@ -348,13 +360,13 @@ async function syncConnection(
       // Transcription/analysis run on full sync and AI backfill paths.
       if (runAi) {
         if (agentSettings.autoTranscriptionEnabled) {
-          await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats);
+          await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats, options.resolveConfig);
         } else {
           transcriptionStats.disabled += 1;
         }
 
         if (agentSettings.autoAnalysisEnabled) {
-          await updateAnalysisWithoutBlockingSync(persisted, analysisStats);
+          await updateAnalysisWithoutBlockingSync(persisted, analysisStats, options.resolveConfig);
         } else {
           analysisStats.disabled += 1;
         }
@@ -367,7 +379,8 @@ async function syncConnection(
             const comments = await fetchInstagramComments(connection, persisted.id, item.externalId);
             await upsertPlatformComments(comments);
           } catch (error) {
-            console.warn(`No se pudieron sincronizar comentarios para instagram:${item.externalId}: ${getErrorMessage(error)}`);
+            if (options.safeLogs) console.warn({ event: "scheduled_dashboard_sync", phase: "comments_failed" });
+            else console.warn(`No se pudieron sincronizar comentarios para instagram:${item.externalId}: ${getErrorMessage(error)}`);
           }
         }
       }
@@ -484,15 +497,35 @@ async function runSync(
   } | undefined,
   options: SyncExecutionOptions,
 ) {
+  return withSyncExecutionLock(
+    () => runSyncWithLockHeld(filters, options),
+    () => { throw new SecurityError(409, "Ya hay una sincronizacion en curso. Esperá a que termine."); },
+    false,
+  );
+}
+
+async function withSyncExecutionLock<T>(run: () => Promise<T>, onBusy: () => T, safeLogs: boolean): Promise<T> {
   const lockOwnerId = randomUUID();
   const acquired = await acquireSyncExecutionLock(lockOwnerId);
-
-  if (!acquired) {
-    throw new SecurityError(409, "Ya hay una sincronizacion en curso. Esperá a que termine.");
-  }
-
+  if (!acquired) return onBusy();
   try {
-    return await withLangfuseTrace(
+    return await run();
+  } finally {
+    try {
+      await releaseSyncExecutionLock(lockOwnerId);
+    } catch (error) {
+      if (safeLogs) console.error({ event: "scheduled_dashboard_sync", phase: "lock_release_failed" });
+      else console.error("No se pudo liberar el lock de sincronizacion.", error);
+    }
+  }
+}
+
+async function runSyncWithLockHeld(
+  filters: { platform?: PlatformFilter; connectionId?: string | null } | undefined,
+  options: SyncExecutionOptions,
+) {
+  options = { ...options, resolveConfig: createLegacyOpenRouterConfigResolver() };
+  return await withLangfuseTrace(
       {
         name: options.mode === "dashboard" ? "content.dashboard_sync" : "content.full_sync",
         input: { filters, mode: options.mode },
@@ -511,13 +544,6 @@ async function runSync(
       },
       () => runSyncInternal(filters, options),
     );
-  } finally {
-    try {
-      await releaseSyncExecutionLock(lockOwnerId);
-    } catch (error) {
-      console.error("No se pudo liberar el lock de sincronizacion.", error);
-    }
-  }
 }
 
 async function runSyncInternal(
@@ -575,10 +601,11 @@ async function runSyncInternal(
     let hydratedConnection: PlatformConnectionCredentials;
 
     try {
-      hydratedConnection = await getConnectionWithFreshTokens(connection);
+      hydratedConnection = await getConnectionWithFreshTokens(connection, options.safeLogs);
     } catch (error) {
       connectionErrors.push(error instanceof Error ? error : new Error(getErrorMessage(error)));
-      console.warn(
+      if (options.safeLogs) console.warn({ event: "scheduled_dashboard_sync", phase: "credentials_failed" });
+      else console.warn(
         `Se omitio la conexion ${connection.platform}:${connection.accountExternalId} por error de credenciales: ${getErrorMessage(error)}`,
       );
       warnings.push(
@@ -588,7 +615,8 @@ async function runSyncInternal(
       try {
         await recordConnectionFailure(connection, options, error);
       } catch (recordError) {
-        console.warn(
+        if (options.safeLogs) console.warn({ event: "scheduled_dashboard_sync", phase: "failure_record_failed" });
+        else console.warn(
           `No se pudo registrar el fallo de credenciales para ${connection.platform}:${connection.accountExternalId}: ${getErrorMessage(recordError)}`,
         );
       }
@@ -598,7 +626,8 @@ async function runSyncInternal(
     try {
       await refreshConnectionDailyInsights(hydratedConnection);
     } catch (error) {
-      console.warn(
+      if (options.safeLogs) console.warn({ event: "scheduled_dashboard_sync", phase: "daily_insights_failed" });
+      else console.warn(
         `No se pudieron actualizar los datos diarios para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(error)}`,
       );
       warnings.push(
@@ -617,7 +646,8 @@ async function runSyncInternal(
       warnings.push(...result.warnings);
     } catch (error) {
       connectionErrors.push(error instanceof Error ? error : new Error(getErrorMessage(error)));
-      console.warn(
+      if (options.safeLogs) console.warn({ event: "scheduled_dashboard_sync", phase: "content_failed" });
+      else console.warn(
         `No se pudo sincronizar contenido para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(error)}`,
       );
       warnings.push(
@@ -627,7 +657,8 @@ async function runSyncInternal(
       try {
         await recordConnectionFailure(hydratedConnection, options, error);
       } catch (recordError) {
-        console.warn(
+        if (options.safeLogs) console.warn({ event: "scheduled_dashboard_sync", phase: "failure_record_failed" });
+        else console.warn(
           `No se pudo registrar el fallo de sync para ${hydratedConnection.platform}:${hydratedConnection.accountExternalId}: ${getErrorMessage(recordError)}`,
         );
       }
@@ -658,4 +689,18 @@ export async function runDashboardSync(filters?: {
   connectionId?: string | null;
 }) {
   return runSync(filters, { mode: "dashboard" });
+}
+
+/** An occupied manual lock is retried on a later tick, before any claim.
+ * Once claimed, failures are intentionally not retried for this local date. */
+export async function runScheduledDashboardSync() {
+  if (!await isDashboardScheduleEligible()) return { status: "skipped" as const };
+  return withSyncExecutionLock(async () => {
+    if (!await claimDashboardSchedule()) return { status: "skipped" as const };
+    const result = await runSyncWithLockHeld(
+      { platform: "all", connectionId: null },
+      { mode: "dashboard", safeLogs: true },
+    );
+    return { status: "completed" as const, warningCount: result.warnings.length };
+  }, () => ({ status: "skipped" as const }), true);
 }

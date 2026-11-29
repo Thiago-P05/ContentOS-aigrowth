@@ -8,6 +8,9 @@ Este README busca documentar el proyecto completo: qué hace, cómo está armado
 
 ## Tabla de contenido
 
+- [Publicación desde Calendario y Guiones (piloto)](#publicación-desde-calendario-y-guiones-piloto)
+- [Desplegar en un VPS](#desplegar-en-un-vps)
+
 1. [Objetivo del proyecto](#objetivo-del-proyecto)
 2. [Qué hace la app](#qué-hace-la-app)
 3. [Principios de diseño](#principios-de-diseño)
@@ -60,6 +63,45 @@ La app hoy cubre estos flujos principales:
 8. Vista de audiencia y demografía.
 9. Servidor MCP remoto para conectar agentes externos con contexto real de contenido y permitirles crear o editar guiones.
 10. Base preparada para módulos más avanzados: competencia y automatizaciones.
+11. Piloto en Calendario y Guiones: publicar un Reel en Instagram o enviar un video a la bandeja de TikTok.
+
+<a name="publicación-desde-guiones-piloto"></a>
+
+## Publicación desde Calendario y Guiones (piloto)
+
+En **Calendario → Publicar**, elegí un guion existente o **Sin guion**. Esta última opción no crea un guion. Solo la confirmación explícita inicia un envío nuevo: asignar o cambiar fechas no publica ni programa nada. Desde **Guiones** también podés publicar con el guion abierto.
+
+Solo para el **propietario autorizado del workspace histórico**, con las apps OAuth de la instalación. No usa credenciales de otros workspaces ni cambia el flujo o los estados editoriales de Guiones. Los permisos de Instagram y TikTok son los mismos en ambas páginas.
+
+### Preparar la instalación
+
+1. Para publicar, configurá `ALLOWED_USER_ID` con el UUID canónico (en minúsculas) del único titular histórico de la instalación. `ALLOWED_USER_EMAIL` por sí solo puede seguir sirviendo para el acceso de lectura, pero no habilita la publicación. Si la instalación usa workspaces, vinculá el histórico con `CONTENTOS_LEGACY_WORKSPACE_ID`. Usá un único `APP_URL` canónico HTTPS por entorno: solo el origen, sin puerto, ruta ni alias de preview. Registrá en cada app su callback exacto: `APP_URL/api/oauth/instagram/callback` o `APP_URL/api/oauth/tiktok/callback`.
+2. Configurá `INSTAGRAM_CLIENT_ID` / `INSTAGRAM_CLIENT_SECRET` y `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` para las apps propias que vayas a usar. Guardá secretos solo en el entorno del servidor; no los pegues en tickets, chats ni commits. Verificá permisos, aprobación y elegibilidad en el panel de **cada app**: un scope concedido o una variable activada no certifican que el proveedor esté listo.
+3. Revisá el [límite global de Supabase Storage](https://supabase.com/docs/guides/storage/uploads/file-limits): debe ser de al menos 50 MiB (52 428 800 bytes), el límite del bucket privado `publication-videos` (`video/mp4`).
+
+### Migraciones de publicación
+
+Aplicá el SQL que corresponda **antes de desplegar el código**. Se requiere PostgreSQL 15 o posterior para `NULLS NOT DISTINCT`.
+
+- **Producción con `20261123173106` ya aplicada:** aplicá únicamente [`20261124210903_standalone_publications.sql`](supabase/migrations/20261124210903_standalone_publications.sql); no repitas la anterior.
+- **Instalación nueva:** aplicá primero [`20261123173106_script_publish_jobs_and_private_media.sql`](supabase/migrations/20261123173106_script_publish_jobs_and_private_media.sql), que crea `script_publish_jobs` y el bucket privado, y luego [`20261124210903_standalone_publications.sql`](supabase/migrations/20261124210903_standalone_publications.sql).
+
+### Habilitar y reconectar por plataforma
+
+- **Instagram Reel.** En una app existente con **Instagram Login**, comprobá que la cuenta sea profesional (Business o Creator) y que la app pueda ofrecer `instagram_business_content_publish` más los permisos base `instagram_business_basic` e `instagram_business_manage_insights`. En modo desarrollo, agregá la cuenta elegible como *Instagram Tester* y aceptá la invitación en Instagram antes de conectar; para cuentas externas, verificá App Review, el acceso requerido y el modo Live en Meta. En **Settings → Conexiones OAuth** (`/account`), usá **Autorizar publicación** para reconectar con esos permisos. El adaptador usa [Instagram Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login) y [Content Publishing](https://developers.facebook.com/documentation/instagram-platform/content-publishing) en `graph.instagram.com`: crea el contenedor, consulta su estado y ejecuta `media_publish` cuando está listo.
+  - **Apps nuevas de Meta:** el setup es [Instagram API con Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started). Usa Facebook Login for Business, `graph.facebook.com` y permisos distintos (por ejemplo, `instagram_content_publish`). Meta [mantiene Instagram Login para integraciones existentes](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide), pero una app exclusiva de Unified Login **no puede publicar Reels desde ContentOS en esta versión**. Cambiar las claves no migra el adaptador.
+- **TikTok Inbox.** Habilitá el producto Content Posting API y verificá que la app tenga `video.upload` además de `user.info.basic`, `user.info.profile`, `user.info.stats` y `video.list`. En **Settings → Conexiones OAuth**, usá **Autorizar envío a TikTok**. ContentOS usa [Upload](https://developers.tiktok.com/doc/content-posting-api-reference-upload-video) con `PULL_FROM_URL` y [Get Post Status](https://developers.tiktok.com/doc/content-posting-api-reference-get-video-status). **Enviado a TikTok no significa publicado**: abrí el aviso de Inbox, pegá el caption manualmente y terminá en la app de TikTok. No es Direct Post.
+
+Si cancelás o no concedés los permisos requeridos, se conserva la conexión anterior. Si falta el permiso o la conexión deja de ser válida, volvé a autorizar desde Settings.
+
+### Verificar antes de enviar
+
+- **Storage.** Instagram descarga el MP4 con una URL firmada temporal de Storage: debe ser accesible externamente, sin hacer público el bucket. Comprobá que `SUPABASE_URL` sea HTTPS y coincida con el origen de las URLs firmadas. Un MP4 dentro del límite aún puede incumplir los requisitos de codificación o duración del proveedor.
+- **TikTok: media y deploy.** Verificá la propiedad en **URL properties** de la app: preferí el prefijo HTTPS exacto `APP_URL/api/publish-media/` si es posible, o el dominio que lo contiene. Según la [guía de transferencia](https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide), la descarga no puede redirigir. Comprobá desde fuera con media de prueba que la protección del deploy no bloquee la ruta firmada y que proxy y Storage sirvan `HEAD` y `GET` con `Range` (respuesta parcial `206` coherente, `video/mp4` y longitud correcta, sin redirecciones ni compresión). No compartas las URLs firmadas ni desactives la autenticación de las rutas privadas de publicación.
+- **Streaming en Vercel.** El [límite de respuesta de 4,5 MB](https://vercel.com/docs/functions/limitations#request-body-size) no aplica al streaming, pero `maxDuration` incluye el envío completo. El adaptador también impone un timeout interno a la descarga desde Storage. Verificá externamente una descarga completa y una parcial con media de tamaño representativo; no des por garantizados los tiempos.
+- **El envío a TikTok está deshabilitado por defecto.** Poné `CONTENTOS_TIKTOK_PUBLISHING_MEDIA_VERIFIED=true` solo tras verificar externamente la propiedad y el acceso de media en ese entorno y para esa app. La variable es una confirmación manual, no hace la verificación. Si falta alguna condición, dejala sin configurar o en `false`: subí el video y pegá el caption manualmente en TikTok.
+- **Prueba segura por defecto:** corré `pnpm exec vitest run src/lib/social-publishing` con proveedores y Storage simulados. No confirmes envíos reales como smoke test. Cualquier prueba en vivo requiere autorización explícita, una app y cuenta de prueba elegibles y un video de prueba no sensible: confirmar un Reel puede publicarlo de verdad.
+- **Retomar un intento.** Instagram avanza al actualizar el estado de un intento confirmado; no hay scheduler ni worker. Si no queda claro si se inició el envío, podés reintentarlo con la misma carga al cerrar y reabrir el panel en la misma página. Si recargás o salís, se pierde el contexto del reintento: revisá el historial del guion o de **Sin guion**, según corresponda, y la red social antes de volver a confirmar.
 
 ## Principios de diseño
 
@@ -144,8 +186,7 @@ La arquitectura tiene cinco capas prácticas:
 │   ├── lib/                # Lógica de dominio e infraestructura
 │   └── instrumentation.ts  # Instrumentación del runtime
 ├── supabase/
-│   ├── migrations/         # Migraciones SQL versionadas
-│   └── run_all_migrations.sql
+│   └── migrations/         # Historia; bootstrap fresco en deploy/
 ├── next.config.ts
 ├── package.json
 └── README.md
@@ -235,7 +276,7 @@ Detalle completo de una pieza:
 
 Archivo: `src/app/calendar/page.tsx`
 
-Renderiza un calendario mensual con piezas existentes y una UX de programación.
+Muestra publicaciones sincronizadas y guiones con fecha de salida. Cambiar una fecha no dispara ningún envío a redes.
 
 ### `/audience`
 
@@ -322,13 +363,14 @@ Archivo: `src/app/api/observability/langfuse/status/route.ts`
 
 Sirve para verificar el estado de instrumentación de Langfuse.
 
-### Calendario
+### API del piloto de publicación
 
-- `POST /api/calendar/publish`
-
-Archivo: `src/app/api/calendar/publish/route.ts`
-
-Actualmente no publica de verdad. Simula la operación para validar la experiencia y el flujo de programación.
+- `GET /api/scripts/[id]/publications` — lista intentos vinculados al guion.
+- `POST /api/scripts/[id]/publications/upload` — firma la subida directa a Storage.
+- `POST /api/scripts/[id]/publications` — inicia el intento con confirmación explícita.
+- `POST /api/scripts/[id]/publications/[jobId]/refresh` — actualiza el estado y puede completar un Reel previamente confirmado.
+- **Sin guion:** `GET /api/publications` lista solo ese historial; `POST /api/publications/upload`, `POST /api/publications` y `POST /api/publications/[jobId]/refresh` firman la carga, inician con confirmación y actualizan el estado, respectivamente.
+- `GET` / `HEAD /api/publish-media/[capability]` — entrega temporal de media para TikTok con URL firmada.
 
 ## Capas internas en `src/lib`
 
@@ -759,7 +801,7 @@ El sync se dispara desde:
 - UI (`SyncButton`)
 - API (`POST /api/sync/run`)
 - CLI (`scripts/run-sync.ts`)
-- Vercel Cron (`GET /api/sync/cron`, diariamente a las 23:00 ART)
+- Tick autenticado cada minuto (`GET /api/sync/cron`): solo Sync Dashboard; ver [scheduler](#scheduler-del-dashboard).
 
 ## Pipeline conceptual
 
@@ -850,6 +892,7 @@ Esto significa que el proyecto no es solo dashboard/chat: ya está modelado para
 - `INSTAGRAM_CLIENT_SECRET`
 - `TIKTOK_CLIENT_KEY`
 - `TIKTOK_CLIENT_SECRET`
+- `CONTENTOS_TIKTOK_PUBLISHING_MEDIA_VERIFIED` — opt-in de media para el [piloto de publicación](#publicación-desde-calendario-y-guiones-piloto); desactivado por defecto.
 
 ## IA
 
@@ -961,7 +1004,7 @@ pnpm install --frozen-lockfile
 
 3. Configurar las variables reales.
 
-4. Ejecutar migraciones en Supabase en orden cronológico.
+4. Preparar el esquema del entorno local. Para el piloto, seguí las [migraciones de publicación](#migraciones-de-publicación) según la instalación.
 
 5. Levantar desarrollo.
 
@@ -970,6 +1013,10 @@ pnpm dev
 ```
 
 ## Cómo desplegar en Vercel
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FThiago-P05%2FContentOS-aigrowth)
+
+El repositorio es **privado** actualmente: el botón requiere acceso autorizado y puede no clonar hasta que se otorgue acceso o cambie la visibilidad. No cambia la visibilidad del repo.
 
 ## Repositorio
 
@@ -981,6 +1028,7 @@ Este proyecto está preparado para deployarse desde la **raíz del repositorio**
 - Root Directory: `/`
 - Install Command: `pnpm install --frozen-lockfile`
 - Build Command: `pnpm build`
+- Node.js 24 y pnpm 11.2.2. Configurá las variables de `.env.example` en Vercel; las `NEXT_PUBLIC_` se incorporan al build. Redesplegá al cambiarlas.
 
 ## Variables obligatorias en Vercel
 
@@ -998,9 +1046,66 @@ Como mínimo:
 
 Y luego las de OAuth / IA según el flujo que quieras habilitar.
 
+No hay cron fijo de Vercel: configurá el [tick externo autenticado](#scheduler-del-dashboard). Verificá que la protección de deployment permita acceder a esa ruta desde el scheduler sin exponer otras rutas.
+
+## Desplegar en un VPS
+
+Se necesita Docker Engine con Compose, Python 3 y psql, un proyecto Supabase preparado como se indica abajo y un dominio DNS apuntando al VPS. Abrí TCP 80/443 (y opcionalmente UDP 443) al público; no publiques el puerto 3000. Caddy obtiene y renueva TLS automáticamente: el dominio debe resolver al VPS y los puertos deben estar accesibles. El proxy conserva `Host`, necesario para el MCP; usá solo el dominio canónico, no aliases ni IP.
+
+1. Prepará Supabase con [bootstrap fresco](#supabase-bootstrap-y-actualizaciones) o aplicá únicamente los cambios pendientes de tu instalación existente.
+2. Copiá `.env.example` a `.env` (`chmod 600 .env`) y completá como mínimo `CONTENTOS_DOMAIN=app.example.com`, `APP_URL=https://app.example.com`, `MCP_SERVER_URL=https://app.example.com/mcp`, URL/keys de Supabase, `CRON_SECRET` aleatorio largo, cifrado, allowlist y credenciales necesarias para tus integraciones. `APP_URL` es el origen HTTPS sin puerto ni ruta. Para publicación configurá también `ALLOWED_USER_ID` y revisá el [piloto](#publicación-desde-calendario-y-guiones-piloto). Nunca compartas ni subas `.env`.
+3. Desde la raíz:
+
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+La app corre como usuario no root y solo Caddy expone puertos. `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` y opcional `NEXT_PUBLIC_CONTENTOS_YOUTUBE_ID` son los únicos argumentos de build: son públicos y quedan incorporados en la imagen; cambiarlos exige reconstruir. Secretos como service role, OAuth y `CRON_SECRET` se inyectan solo en runtime desde `.env`, excluido del contexto Docker. La imagen de app se usa también para el tick interno sin publicar puerto. Protegé acceso al daemon Docker y a `.env`: sus administradores pueden leer los secretos de runtime.
+
+Comprobá login, dashboard y `/mcp` mediante el dominio HTTPS, los callbacks OAuth exactos y el acceso al Storage privado antes de conectar cuentas reales. El healthcheck de Compose comprueba que `/login` responda sin error 5xx, no que Supabase o las integraciones estén operativas. Conservá los volúmenes de Caddy para sus certificados. Esta configuración es para una sola instancia; no presupone caché compartida entre réplicas.
+
+### Supabase: bootstrap y actualizaciones
+
+**Proyecto nuevo únicamente**: `deploy/bootstrap-fresh.py` genera SQL psql completo en una transacción con `ON_ERROR_STOP`, incluyendo hardening y grants explícitos. Rechaza un `public` que ya tenga tablas/vistas y verifica que la lista de migraciones coincida con el repositorio. Requiere Supabase Auth y Storage existentes y pgvector disponible. No es un SQL pegable en el editor web: necesita `psql`. El antiguo `run_all_migrations.sql` fue retirado porque era incompleto e inseguro.
+
+La lista usa nombres completos y fija `init` antes de embeddings y YouTube antes de métricas TikTok. Dos excepciones verificadas por hash, **solo para base vacía**, mantienen el resto de las migraciones: se omite el DELETE de `platform_daily_insights` anterior a la creación de esa tabla; en el índice de 20260904184000 solo se aplica el índice de `mcp_audit_events` y el DROP final, porque el resto depende de objetos externos ausentes. Se retiran únicamente los delimitadores `begin`/`commit` de la migración de publicaciones para conservar la transacción exterior. Si cambia una excepción o se agrega una migración, el generador falla hasta revisar la lista y los checksums.
+
+Configurá primero una conexión `psql` segura mediante `PGSERVICE` y `PGPASSFILE` con permisos 0600, sin contraseñas en argumentos ni historial. Comprobá que apunta al proyecto **nuevo** correcto. Luego:
+
+```bash
+umask 077
+sql="$(mktemp)"
+python3 deploy/bootstrap-fresh.py > "$sql" && psql -X -v ON_ERROR_STOP=1 -f "$sql"
+rm -f "$sql"
+```
+
+El bootstrap no rellena el historial de migraciones de Supabase: guardá el manifiesto de archivos aplicado y no ejecutes ciegamente `supabase db push` sobre esa base. Los prefijos históricos duplicados impiden confiar en un orden de versión por prefijo corto. En una **instalación existente**, primero respaldá, compará el historial y esquema reales con los nombres completos y aplicá solo los SQL pendientes compatibles, en orden de dependencias, con `psql -X -v ON_ERROR_STOP=1 -f ruta/al/archivo.sql`; no uses el bootstrap fresco ni repitas migraciones ya aplicadas. Aplicá `deploy/legacy-service-grants.sql` una vez después de verificar que existen sus tablas y vista; no modifica permisos de `anon`/`authenticated`. Para versiones posteriores revisá su SQL y dependencias antes de aplicarlas. Las dos excepciones frescas no son instrucciones para modificar datos existentes.
+
+Para esta versión, verificá explícitamente si está pendiente `supabase/migrations/20261129033334_dashboard_schedule.sql` y aplicala solo si falta, antes de habilitar el tick. Configurá `APP_URL` con el origen público canónico propio de cada entorno; un `APP_URL` ausente o inválido en producción causa respuestas 503 seguras.
+
+Para ensayar localmente sin DB real: `sh deploy/smoke-bootstrap.sh` usa exclusivamente un contenedor efímero `pgvector/pgvector:pg18` sin puertos de red, con stubs mínimos de Auth/Storage. Esto no reemplaza probar Auth, Storage ni Data API reales de Supabase. Los proyectos nuevos no exponen tablas automáticamente en Data API: los grants del backend son explícitos; no otorgues acceso adicional a `anon` para resolver errores.
+
+### Scheduler del Dashboard
+
+El tick es `GET /api/sync/cron` con `Authorization: Bearer <CRON_SECRET>`. No publica contenido ni ejecuta sync completo. El default es 06:00 `America/Argentina/Buenos_Aires`; la ventana es de 120 minutos sin cruzar el día local. Pausar es inmediato; cambios de configuración rigen desde el día local siguiente. Si el lock de sync está ocupado, ticks posteriores reintentan dentro de la ventana. Después de reclamar el día, un fallo no se reintenta ese día. Monitorizá fallos de la tarea sin registrar tokens ni cuerpos.
+
+Compose instala el tick automáticamente cada minuto por HTTP interno, con timeout de 310 segundos. Para Vercel, una alternativa concreta es un host Linux externo con systemd y curl, de ejecución continua y hora sincronizada:
+
+1. Creá `/etc/contentos/tick.curl` como root, permisos `0600`, usando un editor seguro (sin pegar secretos en la línea de comandos ni history). Su contenido es:
+
+   ```text
+   url = "https://TU-DOMINIO-CANONICO/api/sync/cron"
+   header = "Authorization: Bearer TU_CRON_SECRET"
+   ```
+
+   Reemplazá los placeholders por el dominio y el mismo secreto configurado en Vercel; no guardes este archivo en el repo. El host scheduler ve el secreto; limitá acceso y rotalo si se expone.
+2. Instalá `deploy/contentos-tick.service` y `deploy/contentos-tick.timer` en `/etc/systemd/system/`, ejecutá `sudo systemctl daemon-reload` y `sudo systemctl enable --now contentos-tick.timer`. El timer intenta cada minuto; systemd no inicia otra copia si la anterior sigue activa. El servicio descarta el cuerpo y no registra la cabecera. El timeout es 310 s; revisá también el límite de duración de la función en tu plan Vercel.
+3. Revisá `systemctl list-timers contentos-tick.timer` y el estado del servicio, sin registrar su configuración secreta. Para detenerlo: `sudo systemctl disable --now contentos-tick.timer`. Un scheduler caído durante toda la ventana implica que no habrá sync ese día.
+
 ## Pasos previos a producción
 
-1. Aplicar todas las migraciones SQL.
+1. Confirmar qué SQL corresponde a la release y al entorno. Para el piloto, seguir las [migraciones de publicación](#migraciones-de-publicación) antes de desplegar el código.
 2. Desactivar signup público en Supabase Auth.
 3. Confirmar allowlist del usuario correcto.
 4. Confirmar `APP_URL` final.
@@ -1098,11 +1203,9 @@ Es una de las decisiones más importantes del proyecto.
 
 Sin esto, el análisis IA solo podría evaluar performance. Con esto, también puede evaluar **alineación estratégica**.
 
-## 7. Calendario simulado primero
+## 7. Calendario separado de publicación
 
-Se priorizó validar UX antes de integrar publicación real con storage/media workflows complejos.
-
-Es una decisión pragmática: primero probar el flujo, después endurecer la automatización.
+Las fechas de guiones en Calendario son editoriales. Cambiarlas no inicia ni programa envíos: **Publicar** es una acción separada que requiere confirmación.
 
 ## 8. CSP en report-only antes que estricta inmediata
 
@@ -1122,7 +1225,7 @@ Eso evita rediseños dolorosos después.
 
 ## Limitaciones actuales
 
-1. `calendar/publish` hoy simula publicación, no publica de verdad.
+1. El [piloto de publicación](#publicación-desde-calendario-y-guiones-piloto) solo admite Reels en Instagram y envíos a Inbox en TikTok. No permite programar envíos.
 2. El módulo de competencia está más maduro en backend/schema que en UI.
 3. El módulo de automatizaciones está modelado pero no completamente expuesto.
 4. Puede haber drift histórico entre schema real y migraciones en algunos detalles puntuales.
@@ -1136,7 +1239,7 @@ Eso evita rediseños dolorosos después.
 4. `pnpm test`
 5. `pnpm build`
 6. Configurar variables de entorno en Vercel
-7. Aplicar migraciones en Supabase
+7. Confirmar el SQL específico de la release y el entorno; para el piloto, seguir las [migraciones de publicación](#migraciones-de-publicación) antes de desplegar el código.
 8. Desactivar signup público en Supabase
 9. Verificar `ALLOWED_USER_EMAIL`
 10. Configurar Upstash

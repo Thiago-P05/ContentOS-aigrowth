@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const { enforceSecurityMock, revokeGrantMock } = vi.hoisted(() => ({
@@ -35,6 +35,7 @@ function request() {
 }
 
 describe("POST /api/agents/mcp/grants/[clientId]/disconnect", () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
     vi.clearAllMocks();
     enforceSecurityMock.mockResolvedValue({ id: "user-1" });
@@ -51,6 +52,14 @@ describe("POST /api/agents/mcp/grants/[clientId]/disconnect", () => {
       rateLimit: { limit: 10, windowSeconds: 300 },
     });
     expect(revokeGrantMock).toHaveBeenCalledWith({ clientId });
+  });
+  it("redirige al origen configurado con request URL interno", async () => {
+    vi.stubEnv("APP_URL", "https://app.example.com");
+    const response = await POST(new NextRequest("http://0.0.0.0:3000/api/agents/mcp/grants/client/disconnect", {
+      method: "POST", headers: { host: "app.example.com", "x-forwarded-host": "evil.test" },
+    }), { params: Promise.resolve({ clientId }) });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("https://app.example.com/agents");
   });
 
   it("rechaza IDs de cliente invalidos", async () => {

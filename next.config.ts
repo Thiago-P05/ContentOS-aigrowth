@@ -36,6 +36,7 @@ const cspReportOnly = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
+  "frame-src https://www.youtube-nocookie.com",
   `connect-src ${uniqueConnectSources.join(" ")}`,
   "object-src 'none'",
   "base-uri 'self'",
@@ -44,6 +45,7 @@ const cspReportOnly = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   turbopack: {
     root: projectRoot,
   },

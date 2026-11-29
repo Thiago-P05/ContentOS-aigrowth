@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { normalizeRedirectPath } from "@/lib/auth";
 import { LoginForm } from "./login-form";
+import { isSignupEnabled } from "./signup-enabled";
 
 export const metadata: Metadata = {
   title: "Acceso seguro | Content OS Local",
@@ -41,5 +42,13 @@ export default async function LoginPage({
         ? messages[params.error] ?? "No se pudo iniciar sesion."
         : null;
 
-  return <LoginForm next={next} initialError={initialError} setupMissing={setupMissing} />;
+  // Evaluated here, on the server: only the boolean reaches the browser.
+  return (
+    <LoginForm
+      next={next}
+      initialError={initialError}
+      setupMissing={setupMissing}
+      signupEnabled={isSignupEnabled()}
+    />
+  );
 }

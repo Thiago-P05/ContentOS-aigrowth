@@ -4,6 +4,8 @@ import type { User } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { SecurityError } from "@/lib/security-error";
 import { requireAllowedUser } from "@/lib/server-auth";
+import { requireWorkspaceUser } from "@/lib/workspace-auth";
+import { configuredAppOrigin, hasCanonicalHost } from "@/lib/app-origin";
 
 type RateLimitOptions = {
   bucket: string;
@@ -22,11 +24,17 @@ function isMutatingMethod(method: string) {
 }
 
 function getAppOrigin() {
-  if (!env.APP_URL) {
+  let origin: string | null;
+  try {
+    origin = configuredAppOrigin(env.APP_URL);
+  } catch {
+    origin = null;
+  }
+  if (!origin) {
     throw new SecurityError(503, "Configuracion de seguridad incompleta.");
   }
 
-  return new URL(env.APP_URL).origin;
+  return origin;
 }
 
 function getClientIp(request: Request) {
@@ -110,14 +118,8 @@ async function enforceRateLimit(
 }
 
 export function assertAllowedOrigin(request: Request) {
-  const rawOrigin = request.headers.get("origin");
-  let requestOrigin: string | null = null;
-
-  if (rawOrigin) {
-    try { requestOrigin = new URL(rawOrigin).origin; } catch { /* invalid origin header */ }
-  }
-
-  if (!requestOrigin || requestOrigin !== getAppOrigin()) {
+  const origin = getAppOrigin();
+  if (request.headers.get("origin") !== origin || !hasCanonicalHost(request, origin)) {
     throw new SecurityError(403, "Forbidden");
   }
 }
@@ -138,6 +140,28 @@ export async function enforceApiRouteSecurity(request: Request, options: RouteSe
   }
 
   return user;
+}
+
+/** Only call with a non-anonymous user returned by server-side getUser(). */
+export async function enforceVerifiedAvatarUploadLimit(user: Pick<User, "id">) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(user.id) ||
+      !hasUpstashRateLimitConfig()) {
+    throw new SecurityError(503, "Service unavailable");
+  }
+  const windowSeconds = 600;
+  const windowIndex = Math.floor(Date.now() / (windowSeconds * 1000));
+  const key = `ratelimit:account-avatar:POST:${windowIndex}:user-id:${user.id}`;
+  const counter = await incrementFixedWindowCounter(key, windowSeconds);
+  if (counter > 6) throw new SecurityError(429, "Too many requests");
+}
+
+/** Same CSRF/rate controls, but accepts the separately verified workspace identity. */
+export async function enforceWorkspaceRouteSecurity(request: Request, options: RouteSecurityOptions) {
+  const { id } = await requireWorkspaceUser();
+  if (options.requireOrigin ?? isMutatingMethod(request.method)) assertAllowedOrigin(request);
+  if (options.rateLimit) {
+    await enforceRateLimit(request, { id }, { bucket: options.bucket, ...options.rateLimit });
+  }
 }
 
 export function getPublicErrorMessage(error: unknown, fallback: string) {
