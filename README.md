@@ -1014,41 +1014,13 @@ pnpm dev
 
 ## Cómo desplegar en Vercel
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FThiago-P05%2FContentOS-aigrowth)
-
-El repositorio es **privado** actualmente: el botón requiere acceso autorizado y puede no clonar hasta que se otorgue acceso o cambie la visibilidad. No cambia la visibilidad del repo.
-
-## Repositorio
-
-Este proyecto está preparado para deployarse desde la **raíz del repositorio**.
-
-## Configuración recomendada en Vercel
-
-- Framework: Next.js
-- Root Directory: `/`
-- Install Command: `pnpm install --frozen-lockfile`
-- Build Command: `pnpm build`
-- Node.js 24 y pnpm 11.2.2. Configurá las variables de `.env.example` en Vercel; las `NEXT_PUBLIC_` se incorporan al build. Redesplegá al cambiarlas.
-
-## Variables obligatorias en Vercel
-
-Como mínimo:
-
-- `APP_URL=https://contentos.aigrowth.com.ar`
-- `ALLOWED_USER_EMAIL=thiagoperezng@gmail.com`
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `CONNECTION_ENCRYPTION_SECRET`
-- `UPSTASH_REDIS_REST_URL`
-- `UPSTASH_REDIS_REST_TOKEN`
-
-Y luego las de OAuth / IA según el flujo que quieras habilitar.
-
-No hay cron fijo de Vercel: configurá el [tick externo autenticado](#scheduler-del-dashboard). Verificá que la protección de deployment permita acceder a esa ruta desde el scheduler sin exponer otras rutas.
+Para Vercel con Supabase Cloud nuevo, usá la rama `release/contentos-vercel` y su [guía de despliegue](https://github.com/Thiago-P05/ContentOS-aigrowth/blob/release/contentos-vercel/deploy/vercel/README.md). El repositorio es privado y requiere acceso autorizado; la rama debe estar publicada para acceder al enlace. Esta rama VPS no es el destino de despliegue en Vercel.
 
 ## Desplegar en un VPS
+
+**Ruta recomendada para una instalación nueva con Supabase en el mismo VPS:** seguí la [guía self-hosted](deploy/self-hosted/README.md). Es experimental y requiere smoke real antes de producción.
+
+### Configuración avanzada: Supabase externo o existente
 
 Se necesita Docker Engine con Compose, Python 3 y psql, un proyecto Supabase preparado como se indica abajo y un dominio DNS apuntando al VPS. Abrí TCP 80/443 (y opcionalmente UDP 443) al público; no publiques el puerto 3000. Caddy obtiene y renueva TLS automáticamente: el dominio debe resolver al VPS y los puertos deben estar accesibles. El proxy conserva `Host`, necesario para el MCP; usá solo el dominio canónico, no aliases ni IP.
 

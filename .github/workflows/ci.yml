@@ -6,6 +6,13 @@ on:
   pull_request:
 
 jobs:
+  self-hosted-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s deploy/self-hosted -p test_setup.py
+
   validate:
     runs-on: ubuntu-latest
     steps:

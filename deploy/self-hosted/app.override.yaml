@@ -1,0 +1,20 @@
+# Use with the root compose.yaml. Only Caddy joins the gateway network.
+services:
+  app:
+    env_file: !override
+      - ${CONTENTOS_ENV_FILE:?Configure CONTENTOS_ENV_FILE}
+  proxy:
+    environment:
+      SUPABASE_DOMAIN: ${SUPABASE_DOMAIN:?Configure SUPABASE_DOMAIN}
+    volumes: !override
+      - ./deploy/self-hosted/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default: {}
+      contentos_gateway: {}
+
+networks:
+  contentos_gateway:
+    external: true
+    name: contentos-supabase-gateway

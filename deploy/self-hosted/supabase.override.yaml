@@ -1,0 +1,24 @@
+# ONLY for supabase/supabase commit a2e41ea71b65622ee64fc7a6e08030beea6e435d.
+# Compose >= 2.24.4: !reset removes, rather than merges, upstream host bindings.
+services:
+  api-gw:
+    ports: !reset []
+    networks:
+      default: {}
+      contentos_gateway: {}
+  supavisor:
+    ports: !reset []
+  auth:
+    environment:
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+  db:
+    # PG 17.11 includes security fixes absent in upstream's 17.6.1.136.
+    # Fresh data only: compatibility with this upstream stack needs a real smoke test.
+    image: supabase/postgres:17.11.0.019@sha256:eca9f664ced0c453ae499e75bb503283831c94f2eef69fc2e69bf86f70278ddc
+
+networks:
+  contentos_gateway:
+    external: true
+    name: contentos-supabase-gateway
