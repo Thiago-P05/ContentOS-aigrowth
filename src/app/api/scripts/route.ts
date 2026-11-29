@@ -58,12 +58,12 @@ export async function POST(request: NextRequest) {
       throw new SecurityError(400, "Los datos del guion no son validos.");
     }
     const script = await createContentScript(await validateTargets(parsed.data));
-    return NextResponse.json(script, { status: 201 });
+    return NextResponse.json(script, { status: 201, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     logRouteError("api-scripts-create", error);
     return NextResponse.json(
       { error: getPublicErrorMessage(error, "No se pudo crear el guion.") },
-      { status: getErrorStatus(error) },
+      { status: getErrorStatus(error), headers: { "Cache-Control": "private, no-store" } },
     );
   }
 }

@@ -69,6 +69,23 @@ describe("auth proxy", () => {
     expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
   });
 
+  it("expone solo GET/HEAD exacto de about y mantiene privadas las demás páginas", async () => {
+    expectPassThrough(await proxy(request("/about")));
+    expectPassThrough(await proxy(request("/about", "HEAD")));
+    expectRedirect(await proxy(request("/about", "POST")), "/login");
+    expectRedirect(await proxy(request("/about/private")), "/login");
+    expectRedirect(await proxy(request("/")), "/login");
+  });
+
+  it("redirige a APP_URL y no al host interno ni forwarded", async () => {
+    vi.stubEnv("APP_URL", "https://app.example.com");
+    const response = await proxy(new NextRequest("http://0.0.0.0:3000/dashboard?x=1", { headers: {
+      host: "app.example.com", "x-forwarded-host": "evil.test", "x-forwarded-proto": "http",
+    } }));
+    expect(response.headers.get("location")).toBe("https://app.example.com/login?next=%2Fdashboard%3Fx%3D1");
+    expect((await proxy(new NextRequest("http://0.0.0.0:3000/api/private", { headers: { host: "app.example.com" } }))).status).toBe(401);
+  });
+
   it("aplica el fallback de setup cuando Supabase no esta configurado", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("SUPABASE_URL", "");
@@ -94,6 +111,16 @@ describe("auth proxy", () => {
     expectPassThrough(await proxy(request("/mcp")));
     expectPassThrough(await proxy(request("/.well-known/oauth-protected-resource/mcp")));
     expect(supabaseMocks.createProxySupabaseClient).not.toHaveBeenCalled();
+  });
+
+  it("permite solo GET exacto de cron sin sesión, incluso sin configuración Auth", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    expectPassThrough(await proxy(request("/api/sync/cron")));
+    for (const [path, method] of [["/api/sync/cron", "POST"], ["/api/sync/cron", "HEAD"], ["/api/sync/cron/extra", "GET"], ["/api/sync/cron/file.txt", "GET"], ["/api/sync/cron/", "GET"]] as const) {
+      expect((await proxy(request(path, method))).status).toBe(503);
+    }
+    expect((await proxy(request("/api/sync/schedule"))).headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("deja que la ruta de crear guiones valide su propia sesion", async () => {

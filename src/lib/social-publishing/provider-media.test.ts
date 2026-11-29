@@ -43,6 +43,16 @@ afterEach(() => {
 });
 
 describe("TikTok job-bound media", () => {
+  it("accepts internal URL only with the exact canonical Host", async () => {
+    const valid = createTikTokMediaUrl(job);
+    const internal = valid.replace(app, "http://0.0.0.0:3000");
+    m.fetch.mockResolvedValue(new Response(null, { headers: { "Content-Type": "video/mp4", "Content-Length": "1" } }));
+    expect((await call(internal, { method: "HEAD", headers: { host: "publishing.example.com", "x-forwarded-host": "evil.test" } })).status).toBe(200);
+    m.job.mockClear();
+    expect((await call(internal, { method: "HEAD", headers: { host: "evil.test", "x-forwarded-host": "publishing.example.com" } })).status).toBe(404);
+    expect(m.job).not.toHaveBeenCalled();
+    expect((await call(`${internal}?x=1`, { method: "HEAD", headers: { host: "publishing.example.com" } })).status).toBe(404);
+  });
   it.each(["http://public.example.com", "https://127.0.0.1", "https://localhost", "https://x.internal",
     "https://public.example.com/other", "https://x:y@public.example.com", "https://public.example.com:8443"])(
     "does not enable transfer with noncanonical origin %s", (origin) => {

@@ -10,10 +10,11 @@ import { normalizePlatform } from "@/lib/platforms";
 import { enforceApiRouteSecurity, enforceWorkspaceRouteSecurity, logRouteError } from "@/lib/request-security";
 import { saveWorkspaceConnection, verifyWorkspaceConnectionOwner } from "@/lib/workspace-connections";
 import { getWorkspaceOAuthApp } from "@/lib/workspace-oauth";
-import { getAbsoluteAppUrl, verifySignedPayload } from "@/lib/secure";
+import { verifySignedPayload } from "@/lib/secure";
 import { assertLegacyPublishingScope } from "@/lib/social-publishing/authorization";
 import { upsertPlatformConnection } from "@/lib/supabase/repository";
 import { NextRequest, NextResponse } from "next/server";
+import { canonicalUrl, hasCanonicalHost } from "@/lib/app-origin";
 
 export const runtime = "nodejs";
 
@@ -39,6 +40,11 @@ function getExpiredTikTokPkceCookieConfig() {
 }
 
 export async function GET(request: NextRequest, { params }: RouteProps) {
+  if (!hasCanonicalHost(request)) {
+    const response = NextResponse.redirect(canonicalUrl(request, "/account?error=oauth"));
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
   let workspaceMode = false;
   let publishingMode = false;
   try {
@@ -61,18 +67,18 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     if (workspaceMode) await enforceWorkspaceRouteSecurity(request, securityOptions);
 
     if (!platform) {
-      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
+      return NextResponse.redirect(canonicalUrl(request, workspaceMode ? "/workspaces/settings?error=oauth" : "/account?error=oauth"));
     }
 
     if (!workspaceMode && !isOAuthConfiguredForPlatform(platform)) {
-      return NextResponse.redirect(new URL("/account?error=oauth", request.url));
+      return NextResponse.redirect(canonicalUrl(request, "/account?error=oauth"));
     }
 
     const providerError = url.searchParams.get("error");
     const code = url.searchParams.get("code");
     const codeVerifier =
       platform === "tiktok" ? request.cookies.get(TIKTOK_PKCE_COOKIE_NAME)?.value ?? null : null;
-    const accountUrl = workspaceMode ? new URL(getAbsoluteAppUrl("/workspaces/settings")) : new URL("/account", request.url);
+    const accountUrl = canonicalUrl(request, workspaceMode ? "/workspaces/settings" : "/account");
     const finish = (error?: "oauth" | "publish_permission") => {
       if (error) accountUrl.searchParams.set("error", error);
       const response = NextResponse.redirect(accountUrl);
@@ -129,6 +135,6 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     }
   } catch (error) {
     if (!workspaceMode && !publishingMode) logRouteError("oauth-callback", error);
-    return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
+    return NextResponse.redirect(canonicalUrl(request, workspaceMode ? "/workspaces/settings?error=oauth" : "/account?error=oauth"));
   }
 }

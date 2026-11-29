@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const { listScripts, listColumns } = vi.hoisted(() => ({ listScripts: vi.fn(), listColumns: vi.fn() }));
+const { listScripts, listColumns, getScript } = vi.hoisted(() => ({ listScripts: vi.fn(), listColumns: vi.fn(), getScript: vi.fn() }));
 vi.mock("@/lib/supabase/repository", () => ({
   listContentScripts: listScripts,
   listScriptWorkflowColumns: listColumns,
+  getContentScript: getScript,
 }));
-import { listMcpScripts } from "@/lib/mcp/scripts";
+import { getMcpScript, listMcpScriptWorkflowColumns, listMcpScripts } from "@/lib/mcp/scripts";
 
 const script = (id: string, workflowColumnId: string | null, status = "ready") => ({
   id, title: id, workflowColumnId, status, document: { blocks: [], images: [] },
@@ -29,4 +30,11 @@ it("filters legacy status by the current active column, never the stale physical
 it("keeps unassigned scripts visible when no status filter is supplied", async () => {
   expect((await listMcpScripts({ limit: 10 })).map((item) => item.id)).toEqual(["unassigned", "moved", "actual"]);
   expect(listColumns).not.toHaveBeenCalled();
+});
+
+it("returns full script detail and safe column fields", async () => {
+  getScript.mockResolvedValue({ ...script("actual", "ready"), document: { blocks: [{ content: "full text" }], images: [] } });
+  expect(await getMcpScript("actual")).toMatchObject({ content: "full text", workflowColumnId: "ready" });
+  listColumns.mockResolvedValue([{ id: "ready", name: "Ready", legacyStatus: "ready", privateField: "hidden" }]);
+  expect(await listMcpScriptWorkflowColumns()).toEqual([{ id: "ready", name: "Ready", legacyStatus: "ready" }]);
 });

@@ -93,6 +93,17 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe("account page dashboard schedule section", () => {
+  it("adds the section after the connections, loading on the client without blocking them", async () => {
+    stubOAuthEnv(["instagram"]);
+    const html = await renderPage([connection("instagram", IG_READ)]);
+
+    expect(html.indexOf("Sincronización del Dashboard")).toBeGreaterThan(html.lastIndexOf("</article>"));
+    expect(html).toContain("Cargando programación…");
+    expect(html).toContain("instagram_user");
+  });
+});
+
 describe("account page publishing permission actions", () => {
   it("offers a secondary publishing action only for Instagram and TikTok, next to the untouched connect links", async () => {
     stubOAuthEnv(["instagram", "tiktok", "youtube"]);

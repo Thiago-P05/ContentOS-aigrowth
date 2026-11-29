@@ -119,14 +119,15 @@ async function eventually(check, label, timeout = 4000) {
         .replace(' method="post"', "")
         .replace(/(<input[^>]*type="email")/, '$1 name="email"')
         .replace(/(<input[^>]*type="password")/, '$1 name="password"');
-    const gif = fs.readFileSync(path.join(root, "public", "login", "youtube-ascii.gif"));
+    const poster = fs.readFileSync(path.join(root, "public", "login", "youtube-ascii.webp"));
+    const animation = fs.readFileSync(path.join(root, "public", "login", "youtube-ascii.webm"));
 
     console.log("[phase:launch]");
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, ...(process.env.LOGIN_HARNESS_CHROMIUM ? { executablePath: process.env.LOGIN_HARNESS_CHROMIUM } : {}) });
     if (shots) fs.mkdirSync(shots, { recursive: true });
 
-    async function env({ viewport = { width: 1280, height: 800 } } = {}) {
-      const context = await browser.newContext({ viewport });
+    async function env({ viewport = { width: 1280, height: 800 }, reducedMotion = "no-preference" } = {}) {
+      const context = await browser.newContext({ viewport, reducedMotion });
       const page = await context.newPage();
       // `pre`: requests made to the script-less /pre/* pages. `external`: anything that tried to leave the fake origin (must stay empty).
       const api = { register: "signed_in", requests: [], pre: [], all: [], external: [] };
@@ -150,7 +151,8 @@ async function eventually(check, label, timeout = 4000) {
           return route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><title>native</title><p id="landed">native submit landed</p>' });
         }
         if (url.pathname === "/bundle.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: js });
-        if (url.pathname === "/login/youtube-ascii.gif") return route.fulfill({ status: 200, contentType: "image/gif", body: gif });
+        if (url.pathname === "/login/youtube-ascii.webp") return route.fulfill({ status: 200, contentType: "image/webp", body: poster });
+        if (url.pathname === "/login/youtube-ascii.webm") return route.fulfill({ status: 200, contentType: "video/webm", body: animation });
         if (url.pathname === "/favicon.ico") return route.fulfill({ status: 204 });
         if (url.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml });
         if (url.pathname === "/api/auth/register" && request.method() === "POST") {
@@ -217,6 +219,62 @@ async function eventually(check, label, timeout = 4000) {
       return { username, email, password, emailLabel, passwordLabel };
     }
     const insideViewport = (rect, width) => rect.x >= 0 && rect.x + rect.width <= width + 0.5;
+
+    // ---------------------------------------------------------------- media: no animation request until the user asks for it
+    console.log("[phase:media]");
+    for (const [width, reducedMotion] of [[390, "no-preference"], [1360, "no-preference"], [390, "reduce"], [1360, "reduce"]]) {
+      await check(`${width}px ${reducedMotion}: static poster first; animation is explicit and can be stopped`, async () => {
+        const ctx = await env({ viewport: { width, height: 900 }, reducedMotion });
+        try {
+          await open(ctx);
+          const { page, api } = ctx;
+          const image = page.getByRole("img", { name: "Logo de YouTube en arte ASCII" });
+          await image.waitFor({ state: "visible" });
+          await eventually(() => api.all.some((entry) => entry.path === "/login/youtube-ascii.webp"), "poster request");
+          assert.ok(poster.length < 100 * 1024, `poster is ${poster.length} bytes`);
+          assert.equal(await image.evaluate((el) => el.naturalWidth), 900);
+          assert.equal(await image.evaluate((el) => el.naturalHeight), 570);
+          assert.equal(await page.locator("video").count(), 0);
+          assert.deepEqual(api.all.filter((entry) => /\.(gif|webm)$/.test(entry.path)), []);
+          const imageBox = await image.boundingBox();
+          assert.ok(insideViewport(imageBox, width));
+          const loadButton = page.getByRole("button", { name: "Cargar animación" });
+          await loadButton.focus();
+          await page.keyboard.press("Enter");
+          const video = page.locator("video");
+          await video.waitFor({ state: "visible" });
+          assert.equal(await page.getByRole("button", { name: "Volver a imagen fija" }).evaluate((el) => el === document.activeElement), true, "focus stays on the toggle");
+          assert.equal(await video.evaluate((el) => el.paused && !el.autoplay), true, "never starts automatically");
+          assert.equal(await video.getAttribute("preload"), "none");
+          const videoBox = await video.boundingBox();
+          near(videoBox.width, imageBox.width, "media width", 1);
+          near(videoBox.height, imageBox.height, "media height", 1);
+          await video.evaluate((el) => el.play());
+          await eventually(() => api.all.some((entry) => entry.path === "/login/youtube-ascii.webm"), "animation request after interaction");
+          await eventually(() => video.evaluate((el) => el.currentTime > 0), "animation playing");
+          await page.getByRole("button", { name: "Volver a imagen fija" }).click();
+          assert.equal(await video.count(), 0);
+          assert.ok(await image.isVisible());
+          assert.deepEqual(api.external, []);
+          assert.deepEqual(ctx.problems, []);
+        } finally {
+          await ctx.context.close();
+        }
+      });
+    }
+    await check("without hydration: poster is visible and no animation is requested", async () => {
+      const ctx = await env({ viewport: { width: 390, height: 900 }, reducedMotion: "reduce" });
+      try {
+        await ctx.page.goto(`${ORIGIN}/pre/signin`);
+        const image = ctx.page.getByRole("img", { name: "Logo de YouTube en arte ASCII" });
+        await image.waitFor({ state: "visible" });
+        await eventually(() => ctx.api.all.some((entry) => entry.path === "/login/youtube-ascii.webp"), "server poster request");
+        assert.equal(await ctx.page.locator("video").count(), 0);
+        assert.deepEqual(ctx.api.all.filter((entry) => /\.(gif|webm)$/.test(entry.path)), []);
+      } finally {
+        await ctx.context.close();
+      }
+    });
 
     // ---------------------------------------------------------------- desktop 1280
     console.log("[phase:desktop 1280]");
@@ -336,7 +394,7 @@ async function eventually(check, label, timeout = 4000) {
           action: document.querySelector("form")?.getAttribute("action"),
         }));
         assert.deepEqual(dom, { method: "post", named: 0, action: null });
-        assert.deepEqual(api.all.filter((entry) => entry.path !== "/" && !entry.path.startsWith("/api/auth/register") && !/\.(js|gif|ico)$/.test(entry.path)), [], "no other request");
+        assert.deepEqual(api.all.filter((entry) => entry.path !== "/" && !entry.path.startsWith("/api/auth/register") && !/\.(js|webp|ico)$/.test(entry.path)), [], "no other request");
       });
       await noProblems(ctx);
       await ctx.context.close();

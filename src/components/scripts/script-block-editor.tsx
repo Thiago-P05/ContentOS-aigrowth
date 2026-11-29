@@ -76,7 +76,6 @@ export function ScriptBlockEditor({
         role: "textbox",
         "aria-label": "Contenido del guion",
         "aria-multiline": "true",
-        "aria-describedby": "script-editor-help",
       },
       ...createClipboardProps(() => imageHandlerRef.current),
       dispatchTransaction(transaction) {
@@ -128,7 +127,8 @@ export function ScriptBlockEditor({
         "aria-label": "Contenido del guion",
         "aria-multiline": "true",
         "aria-readonly": String(disabled),
-        "aria-describedby": serializationError ? "script-editor-help script-editor-error" : "script-editor-help",
+        // ProseMirror serializa `undefined` como texto: la clave solo existe si hay error.
+        ...(serializationError ? { "aria-describedby": "script-editor-error" } : {}),
       },
     });
   }, [disabled, serializationError, ready]);
@@ -194,7 +194,6 @@ export function ScriptBlockEditor({
         </>
       ) : null}
       </div>
-      <p id="script-editor-help" className="text-xs leading-5 text-muted-foreground">Escribí # o ## y un espacio para crear un título. Ctrl o ⌘ + B: negrita; + I: cursiva; Shift + Enter: salto de línea. Al pegar se usa el texto o Markdown, sin formato HTML externo.</p>
       {!ready ? <p role="status" className="py-3 text-sm text-muted-foreground">Preparando editor…</p> : null}
       <div ref={editorHostRef} className={styles.root} />
       {serializationError ? <p id="script-editor-error" role="alert" className="mt-2 text-sm text-destructive">No se puede guardar este formato sin perder contenido. Corregí el último cambio o deshacelo con Ctrl o ⌘ + Z. El texto sigue en el editor; no cierres esta pestaña.</p> : null}

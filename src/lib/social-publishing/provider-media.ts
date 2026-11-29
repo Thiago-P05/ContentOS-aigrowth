@@ -9,6 +9,7 @@ import { getPublicationMediaUrl, publicationObjectPath, PUBLICATION_VIDEO_BUCKET
 import { publicationCapabilityPattern, publicationMediaPrefix } from "./provider-media-path";
 import { getPublishJob } from "./store";
 import { PUBLICATION_MAX_VIDEO_BYTES, type PublicationScope, type PublishJob } from "./types";
+import { hasCanonicalHost } from "@/lib/app-origin";
 
 const TTL_SECONDS = 90 * 60;
 const mediaHeaders = {
@@ -131,7 +132,7 @@ export async function serveTikTokMedia(request: Request, capability: string) {
   if (!origin || !publicationCapabilityPattern.test(capability)) return errorResponse(404);
   try {
     const incoming = new URL(request.url);
-    if (incoming.origin !== origin || incoming.pathname !== `${publicationMediaPrefix}${capability}` || incoming.search) {
+    if (!hasCanonicalHost(request, origin) || incoming.pathname !== `${publicationMediaPrefix}${capability}` || incoming.search) {
       return errorResponse(404);
     }
     const parsed = claimsSchema.safeParse(verifySignedPayload<unknown>(capability.replace("~", ".")));

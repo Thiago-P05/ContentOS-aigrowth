@@ -23,7 +23,7 @@ vi.mock("@/lib/supabase/repository", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: vi.fn() }));
 
-import { PATCH } from "@/app/api/scripts/[id]/route";
+import { GET, PATCH } from "@/app/api/scripts/[id]/route";
 import { POST as create } from "@/app/api/scripts/route";
 import { POST as bulk } from "@/app/api/scripts/bulk/route";
 import { SecurityError } from "@/lib/security-error";
@@ -33,6 +33,40 @@ const historical = "22222222-2222-4222-8222-222222222222";
 const active = "33333333-3333-4333-8333-333333333333";
 const unavailable = "44444444-4444-4444-8444-444444444444";
 const column = "55555555-5555-4555-8555-555555555555";
+
+describe("script routes bypassing session proxy", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    enforceSecurity.mockResolvedValue({ id: "user-1" });
+    getScript.mockResolvedValue({ id });
+    createScript.mockResolvedValue({ id });
+  });
+
+  it("marks detail success, missing record, and security failure private and no-store", async () => {
+    const get = () => GET(new Request(`https://content.test/api/scripts/${id}`), { params: Promise.resolve({ id }) });
+    const success = await get();
+    getScript.mockResolvedValueOnce(null);
+    const missing = await get();
+    enforceSecurity.mockRejectedValueOnce(new SecurityError(401, "Unauthorized"));
+    const unauthorized = await get();
+    expect([success.status, missing.status, unauthorized.status]).toEqual([200, 404, 401]);
+    for (const response of [success, missing, unauthorized]) {
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+  });
+
+  it("marks create success, invalid input, and security failure private and no-store", async () => {
+    const post = (body: unknown) => create(request(body, "/api/scripts", "POST") as import("next/server").NextRequest);
+    const success = await post({ title: "Video" });
+    const invalid = await post({ targetConnectionIds: ["invalid"] });
+    enforceSecurity.mockRejectedValueOnce(new SecurityError(401, "Unauthorized"));
+    const unauthorized = await post({ title: "Video" });
+    expect([success.status, invalid.status, unauthorized.status]).toEqual([201, 400, 401]);
+    for (const response of [success, invalid, unauthorized]) {
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+  });
+});
 
 function script() {
   return {

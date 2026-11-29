@@ -17,6 +17,7 @@ export {
   listCompetitorAnalysisRuns,
   listContentCatalog,
   listContentScripts,
+  listContentScriptAssociationOptions,
   listContentScriptSummaries,
   listScriptWorkflowColumns,
   listContentLibrary,

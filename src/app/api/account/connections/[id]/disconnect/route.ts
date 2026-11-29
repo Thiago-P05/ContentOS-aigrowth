@@ -6,6 +6,7 @@ import {
 } from "@/lib/supabase/repository";
 import { enforceApiRouteSecurity, logRouteError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
+import { canonicalUrl } from "@/lib/app-origin";
 
 export const runtime = "nodejs";
 
@@ -47,11 +48,11 @@ export async function POST(request: Request, { params }: RouteProps) {
       await disconnectPlatformConnection(id);
     }
 
-    return NextResponse.redirect(new URL("/account?disconnected=1", request.url), 303);
+    return NextResponse.redirect(canonicalUrl(request, "/account?disconnected=1"), 303);
   } catch (error) {
     logRouteError("api-connection-disconnect", error);
     return NextResponse.redirect(
-      new URL("/account?error=disconnect", request.url),
+      canonicalUrl(request, "/account?error=disconnect"),
       303,
     );
   }

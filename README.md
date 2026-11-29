@@ -9,6 +9,7 @@ Este README busca documentar el proyecto completo: qué hace, cómo está armado
 ## Tabla de contenido
 
 - [Publicación desde Calendario y Guiones (piloto)](#publicación-desde-calendario-y-guiones-piloto)
+- [Desplegar en un VPS](#desplegar-en-un-vps)
 
 1. [Objetivo del proyecto](#objetivo-del-proyecto)
 2. [Qué hace la app](#qué-hace-la-app)
@@ -185,8 +186,7 @@ La arquitectura tiene cinco capas prácticas:
 │   ├── lib/                # Lógica de dominio e infraestructura
 │   └── instrumentation.ts  # Instrumentación del runtime
 ├── supabase/
-│   ├── migrations/         # Migraciones SQL versionadas
-│   └── run_all_migrations.sql
+│   └── migrations/         # Historia; bootstrap fresco en deploy/
 ├── next.config.ts
 ├── package.json
 └── README.md
@@ -801,7 +801,7 @@ El sync se dispara desde:
 - UI (`SyncButton`)
 - API (`POST /api/sync/run`)
 - CLI (`scripts/run-sync.ts`)
-- Vercel Cron (`GET /api/sync/cron`, diariamente a las 23:00 ART)
+- Tick autenticado cada minuto (`GET /api/sync/cron`): solo Sync Dashboard; ver [scheduler](#scheduler-del-dashboard).
 
 ## Pipeline conceptual
 
@@ -1014,6 +1014,10 @@ pnpm dev
 
 ## Cómo desplegar en Vercel
 
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FThiago-P05%2FContentOS-aigrowth)
+
+El repositorio es **privado** actualmente: el botón requiere acceso autorizado y puede no clonar hasta que se otorgue acceso o cambie la visibilidad. No cambia la visibilidad del repo.
+
 ## Repositorio
 
 Este proyecto está preparado para deployarse desde la **raíz del repositorio**.
@@ -1024,6 +1028,7 @@ Este proyecto está preparado para deployarse desde la **raíz del repositorio**
 - Root Directory: `/`
 - Install Command: `pnpm install --frozen-lockfile`
 - Build Command: `pnpm build`
+- Node.js 24 y pnpm 11.2.2. Configurá las variables de `.env.example` en Vercel; las `NEXT_PUBLIC_` se incorporan al build. Redesplegá al cambiarlas.
 
 ## Variables obligatorias en Vercel
 
@@ -1040,6 +1045,63 @@ Como mínimo:
 - `UPSTASH_REDIS_REST_TOKEN`
 
 Y luego las de OAuth / IA según el flujo que quieras habilitar.
+
+No hay cron fijo de Vercel: configurá el [tick externo autenticado](#scheduler-del-dashboard). Verificá que la protección de deployment permita acceder a esa ruta desde el scheduler sin exponer otras rutas.
+
+## Desplegar en un VPS
+
+Se necesita Docker Engine con Compose, Python 3 y psql, un proyecto Supabase preparado como se indica abajo y un dominio DNS apuntando al VPS. Abrí TCP 80/443 (y opcionalmente UDP 443) al público; no publiques el puerto 3000. Caddy obtiene y renueva TLS automáticamente: el dominio debe resolver al VPS y los puertos deben estar accesibles. El proxy conserva `Host`, necesario para el MCP; usá solo el dominio canónico, no aliases ni IP.
+
+1. Prepará Supabase con [bootstrap fresco](#supabase-bootstrap-y-actualizaciones) o aplicá únicamente los cambios pendientes de tu instalación existente.
+2. Copiá `.env.example` a `.env` (`chmod 600 .env`) y completá como mínimo `CONTENTOS_DOMAIN=app.example.com`, `APP_URL=https://app.example.com`, `MCP_SERVER_URL=https://app.example.com/mcp`, URL/keys de Supabase, `CRON_SECRET` aleatorio largo, cifrado, allowlist y credenciales necesarias para tus integraciones. `APP_URL` es el origen HTTPS sin puerto ni ruta. Para publicación configurá también `ALLOWED_USER_ID` y revisá el [piloto](#publicación-desde-calendario-y-guiones-piloto). Nunca compartas ni subas `.env`.
+3. Desde la raíz:
+
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+La app corre como usuario no root y solo Caddy expone puertos. `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` y opcional `NEXT_PUBLIC_CONTENTOS_YOUTUBE_ID` son los únicos argumentos de build: son públicos y quedan incorporados en la imagen; cambiarlos exige reconstruir. Secretos como service role, OAuth y `CRON_SECRET` se inyectan solo en runtime desde `.env`, excluido del contexto Docker. La imagen de app se usa también para el tick interno sin publicar puerto. Protegé acceso al daemon Docker y a `.env`: sus administradores pueden leer los secretos de runtime.
+
+Comprobá login, dashboard y `/mcp` mediante el dominio HTTPS, los callbacks OAuth exactos y el acceso al Storage privado antes de conectar cuentas reales. El healthcheck de Compose comprueba que `/login` responda sin error 5xx, no que Supabase o las integraciones estén operativas. Conservá los volúmenes de Caddy para sus certificados. Esta configuración es para una sola instancia; no presupone caché compartida entre réplicas.
+
+### Supabase: bootstrap y actualizaciones
+
+**Proyecto nuevo únicamente**: `deploy/bootstrap-fresh.py` genera SQL psql completo en una transacción con `ON_ERROR_STOP`, incluyendo hardening y grants explícitos. Rechaza un `public` que ya tenga tablas/vistas y verifica que la lista de migraciones coincida con el repositorio. Requiere Supabase Auth y Storage existentes y pgvector disponible. No es un SQL pegable en el editor web: necesita `psql`. El antiguo `run_all_migrations.sql` fue retirado porque era incompleto e inseguro.
+
+La lista usa nombres completos y fija `init` antes de embeddings y YouTube antes de métricas TikTok. Dos excepciones verificadas por hash, **solo para base vacía**, mantienen el resto de las migraciones: se omite el DELETE de `platform_daily_insights` anterior a la creación de esa tabla; en el índice de 20260904184000 solo se aplica el índice de `mcp_audit_events` y el DROP final, porque el resto depende de objetos externos ausentes. Se retiran únicamente los delimitadores `begin`/`commit` de la migración de publicaciones para conservar la transacción exterior. Si cambia una excepción o se agrega una migración, el generador falla hasta revisar la lista y los checksums.
+
+Configurá primero una conexión `psql` segura mediante `PGSERVICE` y `PGPASSFILE` con permisos 0600, sin contraseñas en argumentos ni historial. Comprobá que apunta al proyecto **nuevo** correcto. Luego:
+
+```bash
+umask 077
+sql="$(mktemp)"
+python3 deploy/bootstrap-fresh.py > "$sql" && psql -X -v ON_ERROR_STOP=1 -f "$sql"
+rm -f "$sql"
+```
+
+El bootstrap no rellena el historial de migraciones de Supabase: guardá el manifiesto de archivos aplicado y no ejecutes ciegamente `supabase db push` sobre esa base. Los prefijos históricos duplicados impiden confiar en un orden de versión por prefijo corto. En una **instalación existente**, primero respaldá, compará el historial y esquema reales con los nombres completos y aplicá solo los SQL pendientes compatibles, en orden de dependencias, con `psql -X -v ON_ERROR_STOP=1 -f ruta/al/archivo.sql`; no uses el bootstrap fresco ni repitas migraciones ya aplicadas. Aplicá `deploy/legacy-service-grants.sql` una vez después de verificar que existen sus tablas y vista; no modifica permisos de `anon`/`authenticated`. Para versiones posteriores revisá su SQL y dependencias antes de aplicarlas. Las dos excepciones frescas no son instrucciones para modificar datos existentes.
+
+Para esta versión, verificá explícitamente si está pendiente `supabase/migrations/20261129033334_dashboard_schedule.sql` y aplicala solo si falta, antes de habilitar el tick. Configurá `APP_URL` con el origen público canónico propio de cada entorno; un `APP_URL` ausente o inválido en producción causa respuestas 503 seguras.
+
+Para ensayar localmente sin DB real: `sh deploy/smoke-bootstrap.sh` usa exclusivamente un contenedor efímero `pgvector/pgvector:pg18` sin puertos de red, con stubs mínimos de Auth/Storage. Esto no reemplaza probar Auth, Storage ni Data API reales de Supabase. Los proyectos nuevos no exponen tablas automáticamente en Data API: los grants del backend son explícitos; no otorgues acceso adicional a `anon` para resolver errores.
+
+### Scheduler del Dashboard
+
+El tick es `GET /api/sync/cron` con `Authorization: Bearer <CRON_SECRET>`. No publica contenido ni ejecuta sync completo. El default es 06:00 `America/Argentina/Buenos_Aires`; la ventana es de 120 minutos sin cruzar el día local. Pausar es inmediato; cambios de configuración rigen desde el día local siguiente. Si el lock de sync está ocupado, ticks posteriores reintentan dentro de la ventana. Después de reclamar el día, un fallo no se reintenta ese día. Monitorizá fallos de la tarea sin registrar tokens ni cuerpos.
+
+Compose instala el tick automáticamente cada minuto por HTTP interno, con timeout de 310 segundos. Para Vercel, una alternativa concreta es un host Linux externo con systemd y curl, de ejecución continua y hora sincronizada:
+
+1. Creá `/etc/contentos/tick.curl` como root, permisos `0600`, usando un editor seguro (sin pegar secretos en la línea de comandos ni history). Su contenido es:
+
+   ```text
+   url = "https://TU-DOMINIO-CANONICO/api/sync/cron"
+   header = "Authorization: Bearer TU_CRON_SECRET"
+   ```
+
+   Reemplazá los placeholders por el dominio y el mismo secreto configurado en Vercel; no guardes este archivo en el repo. El host scheduler ve el secreto; limitá acceso y rotalo si se expone.
+2. Instalá `deploy/contentos-tick.service` y `deploy/contentos-tick.timer` en `/etc/systemd/system/`, ejecutá `sudo systemctl daemon-reload` y `sudo systemctl enable --now contentos-tick.timer`. El timer intenta cada minuto; systemd no inicia otra copia si la anterior sigue activa. El servicio descarta el cuerpo y no registra la cabecera. El timeout es 310 s; revisá también el límite de duración de la función en tu plan Vercel.
+3. Revisá `systemctl list-timers contentos-tick.timer` y el estado del servicio, sin registrar su configuración secreta. Para detenerlo: `sudo systemctl disable --now contentos-tick.timer`. Un scheduler caído durante toda la ventana implica que no habrá sync ese día.
 
 ## Pasos previos a producción
 

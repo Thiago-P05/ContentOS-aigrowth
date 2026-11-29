@@ -12,6 +12,10 @@ El servidor MCP remoto se publica en `https://<tu-dominio>/mcp`. Es privado: exp
 
 El recurso protegido se anuncia en `/.well-known/oauth-protected-resource/mcp`. Los clientes MCP usan ese documento para descubrir Supabase OAuth y completar PKCE.
 
+El endpoint usa el SDK MCP v2 con protocolo 2026-07-28 y acepta clientes stateless de la familia 2025 en la misma URL. Verifica que el proxy preserve el encabezado `Host` público exacto; se rechazan hosts distintos y `Origin` distinto al origen de `MCP_SERVER_URL`, sin confiar en encabezados forwarded. Las respuestas son privadas y no cacheables; el cuerpo HTTP se limita a 64 KiB.
+
+Si `MCP_SERVER_URL` no está definida, la configuración existente deriva el endpoint de `APP_URL`; esa URL efectiva también determina la audiencia y la validación de host/origen.
+
 ## Tools
 
 - `list_connections`
@@ -25,14 +29,24 @@ El recurso protegido se anuncia en `/.well-known/oauth-protected-resource/mcp`. 
 - `get_content_thumbnail`
 - `get_performance_overview`
 - `get_script_context`
+- `get_script`
+- `list_script_workflow_columns`
 
-Las herramientas de contexto son read-only. `create_script` y `update_script` solo gestionan guiones: validan cuentas activas y piezas de Biblioteca asociadas, y requieren atribuir el cambio con `agentName`. No pueden publicar contenido, modificar cuentas ni acceder a credenciales. `get_content_transcript` pagina el texto y `get_script_context` limita las referencias y extractos para proteger el contexto del agente.
+Las herramientas de contexto son read-only. `create_script` y `update_script` solo gestionan guiones: validan cuentas activas y piezas de Biblioteca asociadas. `create_script` exige `agentName`; en `update_script` es opcional. Proporcionar `content` en `update_script` reemplaza el documento completo, incluidos bloques e imágenes. No pueden publicar contenido, modificar cuentas ni acceder a credenciales. `get_content_transcript` pagina el texto y `get_script_context` limita las referencias y extractos para proteger el contexto del agente.
+
+Las escrituras existentes quedan autorizadas por la conexión OAuth y el contrato de herramientas; no hay un paso adicional de consentimiento por operación en este endpoint. Revisar ese riesgo antes de habilitar clientes que puedan escribir; esta migración no modifica el flujo externo de consentimiento.
+
+### Composición declarativa inspirada en Code Mode
+
+Opcionalmente usa `/mcp?codemode=true`, con la misma audiencia OAuth sin query. En lugar del catálogo habitual expone solo `search` y `execute`. `search` filtra operaciones y devuelve sus esquemas. `execute` recibe `{"steps":[{"operation":"list_scripts","input":{}}]}`: admite hasta seis lecturas o una única escritura explícita y valida todos los pasos antes de ejecutarlos. No solicita aprobación por herramienta ni por paso. Los handlers de operaciones ejecutados intentan registrar su propia auditoría, igual que en modo normal.
+
+El JSON de pasos tiene límite de 48 KiB y el resultado compuesto de 256 KiB. En fallos de paso o exceso de salida, `execute` devuelve `isError: true`, resultados parciales que quepan y `sideEffects` (`none`, `possible` o `confirmed`, relativos a escrituras de dominio, no a los intentos de auditoría). Una escritura fallida puede haberse aplicado; si fue exitosa pero la salida excedió el límite se indica `confirmed`. Verifica su estado antes de repetirla. No hay referencias entre pasos, ejecución recursiva, JavaScript arbitrario, sandbox, Workers, SQL, archivos ni HTTP genérico. La miniatura y las herramientas `prospectsos_` no participan en composición. Las herramientas originales siguen disponibles en `/mcp` sin ese parámetro. Los lotes JSON-RPC HTTP se rechazan; envía solicitudes individuales.
 
 ## Seguridad
 
 - Solo puede autorizar el usuario configurado en `ALLOWED_USER_ID` o `ALLOWED_USER_EMAIL`.
 - Se valida firma, emisor, vencimiento, `client_id` y audiencia del JWT de Supabase.
-- Cada uso se registra en `mcp_audit_events` sin almacenar prompts ni transcripciones.
+- Los handlers de las operaciones ContentOS intentan insertar en `mcp_audit_events` identidad, nombre de herramienta, cuenta cuando corresponde, estado, duración y cantidad de resultados cuando está disponible; no almacenan argumentos, prompts ni transcripciones. La auditoría es best-effort: un fallo de inserción no bloquea la operación. Rechazos de autenticación, validación y `search`/`execute` en sí no generan ese registro; los pasos efectivamente despachados sí lo intentan. Los tools `prospectsos_` delegan su auditoría al servicio remoto según `MCP-COMPOSITION.md`.
 - Supabase usa los scopes estándar `openid`, `profile` y `email` para identificar al usuario. El control efectivo del acceso es el conjunto limitado de herramientas del servidor y la validacion de bearer token.
 - La version actual sigue siendo monousuario. No conectar cuentas de terceros hasta migrar el modelo de datos a ownership por workspace y RLS por usuario.
 

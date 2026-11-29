@@ -9,9 +9,10 @@ import { verifyWorkspaceConnectionOwner } from "@/lib/workspace-connections";
 import { getWorkspaceOAuthApp } from "@/lib/workspace-oauth";
 import { assertLegacyPublishingScope } from "@/lib/social-publishing/authorization";
 import { normalizePlatform } from "@/lib/platforms";
-import { createSignedPayload, getAbsoluteAppUrl } from "@/lib/secure";
+import { createSignedPayload } from "@/lib/secure";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { canonicalUrl, hasCanonicalHost } from "@/lib/app-origin";
 
 export const runtime = "nodejs";
 
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     const { platform: rawPlatform } = await params;
     const platform = normalizePlatform(rawPlatform);
     if (!platform || (purposes.length > 0 && (!purpose || workspaceMode || platform === "youtube"))) {
-      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
+      return NextResponse.redirect(canonicalUrl(request, workspaceMode ? "/workspaces/settings?error=oauth" : "/account?error=oauth"));
     }
 
     const securityOptions = {
@@ -74,14 +75,14 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
 
     const app = workspaceScope ? await getWorkspaceOAuthApp(workspaceScope.workspaceId, platform) : null;
     if (workspaceScope ? !app : !isOAuthConfiguredForPlatform(platform)) {
-      return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
+      return NextResponse.redirect(canonicalUrl(request, workspaceMode ? "/workspaces/settings?error=oauth" : "/account?error=oauth"));
     }
 
     const requestUrl = new URL(request.url);
     const callbackUrl = new URL(getOAuthCallbackUrl(platform));
 
     // Preview deployments cannot share the state cookie with the registered callback domain.
-    if (requestUrl.origin !== callbackUrl.origin) {
+    if (!hasCanonicalHost(request, callbackUrl.origin)) {
       const target = new URL(`/api/oauth/${platform}/start`, callbackUrl.origin);
       target.search = requestUrl.search;
       if (workspaceScope) target.searchParams.set("workspaceId", workspaceScope.workspaceId);
@@ -118,6 +119,6 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     return response;
   } catch (error) {
     if (!workspaceMode && !purpose) logRouteError("oauth-start", error);
-    return NextResponse.redirect(workspaceMode ? getAbsoluteAppUrl("/workspaces/settings?error=oauth") : new URL("/account?error=oauth", request.url));
+    return NextResponse.redirect(canonicalUrl(request, workspaceMode ? "/workspaces/settings?error=oauth" : "/account?error=oauth"));
   }
 }

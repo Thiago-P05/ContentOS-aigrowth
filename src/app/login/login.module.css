@@ -55,6 +55,30 @@
   width: 900px;
   max-width: 100%;
   height: auto;
+  aspect-ratio: 900 / 570;
+}
+
+.mediaButton {
+  align-self: center;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: transparent;
+  color: #a6a6ad;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.mediaButton:hover {
+  color: #f6f6f4;
+}
+
+.mediaButton:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 /* ------------------------------------------------------------------ panel */

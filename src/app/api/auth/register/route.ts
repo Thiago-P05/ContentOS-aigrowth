@@ -3,6 +3,7 @@ import { createRouteHandlerSupabaseClient } from "@/lib/supabase/server";
 import { isSameOrigin } from "@/lib/workspace-http";
 import { isSignupEnabled } from "@/app/login/signup-enabled";
 import { validDisplayName } from "@/lib/auth-profile";
+import { appOrigin, hasCanonicalHost } from "@/lib/app-origin";
 
 const MAX_BODY_BYTES = 4096;
 const MAX_PASSWORD_LENGTH = 1024;
@@ -38,6 +39,7 @@ async function readBody(request: NextRequest): Promise<unknown> {
 }
 
 export async function POST(request: NextRequest) {
+  if (!appOrigin(request)) return failure("Registration unavailable", 503);
   if (!isSameOrigin(request)) return failure("Forbidden", 403);
   if (!isSignupEnabled()) {
     return failure("Registration unavailable", 403);
@@ -52,13 +54,12 @@ export async function POST(request: NextRequest) {
   }
   try {
     const configuredOrigin = process.env.APP_URL?.trim();
-    const requestOrigin = request.nextUrl.origin;
     if (!configuredOrigin && !(process.env.NODE_ENV !== "production" &&
         ["localhost", "127.0.0.1", "[::1]"].includes(request.nextUrl.hostname))) {
       return failure("Registration unavailable", 503);
     }
-    const callbackOrigin = configuredOrigin ? new URL(configuredOrigin).origin : requestOrigin;
-    if (requestOrigin !== callbackOrigin) return failure("Forbidden", 403);
+    const callbackOrigin = appOrigin(request)!;
+    if (!hasCanonicalHost(request, callbackOrigin)) return failure("Forbidden", 403);
     const response = NextResponse.json({ status: "confirmation_required", next: "/workspaces" }, { headers: noStore });
     const supabase = createRouteHandlerSupabaseClient(request, response);
     const callback = new URL("/auth/callback?next=%2Fworkspaces", callbackOrigin);

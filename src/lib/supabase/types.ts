@@ -69,6 +69,7 @@ export type ContentScriptRow = {
 };
 
 export type ContentScriptSummaryRow = Omit<ContentScriptRow, "document">;
+export type ContentScriptAssociationRow = Pick<ContentScriptRow, "id" | "title" | "source_content_item_id">;
 
 export type ScriptWorkflowColumnRow = {
   id: string;

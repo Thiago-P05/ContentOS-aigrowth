@@ -481,3 +481,5 @@ export interface ContentScriptSummary {
 export interface ContentScript extends ContentScriptSummary {
   document: import("@/lib/scripts").ScriptDocument;
 }
+
+export type ContentScriptAssociationOption = Pick<ContentScriptSummary, "id" | "title" | "sourceContentItemId">;

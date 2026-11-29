@@ -12,6 +12,7 @@ import {
   PublishingPermissionNote,
   PublishingPermissionStatus,
 } from "./publishing-permissions";
+import { DashboardSyncSchedule } from "./dashboard-sync-schedule";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getRecentSyncRuns, listPlatformConnections } from "@/lib/supabase/repository";
 import type { Platform, PlatformConnection, SyncRun } from "@/lib/types";
@@ -264,6 +265,8 @@ export default async function AccountPage({ searchParams }: PageProps) {
           />
         ))}
       </section>
+
+      <DashboardSyncSchedule />
     </div>
   );
 }

@@ -45,12 +45,12 @@ export async function GET(request: Request, { params }: RouteProps) {
     });
     const script = await getContentScript(await getValidatedId(params));
     if (!script) throw new SecurityError(404, "Guion no encontrado.");
-    return NextResponse.json(script);
+    return NextResponse.json(script, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     logRouteError("api-scripts-detail", error);
     return NextResponse.json(
       { error: getPublicErrorMessage(error, "No se pudo obtener el guion.") },
-      { status: getErrorStatus(error) },
+      { status: getErrorStatus(error), headers: { "Cache-Control": "private, no-store" } },
     );
   }
 }

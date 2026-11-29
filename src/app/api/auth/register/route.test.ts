@@ -53,6 +53,19 @@ describe("registration", () => {
     expect(mocks.signUp.mock.calls[0][0].options.emailRedirectTo).toBe("http://localhost:3000/auth/callback?next=%2Fworkspaces");
     expect(mocks.signUp.mock.calls[0][0].options.data).toEqual({ full_name: "Ana María" });
   });
+  it("accepts canonical Host and Origin with an internal request URL", async () => {
+    vi.stubEnv("APP_URL", "https://app.example.com");
+    mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
+    const call = (host: string, origin: string) => POST(new NextRequest("http://0.0.0.0:3000/api/auth/register", {
+      method: "POST", headers: { host, origin, "x-forwarded-host": "evil.test", "content-type": "application/json" },
+      body: JSON.stringify({ username: "Ana", email: "a@b.com", password: "12345678" }),
+    }));
+    expect((await call("app.example.com", "https://app.example.com")).status).toBe(200);
+    expect(mocks.signUp.mock.calls[0][0].options.emailRedirectTo).toBe("https://app.example.com/auth/callback?next=%2Fworkspaces");
+    expect((await call("evil.test", "https://app.example.com")).status).toBe(403);
+    expect((await call("app.example.com", "https://evil.test")).status).toBe(403);
+    expect(mocks.signUp).toHaveBeenCalledTimes(1);
+  });
   it("preserves the session cookie when signed in immediately", async () => {
     mocks.signUp.mockResolvedValue({ data: { session: { access_token: "secret" } }, error: null });
     const response = await POST(request({ email: "a@b.com", password: "12345678" }));

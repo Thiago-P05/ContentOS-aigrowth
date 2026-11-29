@@ -8,6 +8,7 @@ import {
 } from "@/lib/request-security";
 import { SecurityError } from "@/lib/security-error";
 import { createRouteHandlerSupabaseClient } from "@/lib/supabase/server";
+import { canonicalUrl } from "@/lib/app-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
       throw new SecurityError(400, "Cliente OAuth invalido.");
     }
 
-    const response = NextResponse.redirect(new URL("/agents", request.url), 303);
+    const response = NextResponse.redirect(canonicalUrl(request, "/agents"), 303);
     const supabase = createRouteHandlerSupabaseClient(request, response);
     const { error } = await supabase.auth.oauth.revokeGrant({ clientId });
 

@@ -14,7 +14,7 @@ import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
-import { getContentPageDetail, listContentScripts } from "@/lib/supabase/repository";
+import { getContentPageDetail, listContentScriptAssociationOptions } from "@/lib/supabase/repository";
 import { getYouTubeEmbedUrl } from "@/lib/youtube-embed";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -42,7 +42,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
   await requireAllowedPageUser();
 
   const { id } = await params;
-  const [detail, scripts] = await Promise.all([getContentPageDetail(id), listContentScripts()]);
+  const [detail, scripts] = await Promise.all([getContentPageDetail(id), listContentScriptAssociationOptions(id)]);
 
   if (!detail) {
     notFound();

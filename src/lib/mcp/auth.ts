@@ -121,11 +121,10 @@ export function getMcpAuthHeaders(status: 401 | 403): Record<string, string> {
   }
 
   const challenge = [
-    "Bearer",
     status === 403 ? 'error="insufficient_scope"' : null,
     `resource_metadata="${config.resourceMetadataUrl}"`,
     `scope="${config.scopes.join(" ")}"`,
   ].filter(Boolean).join(", ");
 
-  return { "WWW-Authenticate": challenge };
+  return { "WWW-Authenticate": `Bearer ${challenge}` };
 }

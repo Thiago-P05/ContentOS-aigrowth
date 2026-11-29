@@ -117,6 +117,21 @@ describe("OAuth callback", () => {
     vi.unstubAllEnvs();
   });
 
+  it("canjea solo con Host canónico aunque la URL sea interna", async () => {
+    vi.stubEnv("APP_URL", "https://app.example.com");
+    const state = createState("instagram");
+    const make = (host: string) => new NextRequest(`http://0.0.0.0:3000/api/oauth/instagram/callback?code=auth-code&state=${encodeURIComponent(state)}`, {
+      headers: { host, cookie: `${getOAuthStateCookieName("instagram")}=${state}`, "x-forwarded-host": "app.example.com" },
+    });
+    const denied = await callCallback(make("preview.example.com"), "instagram");
+    expect(denied.headers.get("location")).toBe("https://app.example.com/account?error=oauth");
+    expect(denied.headers.get("cache-control")).toBe("no-store");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    const good = await callCallback(make("app.example.com"), "instagram");
+    expect(good.headers.get("location")).toBe("https://app.example.com/account?connected=instagram");
+    expect(oauthMocks.exchangeOAuthCode).toHaveBeenCalledTimes(1);
+  });
+
   it("rechaza un state distinto al guardado en la cookie", async () => {
     const state = createState("instagram");
     const response = await callCallback(

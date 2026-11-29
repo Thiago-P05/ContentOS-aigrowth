@@ -240,9 +240,11 @@ export async function getMcpThumbnail(contentId: string) {
     headers: { Accept: "image/*" },
     cache: "no-store",
     redirect: "error",
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
     throw new Error("No se pudo descargar la miniatura.");
   }
 
@@ -250,24 +252,38 @@ export async function getMcpThumbnail(contentId: string) {
   const declaredSize = Number(response.headers.get("content-length"));
 
   if (!mimeType?.startsWith("image/")) {
+    void response.body?.cancel().catch(() => undefined);
     throw new Error("La respuesta de la miniatura no es una imagen.");
   }
 
   if (Number.isFinite(declaredSize) && declaredSize > MAX_THUMBNAIL_BYTES) {
+    void response.body?.cancel().catch(() => undefined);
     throw new Error("La miniatura supera el limite de 2 MB.");
   }
 
-  const bytes = new Uint8Array(await response.arrayBuffer());
-
-  if (bytes.byteLength > MAX_THUMBNAIL_BYTES) {
-    throw new Error("La miniatura supera el limite de 2 MB.");
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("La miniatura no contiene datos.");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_THUMBNAIL_BYTES) {
+        throw new Error("La miniatura supera el limite de 2 MB.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    void reader.cancel().catch(() => undefined);
   }
 
   return {
     contentId,
     sourceUrl: sourceUrl.toString(),
     mimeType,
-    data: Buffer.from(bytes).toString("base64"),
+    data: Buffer.concat(chunks).toString("base64"),
   };
 }
 

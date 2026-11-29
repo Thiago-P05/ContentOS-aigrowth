@@ -111,6 +111,17 @@ export async function listMcpScripts(input: { status?: ScriptStatus; limit: numb
     .slice(0, input.limit).map((script) => toMcpScript(script, false));
 }
 
+export async function getMcpScript(scriptId: string) {
+  const script = await getContentScript(scriptId);
+  if (!script) throw new Error("El guion solicitado no existe.");
+  return { ...toMcpScript(script), workflowColumnId: script.workflowColumnId };
+}
+
+export async function listMcpScriptWorkflowColumns() {
+  const columns = await listScriptWorkflowColumns();
+  return columns.map(({ id, name, legacyStatus }) => ({ id, name, legacyStatus }));
+}
+
 export async function createMcpScript(input: McpScriptWriteInput & { agentName: string }) {
   await validateContentItem(input.sourceContentItemId);
   const targetPlatforms = await resolveTargetPlatforms(input);

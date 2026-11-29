@@ -5,6 +5,7 @@ import { env } from "@/lib/env";
 import { SecurityError } from "@/lib/security-error";
 import { requireAllowedUser } from "@/lib/server-auth";
 import { requireWorkspaceUser } from "@/lib/workspace-auth";
+import { configuredAppOrigin, hasCanonicalHost } from "@/lib/app-origin";
 
 type RateLimitOptions = {
   bucket: string;
@@ -23,11 +24,17 @@ function isMutatingMethod(method: string) {
 }
 
 function getAppOrigin() {
-  if (!env.APP_URL) {
+  let origin: string | null;
+  try {
+    origin = configuredAppOrigin(env.APP_URL);
+  } catch {
+    origin = null;
+  }
+  if (!origin) {
     throw new SecurityError(503, "Configuracion de seguridad incompleta.");
   }
 
-  return new URL(env.APP_URL).origin;
+  return origin;
 }
 
 function getClientIp(request: Request) {
@@ -111,14 +118,8 @@ async function enforceRateLimit(
 }
 
 export function assertAllowedOrigin(request: Request) {
-  const rawOrigin = request.headers.get("origin");
-  let requestOrigin: string | null = null;
-
-  if (rawOrigin) {
-    try { requestOrigin = new URL(rawOrigin).origin; } catch { /* invalid origin header */ }
-  }
-
-  if (!requestOrigin || requestOrigin !== getAppOrigin()) {
+  const origin = getAppOrigin();
+  if (request.headers.get("origin") !== origin || !hasCanonicalHost(request, origin)) {
     throw new SecurityError(403, "Forbidden");
   }
 }

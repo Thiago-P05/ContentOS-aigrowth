@@ -380,6 +380,22 @@ describe("AppShell login", () => {
   });
 });
 
+describe("AppShell on the public landing", () => {
+  it("renders only the page, with no chrome, session reads or prefetch", () => {
+    nav.pathname = "/about";
+
+    expect(shell()).toBe("<p>contenido</p>");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(nav.prefetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["/about-us", "/about/team"])("matches /about exactly: %s keeps the legacy chrome", (pathname) => {
+    nav.pathname = pathname;
+
+    expect(shell()).toContain("<aside");
+  });
+});
+
 describe("AppShell in the workspace flow", () => {
   it.each(["/workspaces", "/credentials", "/workspaces/credentials", "/workspaces/settings", "/workspaces/anything"])(
     "renders only the page for %s: no second shell",

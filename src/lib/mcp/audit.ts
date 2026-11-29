@@ -24,10 +24,10 @@ export async function writeMcpAuditEvent(input: {
     const { error } = await getSupabaseAdmin().from("mcp_audit_events").insert(payload);
 
     if (error) {
-      console.error("[mcp-audit]", error.message);
+      console.error("[mcp-audit] Failed to write audit event");
     }
-  } catch (error) {
+  } catch {
     // Audit availability must not block a tool request.
-    console.error("[mcp-audit] Failed to write audit event", error);
+    console.error("[mcp-audit] Failed to write audit event");
   }
 }

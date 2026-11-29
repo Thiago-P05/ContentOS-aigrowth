@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SCRIPT_FORMATS } from "@/lib/scripts";
-import type { ContentScript } from "@/lib/types";
+import type { ContentScriptAssociationOption } from "@/lib/types";
 
 export function ContentScriptAssociation({
   contentItemId,
@@ -16,7 +16,7 @@ export function ContentScriptAssociation({
 }: {
   contentItemId: string;
   contentFormat?: string | null;
-  scripts: ContentScript[];
+  scripts: ContentScriptAssociationOption[];
 }) {
   const [scripts, setScripts] = useState(initialScripts);
   const [linkedScriptId, setLinkedScriptId] = useState(
@@ -45,12 +45,14 @@ export function ContentScriptAssociation({
           expectedCurrentScriptId: linkedScriptId || null,
         }),
       });
-      const payload = await response.json().catch(() => null) as { error?: string; scripts?: ContentScript[] } | null;
+      const payload = await response.json().catch(() => null) as { error?: string; scripts?: ContentScriptAssociationOption[] } | null;
       if (!response.ok || !payload?.scripts) {
         throw new Error(payload?.error ?? "No se pudo actualizar el guion asociado.");
       }
 
-      const changedScripts = new Map(payload.scripts.map((script) => [script.id, script]));
+      const changedScripts = new Map(payload.scripts.map(({ id, title, sourceContentItemId }) => [
+        id, { id, title, sourceContentItemId },
+      ]));
       setScripts((current) => current.map((script) => changedScripts.get(script.id) ?? script));
       setLinkedScriptId(nextScriptId);
       router.refresh();

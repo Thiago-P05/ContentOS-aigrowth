@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { SecurityError } from "@/lib/security-error";
+import { hasCanonicalOrigin } from "@/lib/app-origin";
 
 export function workspaceError(error: unknown) {
   if (error instanceof SecurityError) {
@@ -9,5 +10,5 @@ export function workspaceError(error: unknown) {
 }
 
 export function isSameOrigin(request: Request) {
-  return request.headers.get("origin") === new URL(request.url).origin;
+  return hasCanonicalOrigin(request);
 }

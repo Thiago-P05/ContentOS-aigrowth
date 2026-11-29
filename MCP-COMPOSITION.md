@@ -1,6 +1,8 @@
 # Use prospectsOS through the existing ContentOS MCP
 
-ContentOS keeps its existing `/mcp` endpoint and eleven tools. When explicitly configured for the authenticated ContentOS user, it also registers seven `prospectsos_` tools. No second client connection, OAuth audience change, database credential sharing, or schema migration is required by this change. The integration is disabled until the server configuration below is complete.
+ContentOS keeps its existing `/mcp` endpoint and original tools, with `get_script` and `list_script_workflow_columns` added. When explicitly configured for the authenticated ContentOS user, it also registers seven `prospectsos_` tools. No second client connection, OAuth audience change, database credential sharing, or schema migration is required by this change. The integration is disabled until the server configuration below is complete.
+
+The optional `/mcp?codemode=true` mode is **inspired by Code Mode**: it exposes a bounded declarative JSON `search`/`execute` interface, not JavaScript execution or Cloudflare Workers. It intentionally excludes all `prospectsos_` actions; use the regular endpoint for the existing bridge. See `MCP.md` for limits and security.
 
 ## Required server configuration
 
@@ -30,7 +32,7 @@ No prospectsOS database URL or service-role key is added to ContentOS. Each appl
 3. Deploy the reviewed `sistema-prospeccion-main-2` backend changes using the project's normal deployment process. Set its four `CONTENTOS_BRIDGE_*` values. The canonical HTTPS request URL must exactly match `CONTENTOS_BRIDGE_URL`, including path and absence of query. The route rejects browser `Origin` headers and does not trust forwarded headers to override its checks. Verify canonical URL handling at the deployment's reverse proxy rather than weakening validation.
 4. Verify the deployed bridge denies missing/wrong service keys and unknown source users. Confirm the original prospectsOS `/api/mcp` still requires its own OAuth audience and rejects a ContentOS token. Do not send real secrets to debugging or request-capture services.
 5. Configure ContentOS's three `CONTENTOS_BRIDGE_*` settings and deploy the reviewed `ContentOS-aigrowth` changes through its normal process. Local build commands are `pnpm build`; existing launch command is `pnpm start` when self-hosting. Deployment provider/account selection is intentionally not invented here.
-6. Reconnect or refresh the existing ContentOS MCP client's tool list. The mapped user should see **18 tools**; without valid bridge configuration or for another user, the eleven original tools remain. Listing tools does not probe backend health, so also call `prospectsos_get_dashboard_overview` to verify end-to-end configuration.
+6. Reconnect or refresh the existing ContentOS MCP client's tool list. The mapped user should see **20 tools**; without valid bridge configuration or for another user, the 13 ContentOS tools remain. Listing tools does not probe backend health, so also call `prospectsos_get_dashboard_overview` to verify end-to-end configuration.
 7. With an explicitly approved test lead, verify create, read, update, and note operations. Use a new UUID per logical write, then repeat that same tool with the same UUID and identical data. Confirm `replayed: true` without duplicate writes and inspect the existing prospectsOS audit records for the mapped local user and originating client attribution. These live write checks have not been run here.
 8. Verify all original ContentOS tools still work with the existing OAuth client. Do not change the authorization server's audience fallback or issue prospectsOS-audience tokens to the ContentOS connection.
 
@@ -75,4 +77,4 @@ Code rollback boundary: ContentOS `prospects.ts`, `prospects-contract.ts`, their
 
 Run `pnpm lint`, `pnpm typecheck`, and `pnpm test` in each authorized checkout. `prospects.test.ts` exercises real ContentOS MCP SDK registration/calls with a mocked backend and all original tool handlers. `contentos-bridge.test.ts` runs the exported route and authoritative prospectsOS handlers with mocked repository/Auth boundaries. prospectsOS `auth.test.ts` verifies locally signed JWTs against the unchanged audience/issuer checks. These tests do not prove live database state, deployment proxy behavior, or actual cross-service connectivity.
 
-References: [MCP SDK 1.29 server tools](https://github.com/modelcontextprotocol/typescript-sdk/blob/v1.29.0/docs/server.md), [Supabase OAuth server token security](https://supabase.com/docs/guides/auth/oauth-server/token-security), [Supabase Auth getUserById](https://supabase.com/docs/reference/javascript/auth-admin-getuserbyid).
+References: [MCP SDK v2 HTTP](https://ts.sdk.modelcontextprotocol.io/v2/serving/http), [Supabase OAuth server token security](https://supabase.com/docs/guides/auth/oauth-server/token-security), [Supabase Auth getUserById](https://supabase.com/docs/reference/javascript/auth-admin-getuserbyid).

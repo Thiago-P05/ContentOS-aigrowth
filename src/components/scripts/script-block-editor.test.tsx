@@ -28,6 +28,13 @@ describe("ScriptBlockEditor loading shell", () => {
     expect(html).not.toContain("<textarea");
   });
 
+  it("renders no formatting help text nor references to it", () => {
+    const html = render("## Título");
+    expect(html).not.toContain("Escribí # o ##");
+    expect(html).not.toContain("sin formato HTML externo");
+    expect(html).not.toContain("script-editor-help");
+  });
+
   it("respects image upload permissions in either initial mode", () => {
     expect(render("## Título", false)).not.toContain("Agregar imagen");
     expect(render("", false)).not.toContain("Agregar imagen");

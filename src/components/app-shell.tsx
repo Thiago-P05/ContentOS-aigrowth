@@ -130,7 +130,7 @@ function setSidebarHidden(hidden: boolean) {
 const getServerSidebarHidden = () => false;
 
 /** Brand mark: ring traced from the logo (256px ring, 33px stroke). */
-function BrandRing({ className }: { className: string }) {
+export function BrandRing({ className }: { className: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" role="img" aria-label="AI Growth">
       <circle cx="12" cy="12" r="8.7" stroke="var(--brand)" strokeWidth="2.6" />
@@ -148,6 +148,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
     );
   }
+
+  // Public landing: no app chrome, so none of its session-bound reads or prefetches.
+  if (pathname === "/about") return <>{children}</>;
 
   // Those pages bring their server-loaded workspace data to AppChrome themselves.
   if (isWorkspaceFlowPath(pathname)) return <>{children}</>;

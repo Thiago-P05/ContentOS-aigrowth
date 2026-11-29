@@ -75,6 +75,20 @@ describe("OAuth start", () => {
     expect(oauthMocks.assertLegacyPublishingScope).not.toHaveBeenCalled();
   });
 
+  it("uses canonical Host behind an internal URL and does not trust forwarded headers", async () => {
+    oauthMocks.buildOAuthAuthorizationUrl.mockReturnValue("https://accounts.google.com/o/oauth2/v2/auth");
+    const good = await callStart(new NextRequest("http://0.0.0.0:3000/api/oauth/youtube/start", {
+      headers: { host: "contentos.example.com", "x-forwarded-host": "evil.test" },
+    }));
+    expect(good.headers.get("location")).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(good.cookies.get("oauth_state_youtube")?.value).toBeTruthy();
+    const preview = await callStart(new NextRequest("http://0.0.0.0:3000/api/oauth/youtube/start?source=test", {
+      headers: { host: "preview.example.com", "x-forwarded-host": "contentos.example.com" },
+    }));
+    expect(preview.headers.get("location")).toBe("https://contentos.example.com/api/oauth/youtube/start?source=test");
+    expect(preview.cookies.getAll()).toEqual([]);
+  });
+
   it("preserves the opt-in query across hosts, then signs the real user and purpose with TikTok PKCE", async () => {
     const query = "purpose=publishing&source=account";
     const preview = await callStart(new NextRequest(`https://preview.example.com/api/oauth/tiktok/start?${query}`), "tiktok");

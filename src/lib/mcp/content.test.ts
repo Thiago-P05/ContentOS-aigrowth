@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { toSafeContent } from "@/lib/mcp/content";
+import { afterEach, describe, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({ getContentDetail: vi.fn() }));
+vi.mock("@/lib/supabase/repository", () => ({ getContentDetail: mocks.getContentDetail }));
+import { getMcpThumbnail, toSafeContent } from "@/lib/mcp/content";
 import type { ContentListItem } from "@/lib/types";
 
 function content(): ContentListItem {
@@ -70,5 +72,55 @@ describe("MCP safe content DTO", () => {
         subscribersGained: 18,
       },
     });
+  });
+});
+
+describe("MCP thumbnail streaming", () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it.each(["image/jpeg", "image/png", "image/webp", "image/avif"])("preserves valid %s responses", async (mimeType) => {
+    mocks.getContentDetail.mockResolvedValue({ item: { connectionId: null, thumbnailUrl: "https://cdn.example.com/a" } });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": mimeType } }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await getMcpThumbnail("id")).toMatchObject({ mimeType, data: "AQID" });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: "error", signal: expect.any(AbortSignal) });
+  });
+
+  it("rejects an oversized streaming image with no Content-Length and cancels the reader", async () => {
+    mocks.getContentDetail.mockResolvedValue({ item: { connectionId: null, thumbnailUrl: "https://cdn.example.com/a" } });
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) { controller.enqueue(new Uint8Array(1_000_001)); },
+      cancel,
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { headers: { "Content-Type": "image/jpeg" } })));
+    await expect(getMcpThumbnail("id")).rejects.toThrow("limite de 2 MB");
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it("passes a deadline signal through fetch and aborts an unfinished download", async () => {
+    mocks.getContentDetail.mockResolvedValue({ item: { connectionId: null, thumbnailUrl: "https://cdn.example.com/a" } });
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((_url, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => reject(new Error("aborted")));
+      controller.abort();
+    })));
+    await expect(getMcpThumbnail("id")).rejects.toThrow("aborted");
+    expect(timeout).toHaveBeenCalledWith(10_000);
+  });
+
+  it("aborts a stalled image stream when the deadline signal fires", async () => {
+    mocks.getContentDetail.mockResolvedValue({ item: { connectionId: null, thumbnailUrl: "https://cdn.example.com/a" } });
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, options) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(stream) { options.signal.addEventListener("abort", () => stream.error(new Error("aborted stream"))); },
+        pull() { controller.abort(); },
+      });
+      return new Response(body, { headers: { "Content-Type": "image/png" } });
+    }));
+    await expect(getMcpThumbnail("id")).rejects.toThrow("aborted stream");
   });
 });

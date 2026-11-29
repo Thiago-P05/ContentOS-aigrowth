@@ -1,6 +1,5 @@
 import { env } from "@/lib/env";
-import { runFullSync } from "@/lib/sync/run-full-sync";
-import { logRouteError, getErrorStatus, getPublicErrorMessage } from "@/lib/request-security";
+import { runScheduledDashboardSync } from "@/lib/sync/run-full-sync";
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
@@ -8,33 +7,33 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-function isValidCronAuth(authHeader: string | null, cronSecret: string): boolean {
-  const expected = `Bearer ${cronSecret}`;
-  const provided = authHeader ?? "";
-  if (provided.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+function isValidCronAuth(authHeader: string | null, cronSecret: string | undefined): boolean {
+  if (!cronSecret) return false;
+  const expected = Buffer.from(`Bearer ${cronSecret}`, "utf8");
+  const provided = Buffer.from(authHeader ?? "", "utf8");
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
+
+function json(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+// Next would otherwise synthesize HEAD by executing GET.
+export function HEAD() {
+  return new Response(null, { status: 405, headers: { Allow: "GET", "Cache-Control": "private, no-store" } });
 }
 
 export async function GET(request: Request) {
-  const cronSecret = env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
-
-  if (!cronSecret || !isValidCronAuth(authHeader, cronSecret)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isValidCronAuth(request.headers.get("authorization"), env.CRON_SECRET)) {
+    return json({ error: "Unauthorized" }, 401);
   }
-
   try {
-    const result = await runFullSync({ platform: "all", connectionId: null });
-    return NextResponse.json({
-      message: "Sync completado.",
-      processed: result.results.map((r) => r.platform + (r.displayName ? ` (${r.displayName})` : "")),
-      warnings: result.warnings,
-    });
-  } catch (error) {
-    logRouteError("api-sync-cron", error);
-    return NextResponse.json(
-      { error: getPublicErrorMessage(error, "No se pudo ejecutar el sync.") },
-      { status: getErrorStatus(error) },
-    );
+    const result = await runScheduledDashboardSync();
+    return result.status === "completed"
+      ? json({ status: "completed", warningCount: result.warningCount })
+      : json({ status: "skipped" });
+  } catch {
+    console.error({ event: "scheduled_dashboard_sync", phase: "failed" });
+    return json({ error: "No se pudo ejecutar el sync." }, 500);
   }
 }

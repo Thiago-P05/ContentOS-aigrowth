@@ -1,10 +1,10 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpAuthContext } from "@/lib/mcp/auth";
 import { prospectsTools, type ProspectsAction } from "@/lib/mcp/prospects-contract";
 
 const mocks = vi.hoisted(() => ({
-  writeMcpAuditEvent: vi.fn(),
+  writeMcpAuditEvent: vi.fn(), getMcpScript: vi.fn(), listMcpScriptWorkflowColumns: vi.fn(),
   listMcpConnections: vi.fn(), listMcpScripts: vi.fn(), createMcpScript: vi.fn(), updateMcpScript: vi.fn(),
   getMcpBusinessBrief: vi.fn(), searchMcpContent: vi.fn(), getMcpContentDetail: vi.fn(),
   getMcpTranscript: vi.fn(), getMcpThumbnail: vi.fn(), getMcpPerformanceOverview: vi.fn(), getMcpScriptContext: vi.fn(),
@@ -23,22 +23,22 @@ const url = "https://prospects.example.com/api/integrations/contentos/tools";
 const key = "a".repeat(64);
 const auth: McpAuthContext = { userId: source, clientId: "origin-client", token: "must-never-leave-contentos", expiresAt: undefined };
 const success = { isError: false, content: [{ type: "text", text: JSON.stringify({ result: { id: lead }, replayed: false }) }] };
-const originalNames = ["list_connections", "list_scripts", "create_script", "update_script", "get_business_brief", "search_content", "get_content_detail", "get_content_transcript", "get_content_thumbnail", "get_performance_overview", "get_script_context"];
+const originalNames = ["list_connections", "list_scripts", "create_script", "update_script", "get_business_brief", "search_content", "get_content_detail", "get_content_transcript", "get_content_thumbnail", "get_performance_overview", "get_script_context", "get_script", "list_script_workflow_columns"];
 const fetchMock = vi.fn<typeof fetch>();
 
 async function rpc(method: string, params: Record<string, unknown>, actor = auth) {
-  const server = createContentMcpServer(actor);
-  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-  await server.connect(transport);
+  const handler = createMcpHandler(() => createContentMcpServer(actor));
   try {
-    const response = await transport.handleRequest(new Request("https://contentos.example.com/mcp", {
+    const response = await handler.fetch(new Request("https://contentos.example.com/mcp", {
       method: "POST", headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     }));
     expect(response.status).toBe(200);
-    return await response.json();
+    const text = await response.text();
+    return JSON.parse(response.headers.get("content-type")?.includes("text/event-stream")
+      ? text.split("\n").find((line) => line.startsWith("data: "))!.slice(6) : text);
   } finally {
-    await server.close();
+    await handler.close();
   }
 }
 
@@ -105,7 +105,7 @@ describe("composed ContentOS MCP", () => {
 
   it("does not expose delegated tools to an unmapped authenticated ContentOS user", async () => {
     const actor = { ...auth, userId: lead };
-    expect((await rpc("tools/list", {}, actor)).result.tools).toHaveLength(11);
+    expect((await rpc("tools/list", {}, actor)).result.tools).toHaveLength(13);
     expect((await callProspectsTool(actor, "get_dashboard_overview", {})).isError).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });

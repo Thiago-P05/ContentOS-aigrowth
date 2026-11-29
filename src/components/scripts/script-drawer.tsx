@@ -203,6 +203,8 @@ function ScriptDrawerContent({
   };
 
   const stateTriggerId = useId();
+  const panelId = useId();
+  const expandLabel = isExpanded ? "Contraer panel" : "Expandir panel";
   const activeColumns = activeWorkflowColumns(workflowColumns);
   const activeColumnIds = new Set(activeColumns.map((column) => column.id));
   const stateOptions = workflowStateOptions(activeColumns).map((option) => ({ value: option.id ?? NO_STATE_SELECT_VALUE, label: option.name }));
@@ -288,6 +290,7 @@ function ScriptDrawerContent({
   return (
     <div className="fixed inset-0 z-[60] flex justify-end bg-background/45 backdrop-blur-[1px]" role="presentation">
       <section
+        id={panelId}
         aria-label="Editor de guion"
         role="dialog"
         aria-modal="true"
@@ -303,8 +306,10 @@ function ScriptDrawerContent({
               <SlidersHorizontal className="size-3.5" />
               <span className="hidden sm:inline">{areDetailsHidden ? "Mostrar detalles" : "Ocultar detalles"}</span>
             </Button>
-            <Button type="button" variant="ghost" size="icon-sm" onClick={() => setIsExpanded((current) => !current)} aria-label={isExpanded ? "Reducir editor" : "Expandir editor"}>
-              {isExpanded ? <Minimize2 /> : <Expand />}
+            {/* Hasta 720px el panel ya ocupa todo el ancho: ahí el control no tendría efecto. */}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setIsExpanded((current) => !current)} aria-expanded={isExpanded} aria-controls={panelId} aria-label={expandLabel} title={expandLabel} className="hidden min-[721px]:inline-flex">
+              {isExpanded ? <Minimize2 className="size-3.5" /> : <Expand className="size-3.5" />}
+              {isExpanded ? "Contraer" : "Expandir"}
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => setIsDeleteDialogOpen(true)} disabled={deleting || attachmentWriting || closing || editorError} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Eliminar guion">
               <Trash2 className="size-4" />

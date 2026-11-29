@@ -3,6 +3,7 @@ import { normalizeRedirectPath } from "@/lib/auth";
 import { createProxySupabaseClient } from "@/lib/supabase/server";
 import { isLegacyUserAllowed } from "@/lib/legacy-allowlist";
 import { publicationCapabilityPattern, publicationMediaPrefix } from "@/lib/social-publishing/provider-media-path";
+import { appOrigin, canonicalUrl } from "@/lib/app-origin";
 
 const PUBLIC_FILE_PATTERN = /\.[^/]+$/;
 
@@ -24,6 +25,17 @@ export async function proxy(request: NextRequest) {
   const isPublicationMediaRoute = pathname.startsWith(publicationMediaPrefix);
   // Next redirects trailing slashes by default; classify either form if it reaches Proxy.
   const isPrivatePublicationRoute = /^\/api\/(?:scripts\/[^/]+\/)?publications(?:\/upload|\/[^/]+\/refresh)?\/?$/.test(pathname);
+  const isScheduleRoute = pathname === "/api/sync/schedule" || pathname === "/api/sync/schedule/";
+  const isCronPath = pathname === "/api/sync/cron" || pathname.startsWith("/api/sync/cron/");
+
+  if (pathname === "/about" && (request.method === "GET" || request.method === "HEAD")) {
+    return NextResponse.next();
+  }
+
+  // Machine-to-machine endpoint authenticates its bearer token in the handler.
+  if (pathname === "/api/sync/cron" && request.method === "GET") {
+    return NextResponse.next();
+  }
 
   // This route owns verification of its time-limited, job-bound credential.
   if (isPublicationMediaRoute && (request.method === "GET" || request.method === "HEAD") &&
@@ -31,8 +43,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
   if (pathname.startsWith("/_next") || pathname === "/favicon.ico" ||
-      (PUBLIC_FILE_PATTERN.test(pathname) && !isWorkspaceRoute && !isPublicationMediaRoute && !isPrivatePublicationRoute)) {
+      (PUBLIC_FILE_PATTERN.test(pathname) && !isWorkspaceRoute && !isPublicationMediaRoute && !isPrivatePublicationRoute && !isCronPath)) {
     return NextResponse.next();
+  }
+
+  if (!appOrigin(request)) {
+    return NextResponse.json({ error: "Configuracion de seguridad incompleta." }, {
+      status: 503, headers: { "Cache-Control": "private, no-store" },
+    });
   }
 
   const isLoginRoute = pathname === "/login";
@@ -62,13 +80,13 @@ export async function proxy(request: NextRequest) {
 
     if (isApiRoute) {
       const response = NextResponse.json({ error: "Supabase Auth no configurado" }, { status: 503 });
-      if (isCredentialRoute || isPrivatePublicationRoute || isPublicationMediaRoute) {
+      if (isCredentialRoute || isPrivatePublicationRoute || isPublicationMediaRoute || isScheduleRoute || isCronPath) {
         response.headers.set("Cache-Control", "private, no-store");
       }
       return response;
     }
 
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = canonicalUrl(request, "/login");
     loginUrl.searchParams.set("error", "setup");
     return NextResponse.redirect(loginUrl);
   }
@@ -117,11 +135,11 @@ export async function proxy(request: NextRequest) {
 
   if (isLoginRoute) {
     if (isAuthenticated) {
-      return withRefreshedCookies(NextResponse.redirect(new URL("/", request.url)));
+      return withRefreshedCookies(NextResponse.redirect(canonicalUrl(request, "/")));
     }
 
     if (isWorkspaceAuthenticated) {
-      return withRefreshedCookies(NextResponse.redirect(new URL("/workspaces", request.url)));
+      return withRefreshedCookies(NextResponse.redirect(canonicalUrl(request, "/workspaces")));
     }
 
     return responseRef.current;
@@ -141,17 +159,17 @@ export async function proxy(request: NextRequest) {
 
   if (isApiRoute) {
     const response = withRefreshedCookies(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
-    if (isCredentialRoute || isPrivatePublicationRoute || isPublicationMediaRoute) {
+    if (isCredentialRoute || isPrivatePublicationRoute || isPublicationMediaRoute || isScheduleRoute || isCronPath) {
       response.headers.set("Cache-Control", "private, no-store");
     }
     return response;
   }
 
   if (isWorkspaceAuthenticated) {
-    return withRefreshedCookies(NextResponse.redirect(new URL("/workspaces", request.url)));
+    return withRefreshedCookies(NextResponse.redirect(canonicalUrl(request, "/workspaces")));
   }
 
-  const loginUrl = new URL("/login", request.url);
+  const loginUrl = canonicalUrl(request, "/login");
   if (user && !error && !isAllowedSupabaseUser(user)) {
     loginUrl.searchParams.set("error", "unauthorized");
   }
