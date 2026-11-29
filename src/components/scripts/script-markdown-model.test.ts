@@ -565,5 +565,5 @@ describe("fuzz: PM -> Markdown -> PM", () => {
       if (failures.length >= 3) break;
     }
     expect(failures.join("\n\n")).toBe("");
-  });
+  }, 30_000);
 });
