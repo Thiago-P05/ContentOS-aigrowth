@@ -13,6 +13,13 @@ services:
       GOTRUE_DISABLE_SIGNUP: "true"
       GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
       GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      # OAuth Server for the remote MCP. Consent lives on the app origin.
+      GOTRUE_OAUTH_SERVER_ENABLED: "true"
+      GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH: "/oauth/consent"
+      GOTRUE_OAUTH_SERVER_ALLOW_DYNAMIC_REGISTRATION: "false"
+      # Bind OAuth access tokens to the exact MCP audience.
+      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED: "true"
+      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: "pg-functions://postgres/public/custom_access_token_hook"
   db:
     # PG 17.11 includes security fixes absent in upstream's 17.6.1.136.
     # Fresh data only: compatibility with this upstream stack needs a real smoke test.

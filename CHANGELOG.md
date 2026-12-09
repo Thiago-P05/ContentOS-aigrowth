@@ -1,8 +1,40 @@
-�# Changelog
+# Changelog
 
 Todos los cambios relevantes de ContentOS se documentan en este archivo.
 
-## 0.1.0 � 2026-12-09
+## 0.1.1 — 2026-12-09
+
+Release correctiva de la línea VPS: deja el MCP remoto **operativo tras una instalación guiada**, sin abrir Admin ni Dynamic Client Registration. Sigue siendo fresh-only y experimental; el flujo OAuth completo no se probó E2E en un VPS real.
+
+### Agregado
+
+- Migración `20261209160000_mcp_oauth_hook.sql`: tabla `public.mcp_settings`, hook `public.custom_access_token_hook(jsonb)` y grants solo para `supabase_auth_admin`.
+- Comandos `setup.py mcp`, `setup.py mcp-client` y `setup.py auth-keys`, con validación de `MCP_SERVER_URL`, registro privado de clientes, archivo `mcp-client.json` 0600 y recreación acotada de servicios.
+- Variables OAuth Server y hook en `deploy/self-hosted/supabase.override.yaml`.
+- Discovery `/.well-known/oauth-authorization-server*` explícito en Caddy; Admin y DCR siguen bloqueados.
+- Runbook `deploy/self-hosted/MCP.md` con orden de instalación, configuración de cliente, verificación, backup y troubleshooting.
+- `RELEASE-0.1.1.md` y tag previsto `v0.1.1-vps`.
+- Tests unitarios para URL de MCP, upsert, cliente público/confidencial, archivo 0600, no impresión de secretos, `auth-keys` y drift de las cinco variables OAuth/hook.
+
+### Cambiado
+
+- `package.json` pasa a `0.1.1`; README, STATUS, OPERATIONS, OWNER-HANDOFF y el bootstrap mencionan 43 migraciones.
+- El bootstrap fresco incluye la migración del hook y valida 43 archivos.
+- La documentación de backup incluye `mcp_settings`, clientes OAuth, `JWT_KEYS`/`JWT_JWKS` y `mcp-client.json`.
+
+### Seguridad
+
+- Caddy mantiene 404 para `/auth/v1/admin`, `/auth/v1/admin/*` y `/auth/v1/oauth/clients/register`.
+- El registro de clientes usa el Admin interno desde `supavisor`, con headers por stdin y sin imprimir el secret.
+- El hook conserva todos los claims y solo cambia `aud` cuando hay `client_id` y configuración; los tokens de sesión normal no se modifican.
+
+### Conocido / limitado
+
+- **MCP no probado E2E:** OAuth real, consentimiento, JWKS emitido, refresh, `list_connections` y rechazo de audiencia requieren Docker/VPS y un cliente real.
+- **Sin Dynamic Client Registration ni UI de administración de clientes** en esta release.
+- **SMTP, backup/restore y upgrade** siguen sin cambios: no funcional/probado/ruta validada.
+
+## 0.1.0 — 2026-12-09
 
 Primera release empaquetada para instalar ContentOS con Supabase self-hosted en un VPS Linux. Es una instalación **fresh-only** y experimental: no se ejecutó el stack completo en un VPS real ni se probaron login, Storage, OAuth, MCP, backups o restore de extremo a extremo.
 

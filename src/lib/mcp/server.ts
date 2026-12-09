@@ -16,6 +16,7 @@ import {
 } from "@/lib/mcp/content";
 import { createMcpScript, getMcpScript, listMcpScripts, listMcpScriptWorkflowColumns, updateMcpScript } from "@/lib/mcp/scripts";
 import { SCRIPT_STATUSES } from "@/lib/scripts";
+import { CONTENTOS_VERSION } from "@/lib/version";
 import { registerProspectsTools } from "@/lib/mcp/prospects";
 
 const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
@@ -108,7 +109,7 @@ async function runThumbnailTool(auth: McpAuthContext, contentId: string) {
 }
 
 export function createContentMcpServer(auth: McpAuthContext, codeMode = false) {
-  const server = new McpServer({ name: "contentos", version: "0.1.0" });
+  const server = new McpServer({ name: "contentos", version: CONTENTOS_VERSION });
   const operations: Array<{
     name: string;
     description: string;

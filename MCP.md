@@ -2,6 +2,8 @@
 
 El servidor MCP remoto se publica en `https://<tu-dominio>/mcp`. Es privado: expone contexto de contenido para agentes autorizados y les permite crear o editar guiones. No expone payloads crudos, media privada ni credenciales de las redes sociales.
 
+> Para Supabase self-hosted en VPS, seguí el runbook [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md). Este documento sigue siendo el contrato del endpoint.
+
 ## Configuracion
 
 1. Configura `APP_URL` y `MCP_SERVER_URL` con URLs HTTPS. `MCP_SERVER_URL` debe ser la URL exacta del endpoint, por ejemplo `https://app.example.com/mcp`.

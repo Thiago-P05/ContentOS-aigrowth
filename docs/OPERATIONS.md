@@ -1,6 +1,6 @@
-# Operaciones — ContentOS 0.1.0 en VPS
+# Operaciones — ContentOS 0.1.1 en VPS
 
-Este runbook es para quien mantiene una instalación **self-hosted** de ContentOS con Supabase en el mismo VPS. No reemplaza el smoke ni una prueba real de restore. La release 0.1.0 es **fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase.
+Este runbook es para quien mantiene una instalación **self-hosted** de ContentOS con Supabase en el mismo VPS. No reemplaza el smoke ni una prueba real de restore. La release 0.1.1 es **fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase.
 
 > **Regla de oro:** no ejecutes comandos destructivos ni de restore sobre producción sin un backup verificado y una ventana de mantenimiento. Si un paso no está probado, probalo primero en un host aislado. No pegues secretos en tickets, chats, capturas ni historial.
 
@@ -28,11 +28,12 @@ Rutas importantes:
 |---|---|
 | `$REPO` | Checkout de la release, Compose de la app y scripts. |
 | `$BASE/upstream.git`, `$BASE/supabase-commit.txt` | Pin verificado de Supabase. |
-| `$SB` | Directorio `docker` extraído del pin; contiene el `.env` de Supabase. |
+| `$SB` | Directorio `docker` extraído del pin; contiene el `.env` de Supabase (incluye `JWT_KEYS`/`JWT_JWKS`). |
 | `$SB/volumes/storage` | Objetos reales de Storage. |
 | `$SB/volumes/db/data` | PGDATA. **No copiar en caliente como backup.** |
 | `$BASE/app.env` | Secretos de la app: service role, cifrado de conexiones, cron. |
 | `$BASE/owner.uuid` | UUID del único titular. |
+| `$BASE/mcp-client.json` | Cliente OAuth privado del MCP; 0600 y puede contener `client_secret`. |
 | Volumen `supabase_db-config` | Claves de cifrado de Postgres (pgsodium). |
 | Volúmenes `*_caddy_data`, `*_caddy_config` | Certificados y estado de Caddy. |
 
@@ -83,10 +84,10 @@ No expongas el daemon Docker por TCP. El acceso administrativo debe ser SSH por 
 
 La base sola **no** recupera Storage. Un backup completo de esta instalación incluye, en el mismo punto temporal:
 
-1. Dump PostgreSQL completo: base `postgres` (incluye Auth y Storage metadata) y roles/globales.
+1. Dump PostgreSQL completo: base `postgres` (incluye Auth, Storage metadata, clientes OAuth y `public.mcp_settings`) y roles/globales.
 2. Árbol `$SB/volumes/storage` con los objetos reales.
-3. `$SB/.env` y `$BASE/app.env`.
-4. `$BASE/owner.uuid`.
+3. `$SB/.env` y `$BASE/app.env`; `$SB/.env` incluye `JWT_KEYS`/`JWT_JWKS`.
+4. `$BASE/owner.uuid` y `$BASE/mcp-client.json` (0600; puede contener el secret del cliente MCP).
 5. Volumen Docker `supabase_db-config` (claves de cifrado de Postgres).
 6. Volúmenes de Caddy, si querés conservar certificados.
 7. Revisión exacta del repositorio y pin de Supabase.
@@ -128,6 +129,7 @@ tar --numeric-ids -C "$SB/volumes" -cpf "$DEST/storage.tar" storage
 install -m 600 "$SB/.env" "$DEST/supabase.env"
 install -m 600 "$BASE/app.env" "$DEST/app.env"
 install -m 600 "$BASE/owner.uuid" "$DEST/owner.uuid"
+[ ! -f "$BASE/mcp-client.json" ] || install -m 600 "$BASE/mcp-client.json" "$DEST/mcp-client.json"
 
 # 6. Claves de cifrado de Postgres
 docker run --rm -v supabase_db-config:/src:ro -v "$DEST":/backup alpine:3.20 \
@@ -168,7 +170,7 @@ No borres el backup anterior hasta verificar el nuevo y probar al menos `pg_rest
 **Este procedimiento no está validado.** Los comandos exactos dependen del formato de dump y de la versión de Postgres. Probalo en un host descartable, sin DNS público, sin tráfico y sin scheduler, antes de confiar en él.
 
 1. Prepará un host aislado con la **misma revisión** de ContentOS, el mismo pin de Supabase y las mismas imágenes.
-2. Restaurá `$SB/.env`, `$BASE/app.env` y `$BASE/owner.uuid` en las mismas rutas privadas, con `0600` y directorios `0700`. No regeneres JWT, claves de cifrado ni `owner.uuid`.
+2. Restaurá `$SB/.env`, `$BASE/app.env`, `$BASE/owner.uuid` y `$BASE/mcp-client.json` (si existe) en las mismas rutas privadas, con `0600` y directorios `0700`. No regeneres JWT, claves asimétricas/JWKS, claves de cifrado ni `owner.uuid`.
 3. Restaurá el volumen `supabase_db-config` y el árbol `volumes/storage` del mismo corte, preservando propiedad y permisos.
 4. Restaurá los roles y el dump PostgreSQL con el método compatible con tu formato. El clúster nuevo de la imagen ya crea roles base: revisá el SQL de roles antes de aplicarlo y no lo ejecutes a ciegas. Si el dump es custom, `pg_restore --list` primero; si es SQL plano, revisá el encabezado y usá `ON_ERROR_STOP`.
 5. Restaurá los volúmenes de Caddy solo si conservás los mismos dominios.
@@ -184,6 +186,7 @@ Un restore de DB sin `volumes/storage` deja filas que apuntan a archivos inexist
 - `tar -tf "$DEST/storage.tar" | head` lista objetos.
 - El login del titular funciona contra la copia aislada.
 - Una descarga de Storage funciona y una credencial OAuth existente se descifra.
+- El MCP responde: JWKS presente, `/mcp` sin token 401 y un cliente autorizado puede llamar `list_connections`.
 - El restore se hizo sin acceder a producción y sin reutilizar el DNS.
 
 ## 5. Rotación de secretos
@@ -195,6 +198,8 @@ Un restore de DB sin `volumes/storage` deja filas que apuntan a archivos inexist
 | `SMTP_PASS` | `$SB/.env` | Auth no envía correo hasta recrear. | Rotá en el proveedor, actualizá, recreá `auth`, probá recuperación. |
 | Secretos OAuth | `$BASE/app.env` | La conexión falla hasta reconectar. | Rotá en el portal, actualizá, recreá app/tick, reconectá y probá. |
 | `JWT_SECRET` / claves `anon` y `service_role` | `$SB/.env` y `$BASE/app.env` | Invalida sesiones y puede romper todos los servicios. | Rotación coordinada de Supabase; no es un cambio de una variable. No lo hagas sin procedimiento probado. |
+| `JWT_KEYS` / `JWT_JWKS` | `$SB/.env` y servicios | Cambia la firma/verificación de tokens; invalida access tokens existentes y puede romper MCP, REST, Realtime, Storage y Functions hasta recrear servicios. | Tratalo como rotación coordinada: `setup.py auth-keys`, verificar JWKS y volver a autorizar clientes. No mezcles claves de backups distintos. |
+| `mcp-client.json` | `$BASE/mcp-client.json` | Si se pierde un cliente confidencial, no se puede recuperar el secret (solo regenerarlo). | Respaldalo cifrado; no lo imprimas ni lo copies a tickets. |
 | `POSTGRES_PASSWORD` | `$SB/.env` y servicios | Requiere coordinar DB, Auth, Storage, REST, Supavisor y la app. | Tratalo como migración de mantenimiento, no como rotación casual. Probá en un host aislado. |
 | Contraseña del dueño | Auth | Cambia el acceso del titular. | Usá el flujo de Auth/Admin; no edites tablas internas de Auth. |
 | `ALLOWED_USER_ID` | `$BASE/app.env` | Cambia el titular autorizado. | Reemplazá, recreá app/tick y revisá la pertenencia de datos/workspaces. |
@@ -230,7 +235,7 @@ Si el correo no llega: verificá resolución DNS, credenciales, firewall de sali
 
 ## 7. Actualización y rollback
 
-La 0.1.0 es fresh-only. **No hay ruta validada** para actualizar una instalación existente ni para cambiar el pin de Supabase.
+La 0.1.1 es fresh-only. **No hay ruta validada** para actualizar una instalación existente ni para cambiar el pin de Supabase.
 
 Para una release posterior:
 
@@ -284,8 +289,10 @@ Rollback:
 
 ### MCP
 
-- En 0.1.0 el MCP no está operativo. No abras `/auth/v1/admin/*`, registro dinámico ni rutas de OAuth como workaround.
-- Si un cliente lo pide, derivá a [STATUS.md](../deploy/self-hosted/STATUS.md) y a una release posterior.
+- En 0.1.1 el MCP está implementado pero **no probado E2E en un VPS**. El runbook es [deploy/self-hosted/MCP.md](../deploy/self-hosted/MCP.md).
+- Si `/mcp` devuelve 401, revisá `MCP_SERVER_URL`/`aud`, el hook `custom_access_token_hook`, `public.mcp_settings`, el JWKS y la allowlist antes de tocar Caddy.
+- No abras `/auth/v1/admin/*` ni el registro dinámico como workaround. Los clientes se registran con `setup.py mcp-client` por la red interna.
+- Si el problema es de claves/JWKS, restaurá `$SB/.env` y `supabase_db-config` del mismo corte o regenerá con `setup.py auth-keys` y volvé a autorizar.
 
 ## 9. Anexo: comandos de lectura
 

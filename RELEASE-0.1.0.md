@@ -1,4 +1,4 @@
-�# Release 0.1.0 � ContentOS VPS
+# Release 0.1.0 — ContentOS VPS
 
 **Fecha:** 2026-12-09
 **Producto:** ContentOS

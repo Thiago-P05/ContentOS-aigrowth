@@ -1,41 +1,43 @@
-# Self-hosted VPS: estado de la release 0.1.0
+# Self-hosted VPS: estado de la release 0.1.1
 
 **Fecha de release:** 2026-12-09
 **Rama:** `release/contentos-vps`
-**Commit base del paquete:** `b762680`
-**Commit de release:** se completa al publicar el tag `v0.1.0-vps` (ver [RELEASE-0.1.0.md](../../RELEASE-0.1.0.md)).
-**Estado:** experimental. La ruta está preparada, pero **no se ejecutó el stack completo en un VPS real** ni se probaron login, Storage, OAuth, MCP, backups o restore de extremo a extremo.
+**Commit base del paquete:** `b7cf1e6`
+**Commit de release:** el commit al que apunta el tag `v0.1.1-vps`; verificalo con `git rev-parse v0.1.1-vps` y que coincida con `HEAD` del checkout instalado.
+**Estado:** experimental. La ruta está preparada y el MCP tiene sus piezas implementadas, pero **no se ejecutó el stack completo en un VPS real** ni se probaron login, Storage, OAuth, MCP, backups o restore de extremo a extremo.
 
-La [guía self-hosted](README.md) describe el flujo fresh, sus scripts y el smoke en un VPS descartable. No usar el bootstrap sobre una base existente.
+La [guía self-hosted](README.md) describe el flujo fresh y sus scripts. El runbook específico de MCP está en [MCP.md](MCP.md). No usar el bootstrap sobre una base existente.
 
 ## Estado por área
 
-| Área | Estado 0.1.0 | Qué falta para considerarla operativa |
+| Área | Estado 0.1.1 | Qué falta para considerarla operativa |
 |---|---|---|
-| Instalación fresh | Preparada, no probada E2E | Ejecutar pasos 14 en un VPS Linux descartable y completar el smoke. |
-| Scripts `setup.py` | Probados con tests unitarios | Probar `init`, `owner`, `app`, `check-mounts` y `check-ports` contra Docker real. |
-| Bootstrap SQL | Preparado y validado por hash; no se aplicó contra Supabase real en esta verificación | Aplicarlo contra Auth/Storage reales y verificar el segundo intento `FRESH ONLY`. |
+| Instalación fresh | Preparada, no probada E2E | Ejecutar pasos 1–4 en un VPS Linux descartable y completar el smoke. |
+| Scripts `setup.py` | Probados con 20 tests unitarios (1 skip POSIX) | Probar `init`, `owner`, `app`, `mcp`, `mcp-client`, `auth-keys`, `check-mounts` y `check-ports` contra Docker real. |
+| Bootstrap SQL | Preparado y validado por hash; 43 migraciones; no se aplicó contra Supabase real en esta verificación | Aplicarlo contra Auth/Storage reales y verificar el segundo intento `FRESH ONLY`. |
 | Login y allowlist | No probado E2E | Login del titular, rechazo de otro usuario, signup público cerrado. |
 | Storage privado | No probado E2E | Carga, descarga, URL firmada y permisos del bucket. |
 | SMTP | **No funcional sin proveedor** | Configurar `$SB/.env`, recrear `auth`, probar recuperación. |
 | Backups y restore | **No probados** | Backup consistente de DB + Storage + secretos + `db-config` + Caddy y restore aislado. |
-| Actualización | **Sin ruta validada** | 0.1.0 es fresh-only; no hay upgrade de Supabase ni de una instalación existente. |
-| MCP | **No operativo** | OAuth Server, hook de audiencia, JWKS/OIDC, clientes estáticos y pruebas completas. |
+| Actualización | **Sin ruta validada** | 0.1.1 es fresh-only; no hay upgrade de Supabase ni de una instalación existente. |
+| MCP | **Operativo tras pasos; no probado E2E en VPS real** | Ejecutar OAuth Server, hook, JWKS, consentimiento, refresh, audiencia y `list_connections` en un VPS descartable. |
 | Publicación Instagram/TikTok | Adaptador existente, no probado en este stack | Probar con app y cuenta de prueba, sin publicar contenido real. |
 | TLS / Caddy | Preparado, no probado con estos DNS | Emisión real de certificados para los dos nombres y renovación. |
 | Scheduler | Tick incluido en Compose, no probado | Verificar ejecución autenticada, lock y no duplicación. |
 
-## MCP: por qué no está listo
+## MCP: requisitos implementados y verificación pendiente
 
-`MCP.md` sigue siendo el contrato, pero el servidor remoto **no se promete operativo** en esta release. En el stack oficial fijado:
+La release 0.1.1 agrega:
 
-1. **OAuth Server de Auth:** las rutas existen en el gateway, pero la configuración `GOTRUE_OAUTH_SERVER_*` sigue comentada en el Compose oficial. No alcanza con poner variables en el `.env`: hay que conectar el servicio y probar discovery, PKCE, consentimiento, issuer, refresh y audiencia.
-2. **Custom Access Token Hook:** no está implementado el hook que conserva los claims y cambia únicamente `aud` a la URL exacta de `MCP_SERVER_URL` cuando existe `client_id`. Tampoco sus grants ni su configuración.
-3. **JWKS / claves asimétricas:** no se configuraron las claves oficiales ni los verificadores. No basta con generar variables si no se conectan a los servicios. Los JWT legacy que usa la app deben seguir funcionando.
-4. **Clientes OAuth:** no hay registro privado de clientes con redirect URI exacta ni una herramienta segura para hacerlo. Caddy bloquea `/auth/v1/oauth/clients/register` y `/auth/v1/admin/*` desde Internet.
-5. **Pruebas:** no se probaron discovery, PKCE, consentimiento, firma JWKS, audiencia exacta, refresh, rechazo de audiencia incorrecta ni el flujo completo con un cliente MCP.
+1. **OAuth Server de Auth** habilitado por el override, con consentimiento en `SITE_URL + "/oauth/consent"` y registro dinámico deshabilitado.
+2. **Hook de audiencia** `public.custom_access_token_hook(jsonb)` en `supabase/migrations/20261209160000_mcp_oauth_hook.sql`; conserva los claims y cambia solo `aud` cuando hay `client_id` y fila en `public.mcp_settings`.
+3. **JWKS / claves asimétricas** generadas por `setup.py auth-keys` con el script oficial del pin; Auth, REST, Realtime, Storage y Functions se recrean para verificarlas.
+4. **Clientes OAuth privados** con `setup.py mcp-client`; el cliente se registra por la red interna desde `supavisor` y el archivo `$BASE/mcp-client.json` queda en 0600. Caddy mantiene bloqueados Admin y DCR.
+5. **Configuración de audiencia** con `setup.py mcp`, que valida `MCP_SERVER_URL == SITE_URL + "/mcp"` y escribe una única fila en `mcp_settings`.
 
-No habilites rutas administrativas o de registro dinámico como atajo. Si un cliente necesita MCP, tratá esta release como **no compatible** hasta completar esos puntos.
+Verificado localmente: tests unitarios de `setup.py`, harness SQL efímero (PGlite), bootstrap de 43 migraciones en copia LF y validación de sintaxis Python. **No verificado:** OAuth real, consentimiento, JWKS emitido por Auth, refresh, llamada `list_connections` y rechazo de audiencia con un token real. Eso requiere Docker/VPS y un cliente MCP.
+
+El contrato de herramientas y seguridad sigue en [MCP.md](../../MCP.md). El runbook operativo está en [MCP.md](MCP.md).
 
 ## SMTP: qué falta
 
@@ -51,16 +53,16 @@ Usá el puerto STARTTLS del proveedor (normalmente 587). La versión de Auth de 
 
 La base sola no recupera Storage. Un backup aceptable debe incluir, en el mismo corte:
 
-- dump PostgreSQL completo (Auth y Storage metadata incluidos) y roles;
+- dump PostgreSQL completo (Auth, Storage metadata y `public.mcp_settings` incluidos) y roles;
 - `$SB/volumes/storage`;
-- `$SB/.env`, `$BASE/app.env`, `$BASE/owner.uuid`;
+- `$SB/.env` (incluye `JWT_KEYS`/`JWT_JWKS`), `$BASE/app.env`, `$BASE/owner.uuid` y `$BASE/mcp-client.json`;
 - volumen Docker `supabase_db-config`;
 - volúmenes de Caddy;
 - revisión y pin exactos.
 
-El restore debe probarse en un host aislado, sin DNS público ni scheduler, verificando login, descifrado y descarga de objetos. **Nada de esto se probó en esta release.** El runbook está en [docs/OPERATIONS.md](../../docs/OPERATIONS.md); no lo trates como procedimiento validado hasta ejecutarlo.
+El restore debe probarse en un host aislado, sin DNS público ni scheduler, verificando login, descifrado, JWKS, MCP y descarga de objetos. **Nada de esto se probó en esta release.** El runbook está en [docs/OPERATIONS.md](../../docs/OPERATIONS.md); no lo trates como procedimiento validado hasta ejecutarlo.
 
-## Condiciones para llamar a 0.1.0 "lista para producción"
+## Condiciones para llamar a 0.1.1 "lista para producción"
 
 - Smoke completo aprobado en un VPS Linux descartable, con evidencia sin secretos.
 - Login del titular y rechazo de accesos no autorizados.
@@ -69,6 +71,7 @@ El restore debe probarse en un host aislado, sin DNS público ni scheduler, veri
 - Backup y restore aislado probados, con DB y Storage del mismo corte.
 - TLS emitido y renovado para ambos dominios.
 - Puertos publicados verificados en el daemon y en el firewall externo.
+- Flujo MCP completo probado: JWKS, discovery, consentimiento, PKCE, audiencia, refresh, `list_connections` y rechazo de audiencia incorrecta.
 - Limitaciones de MCP comunicadas por escrito al dueño.
 
 Mientras falte cualquiera de estos puntos, la release sigue siendo **experimental** y no debe usarse como único destino de datos críticos.

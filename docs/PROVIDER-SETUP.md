@@ -60,10 +60,10 @@ No pidas mensajes, comentarios ni publicidad que la app no use.
 ### 1.2 Requisito crítico: app existente
 
 > **Meta ya no permite configurar Instagram Login en apps nuevas.** Las apps
-> nuevas solo ofrecen Unified Login, y el adaptador de 0.1.0 implementa
+> nuevas solo ofrecen Unified Login, y el adaptador de 0.1.1 implementa
 > Instagram Login. Por eso esta release solo puede conectar Instagram si el
 > dueño **ya tiene una app existente** con **API setup with Instagram login**.
-> Si no la tiene, Instagram no se puede conectar, leer ni publicar en 0.1.0.
+> Si no la tiene, Instagram no se puede conectar, leer ni publicar en 0.1.1.
 > No intentes crear una app nueva para forzarlo.
 
 Si ya tenés esa app existente:
@@ -117,7 +117,7 @@ No cargues INSTAGRAM_ACCESS_TOKEN ni INSTAGRAM_USER_ID si usás OAuth.
 | Invalid scope | Falta permiso o aprobación | Revisar App Review y reautorizar |
 | Session has been invalidated | Contraseña/sesión revocada | Reconectar Instagram |
 | Cannot parse access token | Token vacío, truncado o de otra app | Reconectar; no editar a mano |
-| No conecta, lee ni publica | App nueva con Unified Login o falta instagram_business_content_publish | Usar una app existente con Instagram Login; 0.1.0 no soporta Unified Login |
+| No conecta, lee ni publica | App nueva con Unified Login o falta instagram_business_content_publish | Usar una app existente con Instagram Login; 0.1.1 no soporta Unified Login |
 
 ## 2. TikTok for Developers
 

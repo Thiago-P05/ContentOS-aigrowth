@@ -1,15 +1,20 @@
 {$CONTENTOS_DOMAIN} {
+  # Also serves /mcp, /oauth/consent and
+  # /.well-known/oauth-protected-resource/mcp on the app origin.
   reverse_proxy app:3000
 }
 
 {$SUPABASE_DOMAIN} {
   # Preserve this order: deny sensitive paths before the API allowlist.
   route {
-    @blocked path /auth/v1/admin /auth/v1/admin/* /auth/v1/signup /auth/v1/oauth/clients/register
+    @blocked path /auth/v1/admin /auth/v1/admin/* /auth/v1/signup /auth/v1/oauth/clients/register /auth/v1/oauth/clients/register/*
     respond @blocked 404
 
-    # Required by Auth, PostgREST, OAuth discovery, and file Storage.
-    @api path /auth/v1/* /.well-known/oauth-authorization-server/auth/v1 /rest/v1/* /storage/v1/object/* /storage/v1/render/image/*
+    # OAuth Server discovery (RFC 8414) and the authorize/token/userinfo/JWKS
+    # endpoints under /auth/v1/* are public. Admin and dynamic registration stay
+    # blocked above. The app origin serves /oauth/consent and
+    # /.well-known/oauth-protected-resource/mcp, so MCP discovery uses the app domain.
+    @api path /auth/v1/* /.well-known/oauth-authorization-server* /rest/v1/* /storage/v1/object/* /storage/v1/render/image/*
     handle @api {
       reverse_proxy api-gw:8000
     }

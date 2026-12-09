@@ -1,15 +1,15 @@
-�# Entrega al dueño � ContentOS 0.1.0 en VPS
+# Entrega al dueño — ContentOS 0.1.1 en VPS
 
 Esta nota define qué recibe el dueño de la instalación, qué queda fuera de la entrega, cómo se acepta y cómo se protegen los datos. Está pensada para una instalación **self-hosted** con Supabase en el mismo VPS, no para Supabase Cloud ni para Vercel.
 
-**Release:** 0.1.0
+**Release:** 0.1.1
 **Rama:** `release/contentos-vps`
-**Commit base:** `b762680`
-**Commit de release:** el del tag `v0.1.0-vps` publicado. Completar antes de firmar.
+**Commit base:** `b7cf1e6`
+**Commit de release:** el del tag `v0.1.1-vps` publicado. Completar antes de firmar.
 **Dominio de la app:** `APP_DOMAIN` (placeholder)
 **Dominio de la API:** `API_DOMAIN` (placeholder)
 **Instalador:** `NOMBRE DEL INSTALADOR`
-**Dueño:** `NOMBRE DEL DUE�O`
+**Dueño:** `NOMBRE DEL DUEÑO`
 
 > No completes este documento con contraseñas, tokens, claves de API, URLs firmadas ni correos personales. Los secretos se entregan por un gestor de contraseñas, no por este archivo.
 
@@ -21,7 +21,7 @@ Esta nota define qué recibe el dueño de la instalación, qué queda fuera de l
 
 ## 2. Qué se entrega
 
-- [ ] VPS Linux con Docker Engine y Compose >= 2.24.4, con la release 0.1.0 en el commit/tag acordado.
+- [ ] VPS Linux con Docker Engine y Compose >= 2.24.4, con la release 0.1.1 en el commit/tag acordado.
 - [ ] Stack Supabase self-hosted funcionando en el mismo host: Postgres, Auth, Storage, API y gateway.
 - [ ] ContentOS accesible por HTTPS en `https://APP_DOMAIN`, con Caddy como único publicador.
 - [ ] Usuario titular creado en Auth y `owner.uuid` respaldado. La contraseña se entrega por el gestor de contraseñas.
@@ -29,19 +29,20 @@ Esta nota define qué recibe el dueño de la instalación, qué queda fuera de l
 - [ ] SMTP configurado y probado (si el dueño aportó proveedor) o documentado como pendiente.
 - [ ] Backups configurados según [OPERATIONS.md](OPERATIONS.md), con al menos un backup inicial y una prueba de restore aislado **si se pudo ejecutar**.
 - [ ] Evidencia del smoke: fecha, commit, dominios, versiones y resultados, sin secretos.
-- [ ] Documentación: [README de release](../README.md), [self-hosted](../deploy/self-hosted/README.md), [estado](../deploy/self-hosted/STATUS.md), [operaciones](OPERATIONS.md), [proveedores](PROVIDER-SETUP.md).
+- [ ] MCP configurado según [deploy/self-hosted/MCP.md](../deploy/self-hosted/MCP.md): OAuth Server, hook de audiencia, JWKS, cliente registrado y verificación; o documentado como pendiente de prueba E2E.
+- [ ] Documentación: [README de release](../README.md), [self-hosted](../deploy/self-hosted/README.md), [MCP self-hosted](../deploy/self-hosted/MCP.md), [estado](../deploy/self-hosted/STATUS.md), [operaciones](OPERATIONS.md), [proveedores](PROVIDER-SETUP.md).
 - [ ] Lista de cuentas conectadas y su estado, sin tokens.
 - [ ] Contacto y procedimiento para incidentes y ventana de mantenimiento.
 
 ## 3. Qué NO se entrega
 
-- **Instagram con una app nueva.** 0.1.0 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
-- [ ] **MCP operativo.** En 0.1.0 faltan OAuth Server, hook de audiencia, JWKS, clientes estáticos y pruebas. No se promete a terceros.
+- **Instagram con una app nueva.** 0.1.1 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
+- [ ] **MCP probado E2E en producción.** 0.1.1 implementa OAuth Server, hook de audiencia, JWKS, clientes privados y consentimiento, pero la prueba real de discovery, PKCE, refresh, audiencia y `list_connections` queda pendiente hasta ejecutar [deploy/self-hosted/MCP.md](../deploy/self-hosted/MCP.md) en un VPS descartable. No se promete a terceros sin esa evidencia.
 - [ ] **Supabase Cloud**, organización, proyecto, facturación o panel alojado. Esta instalación es self-hosted.
 - [ ] **Alta disponibilidad, réplicas, failover, SLA o soporte 24/7.** Es una sola instancia.
 - [ ] **Backup automático gestionado.** El backup es responsabilidad del dueño/operador; el runbook no es un servicio.
 - [ ] **Restore validado** hasta que se ejecute y documente en un host aislado.
-- [ ] **Migración de datos históricos** de otra instalación. 0.1.0 es fresh-only.
+- [ ] **Migración de datos históricos** de otra instalación. 0.1.1 es fresh-only.
 - [ ] **Upgrade de Supabase** o de una instalación PG15/17 existente.
 - [ ] **Apps OAuth aprobadas** por Meta, TikTok o Google. El dueño debe ser administrador y completar revisiones.
 - [ ] **Dominio, DNS, correo, certificados legales, privacidad o términos.** Son responsabilidad del dueño.
@@ -58,6 +59,7 @@ La entrega se acepta cuando el dueño puede verificar, en la instancia entregada
 - [ ] Se puede subir y descargar un objeto de prueba en el bucket privado, y una URL firmada funciona sin hacer público el bucket.
 - [ ] Instagram, TikTok y/o YouTube se conectan con las apps y permisos acordados; los callbacks coinciden exactamente.
 - [ ] El scheduler/tick está activo y no duplica la ejecución del día.
+- [ ] El flujo MCP de [deploy/self-hosted/MCP.md](../deploy/self-hosted/MCP.md) funciona: JWKS, discovery, consentimiento, PKCE, `list_connections`, refresh y rechazo de audiencia incorrecta.
 - [ ] SMTP envía una recuperación de contraseña al correo del dueño (si se configuró).
 - [ ] Existe un backup completo y se ejecutó una prueba de restore aislado, o quedó documentado como pendiente con fecha.
 - [ ] El dueño recibió accesos, contraseña y documentación por canales seguros.
@@ -67,7 +69,7 @@ Los ítems no verificados no se marcan como aprobados. Si algo falla, se documen
 
 ## 5. Seguridad y datos
 
-- **Secretos:** `SUPABASE_SERVICE_ROLE_KEY`, `CONNECTION_ENCRYPTION_SECRET`, `CRON_SECRET`, secretos OAuth, `SMTP_PASS` y claves de backup nunca se comparten por chat, correo, capturas, issues o commits. Se guardan en un gestor de contraseñas.
+- **Secretos:** `SUPABASE_SERVICE_ROLE_KEY`, `CONNECTION_ENCRYPTION_SECRET`, `CRON_SECRET`, secretos OAuth, `SMTP_PASS`, `JWT_KEYS`/`JWT_JWKS`, `mcp-client.json` y claves de backup nunca se comparten por chat, correo, capturas, issues o commits. Se guardan en un gestor de contraseñas.
 - **Docker:** quien accede al daemon puede leer secretos y montar el host. Limitá el grupo `docker`, el SSH y el acceso físico.
 - **Red:** solo Caddy publica 80/443. No abras Postgres, pooler, Studio, gateway interno ni 3000. Verificá el firewall del proveedor además de `ufw`.
 - **TLS:** usá el dominio canónico, sin aliases ni IP. Renová y monitoreá los certificados.
@@ -104,7 +106,7 @@ Antes de firmar, el instalador debe hacer una sesión de traspaso con el dueño:
 - Backup inicial:
 - Restore probado: sí / no / pendiente (fecha)
 - SMTP probado: sí / no / pendiente (fecha)
-- MCP: no operativo en 0.1.0 (aceptado)
+- MCP: implementado en 0.1.1; probado E2E: sí / no / pendiente (fecha)
 
 ---
 

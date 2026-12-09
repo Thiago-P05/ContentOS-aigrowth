@@ -1,15 +1,15 @@
-# ContentOS + Supabase en un VPS (fresh, release 0.1.0)
+# ContentOS + Supabase en un VPS (fresh, release 0.1.1)
 
 Esta ruta prepara **una instalación nueva**, no actualiza ni migra datos. No la uses sobre una instancia existente. No se ejecutó un despliegue real de esta combinación, ni se probaron restore, login, Storage, OAuth o MCP extremo a extremo: hacé primero el smoke completo en un VPS Linux descartable. No hay garantía de disponibilidad ni de seguridad operativa hasta completar esas pruebas.
 
-## Estado de la release 0.1.0
+## Estado de la release 0.1.1
 
 **Experimental.** El paquete y sus scripts están preparados, pero el stack completo no se ejecutó en un VPS real. En esta release:
 
-- **MCP no está operativo**: faltan OAuth Server, hook de audiencia, JWKS/claves asimétricas, registro privado de clientes y todas las pruebas del flujo. Ver [STATUS.md](STATUS.md).
+- **MCP tiene las piezas implementadas** (OAuth Server, hook de audiencia, JWKS, clientes privados, consentimiento y comandos de configuración), pero el flujo completo **no se probó E2E** en un VPS. Ver [STATUS.md](STATUS.md) y el runbook [MCP.md](MCP.md).
 - **SMTP no funciona sin configurar un proveedor.** La recuperación de contraseña no tiene pantalla en la app; se prueba por API. Ver la sección [SMTP](#smtp) de esta guía.
 - **Backup y restore no están probados.** La base sola no recupera Storage. Ver [docs/OPERATIONS.md](../../docs/OPERATIONS.md).
-- **No hay ruta de actualización** para una instalación existente ni para cambiar el pin de Supabase. 0.1.0 es fresh-only.
+- **No hay ruta de actualización** para una instalación existente ni para cambiar el pin de Supabase. 0.1.1 es fresh-only.
 
 La guía de recorrido completo, requisitos y aceptación está en el [README de la release](../../README.md). Antes de entregar, leé [docs/OWNER-HANDOFF.md](../../docs/OWNER-HANDOFF.md).
 
@@ -82,9 +82,21 @@ docker network create contentos-supabase-gateway
 
 Si la red ya existe, detenete e investigá; no adoptes una red ajena automáticamente. `--wait` exige salud de servicios con healthcheck y arranque del resto, no verifica negocio. Ante error no borres volúmenes ni repitas a ciegas. El archivo `.env` upstream incluye parámetros de servicios deshabilitados; el override cierra signup, anónimos y teléfono. Studio queda inaccesible desde Internet (para mantenimiento usá acceso privado seguro).
 
+## 2.1 Claves asimétricas y JWKS (necesarias para MCP)
+
+Después de que el stack arranque, generá el par de claves oficial y recreá solo los servicios que verifican JWKS:
+
+```bash
+python3 "$REPO/deploy/self-hosted/setup.py" auth-keys "$SB"
+curl -fsS "https://$API_DOMAIN/auth/v1/.well-known/jwks.json" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("keys:", len(d.get("keys", [])))'
+```
+
+`auth-keys` ejecuta `$SB/utils/add-new-auth-keys.sh --update-env` sin imprimir su salida, y recrea `auth`, `rest`, `realtime`, `storage` y `functions` si existen. Las claves quedan en `$SB/.env`. El runbook completo, incluido el consentimiento OAuth y el registro de clientes, está en [MCP.md](MCP.md).
+
 ## 3. SQL fresco: generar completo, luego aplicar
 
-Solo tras el arranque saludable de Auth y Storage:
+Solo tras el arranque saludable de Auth y Storage. El bootstrap de 0.1.1 incluye **43 migraciones**, entre ellas `20261209160000_mcp_oauth_hook.sql` (tabla `mcp_settings` y hook de audiencia):
 
 ```bash
 sql=$(mktemp "$BASE/bootstrap.XXXXXX")
@@ -173,10 +185,12 @@ rm -f "$sql" "$err"
 
 ## Backups y recuperación
 
-DB sola no recupera archivos. Con mantenimiento coordinado y escrituras detenidas, respaldá de forma consistente la base completa (incluyendo Auth/Storage y roles según procedimiento PostgreSQL/Supabase), `$SB/volumes/storage` (contenido real), `$SB/.env`, `$BASE/app.env`, `$BASE/owner.uuid`, configuración y revisión exacta; incluí volumen Docker `supabase_db-config` (claves de cifrado PostgreSQL) y volúmenes de Caddy. Cifrá backups fuera del host, restringí acceso y probá restauración aislada, incluyendo login, secretos de cifrado y objetos Storage. Mantené DB y archivos del mismo punto temporal. No copies PGDATA vivo como backup consistente; usá backup PostgreSQL soportado y no restaures sobre producción sin plan. El procedimiento de restore y su compatibilidad aún **no se probaron**. El runbook operativo, con las advertencias y los pasos de aislamiento, está en [docs/OPERATIONS.md](../../docs/OPERATIONS.md#backup-y-restore).
+DB sola no recupera archivos. Con mantenimiento coordinado y escrituras detenidas, respaldá de forma consistente la base completa (incluyendo Auth/Storage, `public.mcp_settings`, clientes OAuth y roles según procedimiento PostgreSQL/Supabase), `$SB/volumes/storage` (contenido real), `$SB/.env` (con `JWT_KEYS`/`JWT_JWKS`), `$BASE/app.env`, `$BASE/owner.uuid`, `$BASE/mcp-client.json`, configuración y revisión exacta; incluí volumen Docker `supabase_db-config` (claves de cifrado PostgreSQL) y volúmenes de Caddy. Cifrá backups fuera del host, restringí acceso y probá restauración aislada, incluyendo login, secretos de cifrado y objetos Storage. Mantené DB y archivos del mismo punto temporal. No copies PGDATA vivo como backup consistente; usá backup PostgreSQL soportado y no restaures sobre producción sin plan. El procedimiento de restore y su compatibilidad aún **no se probaron**. El runbook operativo, con las advertencias y los pasos de aislamiento, está en [docs/OPERATIONS.md](../../docs/OPERATIONS.md#backup-y-restore).
 
 Para ensayar recuperación en otro host aislado, sin tráfico público ni scheduler: prepará la misma revisión y los mismos binarios/imágenes; restaurá los dos `.env` y `owner.uuid` en las mismas rutas privadas con permisos 0600 y directorio 0700, sin regenerar JWT ni claves de cifrado. Restaurá el backup PostgreSQL con el método compatible con el formato elegido, incluyendo roles y esquemas; restaurá también `supabase_db-config` y el árbol `volumes/storage` correspondiente al mismo corte, preservando propiedad y permisos de archivos. Restaurá los volúmenes de Caddy si conservás sus dominios. Reconfigurá DNS y redes solo después de verificar la instalación aislada y proteger secretos; no ejecutes `bootstrap-fresh.py` ni la creación del titular sobre esa base restaurada. Verificá login, descifrado, DB y descarga de objetos antes de habilitar tráfico/tick. El comando exacto de restore depende del tipo de backup elegido y no está validado aquí.
 
-## MCP opcional — no listo
+## MCP: operativo tras los pasos
 
-No prometemos MCP operativo en 0.1.0. Ver [STATUS.md](STATUS.md) y [MCP.md](../../MCP.md): faltan OAuth Server en Auth, hook de audiencia, llaves asimétricas/JWKS para OIDC, registro privado de clientes y pruebas de discovery, PKCE, consentimiento, refresh y audiencia. Caddy bloquea registro dinámico y Admin. No habilites esas rutas públicas como atajo ni presentes el endpoint como disponible.
+La release 0.1.1 agrega OAuth Server en Auth, hook de audiencia, JWKS/claves asimétricas, registro privado de clientes y comandos `mcp`, `mcp-client` y `auth-keys`. El flujo completo **no se probó E2E en un VPS real**: seguí [MCP.md](MCP.md) en orden y verificá JWKS, discovery, consentimiento, PKCE, audiencia, refresh y `list_connections`.
+
+Caddy mantiene bloqueados `/auth/v1/admin/*` y `/auth/v1/oauth/clients/register`; no habilites Dynamic Client Registration ni Admin como atajo. El contrato del endpoint sigue en [MCP.md](../../MCP.md).

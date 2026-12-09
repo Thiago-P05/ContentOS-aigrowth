@@ -1,6 +1,6 @@
-�# ContentOS 0.1.0 � instalación en un VPS con Supabase self-hosted
+# ContentOS 0.1.1 — instalación en un VPS con Supabase self-hosted
 
-Esta es la guía de instalación de la release **0.1.0** en un VPS Linux propio. ContentOS y Supabase corren en Docker **en el mismo servidor**: Postgres, Auth, Storage, la API y Caddy forman parte del stack. **No se crea ni se necesita una cuenta de Supabase Cloud** para esta ruta.
+Esta es la guía de instalación de la release **0.1.1** en un VPS Linux propio. ContentOS y Supabase corren en Docker **en el mismo servidor**: Postgres, Auth, Storage, la API y Caddy forman parte del stack. **No se crea ni se necesita una cuenta de Supabase Cloud** para esta ruta.
 
 > **Estado real de la release:** el paquete está preparado y sus scripts tienen pruebas unitarias, pero la combinación completa **no se ejecutó todavía en un VPS real**. El smoke, el login, el Storage y el restore deben probarse en una instancia descartable antes de usarla con datos reales. Leé [deploy/self-hosted/STATUS.md](deploy/self-hosted/STATUS.md) antes de empezar. La guía detallada del stack es [deploy/self-hosted/README.md](deploy/self-hosted/README.md); este documento ordena el recorrido completo y no reemplaza esa guía.
 
@@ -38,7 +38,7 @@ No se instala ni se configura:
 - Postgres, el pooler o el puerto 3000 expuestos a Internet;
 - un sistema de alta disponibilidad, réplicas o backup automático gestionado.
 
-El MCP remoto **no está operativo** en esta release. Ver [Limitaciones](#13-limitaciones-conocidas).
+El MCP remoto tiene las piezas implementadas en esta release (OAuth Server, hook de audiencia, JWKS y clientes privados), pero **requiere los pasos de [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md)** y todavía no se probó E2E en un VPS real. Ver [Limitaciones](#13-limitaciones-conocidas).
 
 ## 2. Requisitos
 
@@ -91,18 +91,18 @@ REPO="$HOME/contentos-src"
 git -c core.autocrlf=false clone REPO_URL "$REPO"
 cd "$REPO"
 git -c core.autocrlf=false fetch --tags
-git -c core.autocrlf=false checkout v0.1.0-vps
+git -c core.autocrlf=false checkout v0.1.1-vps
 ```
 
 Verificá que sea exactamente la release publicada:
 
 ```bash
-test "$(git describe --tags --exact-match HEAD)" = "v0.1.0-vps"
-test "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')" = "0.1.0"
+test "$(git describe --tags --exact-match HEAD)" = "v0.1.1-vps"
+test "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')" = "0.1.1"
 git show -s --format='%H %ad %s' --date=short HEAD
 ```
 
-La última línea debe coincidir con el **commit de release** que figure en [RELEASE-0.1.0.md](RELEASE-0.1.0.md). Si el tag `v0.1.0-vps` no existe o el hash no coincide, **detenete**: no instales una revisión distinta. El commit base del paquete es `b762680`, pero el commit de release se completa cuando se publica el tag.
+La última línea debe coincidir con el commit al que apunta el tag `v0.1.1-vps` (`git rev-parse v0.1.1-vps`). Si el tag no existe o el hash no coincide con `HEAD`, **detenete**: no instales una revisión distinta.
 
 Validá que el generador de SQL y las migraciones coincidan antes de tocar el servidor:
 
@@ -121,7 +121,8 @@ Seguí **[deploy/self-hosted/README.md](deploy/self-hosted/README.md)**, seccion
 3. Ejecutar `setup.py init "$SB" "$APP_DOMAIN" "$API_DOMAIN"` para generar el `.env` privado de Supabase.
 4. Ejecutar `setup.py check-mounts "$SB"` y validar permisos `700` del directorio base y `600` del `.env`.
 5. Validar puertos con `setup.py check-ports supabase ...`, crear la red `contentos-supabase-gateway` y levantar Supabase con `up -d --wait`.
-6. Generar el SQL con `deploy/bootstrap-fresh.py` y aplicarlo con `psql` **solo después** de que Auth y Storage estén saludables.
+6. Ejecutar `setup.py auth-keys "$SB"` para generar claves asimétricas/JWKS y recrear Auth, REST, Realtime, Storage y Functions.
+7. Generar el SQL (43 migraciones) con `deploy/bootstrap-fresh.py` y aplicarlo con `psql` **solo después** de que Auth y Storage estén saludables.
 
 No uses `supabase link`, `supabase db push` ni el editor SQL de Supabase Cloud: esa base no existe en esta ruta. El bootstrap se aplica por `psql` dentro del contenedor, en una transacción, y **solo sobre una base vacía**. La guarda `FRESH ONLY` debe rechazar una segunda aplicación.
 
@@ -273,6 +274,7 @@ Hacé el smoke **completo** de [deploy/self-hosted/README.md](deploy/self-hosted
 - [ ] El intento de aplicar el bootstrap por segunda vez falla específicamente por `FRESH ONLY`, sin modificar datos.
 - [ ] SMTP envía la recuperación de contraseña (si se configuró).
 - [ ] Existe un backup y se probó un restore aislado, aunque sea con datos de prueba.
+- [ ] El flujo MCP de [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md) funciona: JWKS, discovery, consentimiento, PKCE, `list_connections` y rechazo de audiencia incorrecta.
 
 Registrá el resultado con fecha, commit, dominios y versiones, **sin** tokens, contraseñas, URLs firmadas ni respuestas privadas. Si algo falla, no lo ocultes ni lo marques como aprobado: documentá el fallo y detené la entrega.
 
@@ -283,7 +285,8 @@ Registrá el resultado con fecha, commit, dominios y versiones, **sin** tokens, 
 - la base PostgreSQL completa (incluye Auth y Storage metadata);
 - el árbol `$SB/volumes/storage` con los archivos reales;
 - `$SB/.env` y `$BASE/app.env`;
-- `$BASE/owner.uuid`;
+- `$BASE/owner.uuid` y `$BASE/mcp-client.json`;
+- `public.mcp_settings`, clientes OAuth de Auth y `JWT_KEYS`/`JWT_JWKS` de `$SB/.env`;
 - el volumen Docker `supabase_db-config` (claves de cifrado de Postgres);
 - los volúmenes de Caddy si querés conservar certificados;
 - la revisión exacta del repositorio y el pin de Supabase.
@@ -294,7 +297,7 @@ El runbook completo, con comandos y advertencias, está en **[docs/OPERATIONS.md
 
 ## 12. Actualización
 
-La release **0.1.0 es fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase. No ejecutes `bootstrap-fresh.py` sobre una base con datos.
+La release **0.1.1 es fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase. No ejecutes `bootstrap-fresh.py` sobre una base con datos.
 
 Para una versión posterior:
 
@@ -308,9 +311,9 @@ El runbook de actualización, rollback y rotación está en [docs/OPERATIONS.md]
 
 ## 13. Limitaciones conocidas
 
-- **Instagram:** 0.1.0 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
+- **Instagram:** 0.1.1 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
 - **No se ejecutó un despliegue real** de esta combinación en un VPS. El smoke de la sección 10 es obligatorio antes de producción.
-- **MCP no está operativo.** Faltan OAuth Server en Auth, el hook de audiencia, claves asimétricas/JWKS, registro privado de clientes y las pruebas de discovery, PKCE, consentimiento, refresh y audiencia. Caddy bloquea el registro dinámico y Admin. No prometas MCP a un cliente.
+- **MCP no probado E2E.** 0.1.1 implementa OAuth Server, hook de audiencia, JWKS, clientes privados y consentimiento; seguí [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md). Faltan pruebas reales de discovery, PKCE, consentimiento, refresh, audiencia y `list_connections` en un VPS. Caddy mantiene bloqueados Admin y registro dinámico.
 - **SMTP no funciona sin configurar un proveedor.** La recuperación de contraseña no tiene pantalla en la app; se prueba por API.
 - **Backups y restore no están probados.** La base sola no recupera Storage.
 - **No hay alta disponibilidad, réplicas ni backup automático gestionado.** El stack es de una sola instancia.
@@ -325,7 +328,8 @@ El runbook de actualización, rollback y rotación está en [docs/OPERATIONS.md]
 - [docs/PROVIDER-SETUP.md](docs/PROVIDER-SETUP.md): Instagram/Meta, TikTok, YouTube y Search Console.
 - [docs/OWNER-HANDOFF.md](docs/OWNER-HANDOFF.md): qué se entrega, qué no, seguridad y firma de aceptación.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): backup, restore, rotación de secretos, SMTP, actualización, logs, TLS, firewall e incidentes.
-- [RELEASE-0.1.0.md](RELEASE-0.1.0.md): alcance, commit, verificación y limitaciones de la release.
+- [RELEASE-0.1.1.md](RELEASE-0.1.1.md): alcance, commit, verificación y limitaciones de la release.
+- [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md): runbook de MCP self-hosted, clientes OAuth, JWKS y verificación.
 - [CHANGELOG.md](CHANGELOG.md): cambios de la versión.
 - [PROJECT.md](PROJECT.md): documentación técnica histórica del proyecto (no es la guía de instalación).
-- [MCP.md](MCP.md): contrato del MCP; en esta release el servidor no está habilitado.
+- [MCP.md](MCP.md): contrato del MCP. El runbook operativo self-hosted está en [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md).

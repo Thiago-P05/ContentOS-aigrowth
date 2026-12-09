@@ -6,7 +6,7 @@ La app conecta cuentas sociales por OAuth, sincroniza contenido y métricas a Su
 
 Este documento busca documentar el proyecto completo: qué hace, cómo está armado, por qué está diseñado así, qué módulos existen, qué rutas expone, qué tablas usa, cómo se despliega y qué supuestos de arquitectura hay detrás.
 
-> **Nota de release 0.1.0:** esta documentación describe el producto, pero el MCP self-hosted **no está operativo** en la release VPS. Faltan OAuth Server, hook de audiencia, JWKS y clientes. Ver [STATUS.md](deploy/self-hosted/STATUS.md).
+> **Nota de release 0.1.1:** el MCP self-hosted tiene OAuth Server, hook de audiencia, JWKS y registro privado de clientes implementados; el flujo real **no se probó E2E** en un VPS. Ver [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md) y [STATUS.md](deploy/self-hosted/STATUS.md).
 
 ## Tabla de contenido
 
@@ -1020,7 +1020,7 @@ Vercel tiene su propia rama de despliegue, `contentos-vercel`, con su guía `dep
 
 ## Desplegar en un VPS
 
-**Ruta recomendada para una instalación nueva con Supabase en el mismo VPS:** seguí el [README de la release 0.1.0](README.md) y la [guía self-hosted](deploy/self-hosted/README.md). La combinación es nueva y requiere el smoke real antes de producción; revisá [STATUS.md](deploy/self-hosted/STATUS.md).
+**Ruta recomendada para una instalación nueva con Supabase en el mismo VPS:** seguí el [README de la release 0.1.1](README.md) y la [guía self-hosted](deploy/self-hosted/README.md). La combinación es nueva y requiere el smoke real antes de producción; revisá [STATUS.md](deploy/self-hosted/STATUS.md).
 
 ### Configuración avanzada: Supabase externo o existente
 
