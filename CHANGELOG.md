@@ -4,6 +4,16 @@ Todos los cambios relevantes de ContentOS se documentan en este archivo.
 El formato sigue una variante simple de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 La versión usa [SemVer](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Changed
+
+- Los guiones y las piezas publicadas ahora usan una tabla puente N:N:
+  un guion puede vincularse a varias piezas y cada pieza conserva como máximo
+  un guion. La columna singular anterior queda solo como legado de rollback.
+  La migración nueva forma parte de esta revisión, que queda con 43 migraciones
+  de bootstrap; la release 0.1.0 histórica no la contiene.
+
 ## [0.1.0] - 2026-12-09
 
 Primera release empaquetada para instalar en **Vercel + Supabase Cloud**.

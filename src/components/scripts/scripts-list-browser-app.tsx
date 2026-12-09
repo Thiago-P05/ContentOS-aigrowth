@@ -91,7 +91,8 @@ function workflowState(): FixtureState {
       index === 1 ? "Ana" : null,
       {
         scheduledAt: index % 4 === 0 ? `2026-12-${String(index + 1).padStart(2, "0")}T12:00:00.000Z` : null,
-        sourceContentItemId: index === 2 ? "post-1" : null,
+        sourceContentItemId: index === 3 ? "post-3" : null,
+        sourceContentItemIds: index === 2 ? ["post-1", "post-missing"] : index === 3 ? ["post-3"] : [],
         document: { blocks: [{ id: `g${number}-block`, type: "paragraph", content: `Texto original del guion ${number}` }], images: [] },
       },
     );
@@ -105,10 +106,20 @@ function workflowState(): FixtureState {
     ],
     connections,
     scripts,
-    contentItems: [{
-      id: "post-1", platform: "instagram", connectionId: "ig-1", publishedAt: "2026-11-10T10:00:00.000Z", title: "Pieza publicada de prueba", caption: null,
-      mediaUrl: null, thumbnailUrl: null, analysisStatus: "ready", analysisProcessingStartedAt: null, rawPayload: {}, latestMetrics: {}, hasInsight: false,
-    }],
+    contentItems: [
+      {
+        id: "post-1", platform: "instagram", connectionId: "ig-1", publishedAt: "2026-11-10T10:00:00.000Z", title: "Pieza publicada de prueba", caption: null,
+        mediaUrl: null, thumbnailUrl: null, analysisStatus: "ready", analysisProcessingStartedAt: null, rawPayload: {}, latestMetrics: {}, hasInsight: false,
+      },
+      {
+        id: "post-2", platform: "tiktok", connectionId: "tt-1", publishedAt: "2026-11-12T10:00:00.000Z", title: "Pieza libre", caption: null,
+        mediaUrl: null, thumbnailUrl: null, analysisStatus: "ready", analysisProcessingStartedAt: null, rawPayload: {}, latestMetrics: {}, hasInsight: false,
+      },
+      {
+        id: "post-3", platform: "youtube", connectionId: "yt-1", publishedAt: "2026-11-14T10:00:00.000Z", title: "Pieza de otro guion", caption: null,
+        mediaUrl: null, thumbnailUrl: null, analysisStatus: "ready", analysisProcessingStartedAt: null, rawPayload: {}, latestMetrics: {}, hasInsight: false,
+      },
+    ],
   };
 }
 

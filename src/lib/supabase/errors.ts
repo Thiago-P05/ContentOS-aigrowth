@@ -6,6 +6,9 @@ export const DATABASE_SETUP_ISSUE =
 export const SUPABASE_UNAVAILABLE_ISSUE =
   "Supabase no respondió a tiempo. Probá de nuevo en unos minutos.";
 
+export const CONTENT_ITEM_SCRIPT_LINKS_MIGRATION_ISSUE =
+  "Falta aplicar la migración 20261209215901_content_item_script_links.sql y recargar el schema de PostgREST con notify pgrst, 'reload schema'.";
+
 function isCloudflareTimeoutMessage(message: string) {
   const normalized = message.toLowerCase();
   return (
@@ -66,8 +69,26 @@ export function isSchemaSetupError(error: SupabaseErrorLike) {
   return error.code === "PGRST205" || isSchemaSetupErrorMessage(normalizeSupabaseErrorMessage(error));
 }
 
+export function isMissingContentItemScriptsTableError(error: SupabaseErrorLike) {
+  if (!error) {
+    return false;
+  }
+
+  const message = normalizeSupabaseErrorMessage(error);
+
+  return (
+    (message.includes("content_item_scripts") || message.includes("content_item_script_links")) &&
+    (error.code === "PGRST205" || isSchemaSetupErrorMessage(message))
+  );
+}
+
 export function isRecoverableSetupError(error: unknown) {
   const message = error instanceof Error ? error.message : normalizeSupabaseErrorMessage(error);
+
+  if (error instanceof Error && message === CONTENT_ITEM_SCRIPT_LINKS_MIGRATION_ISSUE) {
+    return false;
+  }
+
   return (
     error instanceof Error &&
     (message === DATABASE_SETUP_ISSUE || isSchemaSetupErrorMessage(message))

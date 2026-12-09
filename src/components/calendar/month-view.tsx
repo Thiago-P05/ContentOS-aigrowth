@@ -1,32 +1,21 @@
 "use client";
 
-import { startTransition, useMemo, useState, type DragEvent } from "react";
+import { useMemo, useState } from "react";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, startOfWeek, endOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { clsx } from "clsx";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
-import { ScriptDrawer } from "@/components/scripts/script-drawer";
-import type { PlatformConnection, ContentListItem, ContentScript, ScriptWorkflowColumn } from "@/lib/types";
+import type { ContentListItem } from "@/lib/types";
 import { indexByCalendarDay } from "./calendar-day-index";
-import { useCalendarScripts } from "./calendar-scripts";
 
-function scheduledAtForDay(day: Date) {
-  return `${format(day, "yyyy-MM-dd")}T12:00:00.000Z`;
-}
-
-export function MonthView({ connections, items = [], workflowColumns }: { connections: PlatformConnection[], items?: ContentListItem[], workflowColumns: ScriptWorkflowColumn[] }) {
+/**
+ * La grilla muestra únicamente videos publicados/sincronizados. Los guiones
+ * viven en Guiones y en el diálogo de publicación, nunca como tarjetas acá.
+ */
+export function MonthView({ items = [] }: { items?: ContentListItem[] }) {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [scriptItems, setScriptItems] = useCalendarScripts();
-  const [selectedScriptId, setSelectedScriptId] = useState<string | null>(null);
-  const [draggedScriptId, setDraggedScriptId] = useState<string | null>(null);
-  const [dropDateKey, setDropDateKey] = useState<string | null>(null);
-  const [movingScriptId, setMovingScriptId] = useState<string | null>(null);
-  const scriptsByDay = useMemo(
-    () => indexByCalendarDay(scriptItems, (script) => script.scheduledAt),
-    [scriptItems]
-  );
   const contentByDay = useMemo(
     () => indexByCalendarDay(items, (item) => item.publishedAt),
     [items]
@@ -34,7 +23,7 @@ export function MonthView({ connections, items = [], workflowColumns }: { connec
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
-  
+
   const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
   const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
 
@@ -43,89 +32,6 @@ export function MonthView({ connections, items = [], workflowColumns }: { connec
   const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
   const prevMonth = () => setCurrentDate(subMonths(currentDate, 1));
   const today = () => setCurrentDate(new Date());
-
-  const saveScript = async (script: ContentScript) => {
-    const response = await fetch(`/api/scripts/${script.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: script.title,
-        document: script.document,
-        workflowColumnId: script.workflowColumnId,
-        format: script.format,
-        scheduledAt: script.scheduledAt,
-        targetPlatforms: script.targetPlatforms,
-        targetConnectionIds: script.targetConnectionIds,
-        creatorKind: script.creatorKind,
-        creatorName: script.creatorName,
-        creatorAgentId: script.creatorAgentId,
-      }),
-    });
-    if (!response.ok) throw new Error("No se pudo guardar el guion.");
-    const saved = await response.json() as ContentScript;
-    startTransition(() => setScriptItems((current) => current.map((item) => item.id === saved.id ? saved : item)));
-  };
-
-  const changePublishedContent = async (scriptId: string, nextContentItemId: string | null) => {
-    const script = scriptItems.find((item) => item.id === scriptId);
-    if (!script) throw new Error("No se encontró el guion.");
-    if (script.sourceContentItemId === nextContentItemId) return script;
-
-    const contentItemId = nextContentItemId ?? script.sourceContentItemId;
-    if (!contentItemId) return script;
-    const expectedCurrentScriptId = scriptItems.find((item) => item.sourceContentItemId === contentItemId)?.id ?? null;
-    const response = await fetch(`/api/content/${contentItemId}/script-association`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scriptId: nextContentItemId ? scriptId : null, expectedCurrentScriptId }),
-    });
-    const payload = await response.json().catch(() => null) as { error?: string; scripts?: ContentScript[] } | null;
-    if (!response.ok || !payload?.scripts) {
-      throw new Error(payload?.error ?? "No se pudo actualizar la pieza publicada.");
-    }
-
-    const changedScripts = new Map(payload.scripts.map((item) => [item.id, item]));
-    const saved = changedScripts.get(scriptId);
-    if (!saved) throw new Error("No se pudo actualizar la pieza publicada.");
-    startTransition(() => setScriptItems((current) => current.map((item) => changedScripts.get(item.id) ?? item)));
-    return saved;
-  };
-
-  const deleteScript = async (scriptId: string) => {
-    const response = await fetch(`/api/scripts/${scriptId}`, { method: "DELETE" });
-    if (!response.ok) throw new Error("No se pudo eliminar el guion.");
-    startTransition(() => {
-      setScriptItems((current) => current.filter((item) => item.id !== scriptId));
-      setSelectedScriptId(null);
-    });
-  };
-
-  const moveScript = async (scriptId: string, day: Date) => {
-    const script = scriptItems.find((item) => item.id === scriptId);
-    const scheduledAt = scheduledAtForDay(day);
-    if (!script || script.scheduledAt?.slice(0, 10) === scheduledAt.slice(0, 10)) return;
-
-    setMovingScriptId(scriptId);
-    try {
-      await saveScript({ ...script, scheduledAt });
-    } catch {
-      window.alert("No se pudo cambiar la fecha de publicacion.");
-    } finally {
-      setMovingScriptId(null);
-    }
-  };
-
-  const handleDragStart = (event: DragEvent<HTMLButtonElement>, scriptId: string) => {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-contentos-script", scriptId);
-    event.dataTransfer.setData("text/plain", scriptId);
-    setDraggedScriptId(scriptId);
-  };
-
-  const clearDragState = () => {
-    setDraggedScriptId(null);
-    setDropDateKey(null);
-  };
 
   return (
     <div className="relative flex w-full flex-col">
@@ -163,29 +69,14 @@ export function MonthView({ connections, items = [], workflowColumns }: { connec
           const isCurrentMonth = isSameMonth(day, monthStart);
           const isCurrentDay = isToday(day);
           const dateKey = format(day, "yyyy-MM-dd");
-          const isDropTarget = draggedScriptId !== null && dropDateKey === dateKey;
-          const scriptsForDay = scriptsByDay.get(dateKey) ?? [];
           const contentForDay = contentByDay.get(dateKey) ?? [];
 
           return (
             <div
               key={day.toISOString()}
-              onDragOver={(event) => {
-                if (!draggedScriptId) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                setDropDateKey(dateKey);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                const scriptId = event.dataTransfer.getData("application/x-contentos-script") || draggedScriptId;
-                clearDragState();
-                if (scriptId) void moveScript(scriptId, day);
-              }}
-            className={clsx(
-                "group flex cursor-pointer flex-col p-2 shadow-[var(--shadow-border)] transition-colors",
+              className={clsx(
+                "group flex flex-col p-2 shadow-[var(--shadow-border)] transition-colors",
                 !isCurrentMonth ? "bg-surface hover:bg-surface-elevated" : "bg-background hover:bg-surface/50",
-                isDropTarget && "bg-primary/10 ring-2 ring-inset ring-primary/40",
                 idx % 7 === 6 && "border-r-0"
               )}
             >
@@ -202,60 +93,29 @@ export function MonthView({ connections, items = [], workflowColumns }: { connec
                 >
                   {format(day, "d")}
                 </span>
-                
               </div>
-              
-               <div className="flex-1 mt-2 space-y-1.5 overflow-y-auto no-scrollbar pb-1">
-                 {scriptsForDay
-                    .map((script) => (
-                     <button
-                        key={script.id}
-                        type="button"
-                        draggable={movingScriptId !== script.id}
-                        onDragStart={(event) => handleDragStart(event, script.id)}
-                        onDragEnd={clearDragState}
-                        onClick={(event) => { event.stopPropagation(); setSelectedScriptId(script.id); }}
-                        className="block w-full cursor-grab truncate rounded-[6px] bg-surface-elevated px-2 py-1 text-left text-[10px] font-medium text-foreground transition-colors hover:bg-surface active:cursor-grabbing sm:text-xs"
-                        title={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
-                        aria-label={`Guion: ${script.title}. Arrastralo para cambiar su fecha de publicacion.`}
-                        aria-busy={movingScriptId === script.id}
-                      >
-                       <span className="truncate">{script.title}</span>
-                     </button>
-                   ))}
-                  {contentForDay
-                   .map((item) => (
-                    <a 
-                      key={item.id}
-                      href={item.permalink ?? "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block w-full truncate rounded-sm bg-surface px-2 py-1 text-left text-label font-medium text-foreground/80 shadow-[var(--shadow-ring-light)] transition-colors hover:bg-surface-elevated hover:text-foreground sm:text-xs"
-                      title={item.caption || "Contenido"}
-                    >
-                      <div className="flex items-center gap-1.5 truncate">
-                        <PlatformIcon platform={item.platform} className="w-3 h-3 text-foreground/70 shrink-0" />
-                        <span className="truncate">{item.caption || (item.platform === "instagram" ? "Reel" : "Post")}</span>
-                      </div>
-                    </a>
-                  ))}
+
+              <div className="flex-1 mt-2 space-y-1.5 overflow-y-auto no-scrollbar pb-1">
+                {contentForDay.map((item) => (
+                  <a
+                    key={item.id}
+                    href={item.permalink ?? "#"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block w-full truncate rounded-sm bg-surface px-2 py-1 text-left text-label font-medium text-foreground/80 shadow-[var(--shadow-ring-light)] transition-colors hover:bg-surface-elevated hover:text-foreground sm:text-xs"
+                    title={item.caption || "Contenido"}
+                  >
+                    <div className="flex items-center gap-1.5 truncate">
+                      <PlatformIcon platform={item.platform} className="w-3 h-3 text-foreground/70 shrink-0" />
+                      <span className="truncate">{item.caption || (item.platform === "instagram" ? "Reel" : "Post")}</span>
+                    </div>
+                  </a>
+                ))}
               </div>
             </div>
           );
         })}
       </div>
-      
-      <ScriptDrawer
-        script={scriptItems.find((script) => script.id === selectedScriptId) ?? null}
-        connections={connections}
-        contentItems={items}
-        associatedContentItemIds={scriptItems.filter((script) => script.id !== selectedScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)}
-        workflowColumns={workflowColumns}
-        onClose={() => setSelectedScriptId(null)}
-        onSave={saveScript}
-        onChangePublishedContent={changePublishedContent}
-        onDelete={deleteScript}
-      />
     </div>
   );
 }

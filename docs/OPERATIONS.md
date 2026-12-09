@@ -132,6 +132,39 @@ de migraciones en esta release.
   aprobación. Exportá lo que se pueda rescatar antes de restaurar.
 - **Proyecto descartable**: recrear la base solo es aceptable si el dueño
   confirma que no hay datos que conservar.
+- **Vínculos de guiones**: la migración
+  `20261209215901_content_item_script_links.sql` conserva la columna legada
+  `content_scripts.source_content_item_id`, pero la app nueva lee y escribe
+  `public.content_item_scripts`. Aplicala con backup previo, scheduler/app/MCP
+  pausados y una sola transacción:
+  `psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261209215901_content_item_script_links.sql`
+  con `PGSERVICE`/`PGPASSFILE` configurados; no pongas la contraseña en la URL
+  ni en argumentos. Se ejecuta **una sola vez**; si `to_regclass` ya devuelve la
+  tabla, abortá y no la repitas. La ventana sin escrituras es obligatoria: si una
+  escritura vieja se cuela, restaurá el backup y repetí la ventana; no
+  reconciliés a mano. El chequeo de mismatch exacto está en
+  `deploy/vercel/README.md`.
+  Después ejecutá `notify pgrst, 'reload schema';` y verificá
+  `to_regclass('public.content_item_scripts')`. Para rollback, restaurá la
+  definición anterior de la RPC desde
+  `supabase/migrations/20260904220000_replace_content_script_association.sql`
+  y sincronizá `source_content_item_id` desde la tabla puente con un vínculo
+  determinista (`created_at`, `content_item_id`):
+
+  ```sql
+  update public.content_scripts as script
+  set source_content_item_id = (
+    select link.content_item_id
+    from public.content_item_scripts as link
+    where link.script_id = script.id
+    order by link.created_at asc, link.content_item_id asc
+    limit 1
+  );
+  notify pgrst, 'reload schema';
+  ```
+
+  Ese rollback no es completo: la app 0.1.0 solo ve un vínculo y no muestra los
+  adicionales. No borres la tabla puente ni los datos.
 
 ## 7. Rotación de secretos
 

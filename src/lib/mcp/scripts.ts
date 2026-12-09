@@ -24,6 +24,7 @@ function toMcpScript(script: ContentScript, includeContent = true) {
     scheduledDate: script.scheduledAt?.slice(0, 10) ?? null,
     targetPlatforms: script.targetPlatforms,
     targetConnectionIds: script.targetConnectionIds,
+    sourceContentItemIds: script.sourceContentItemIds ?? [],
     sourceContentItemId: script.sourceContentItemId,
     creator: {
       kind: script.creatorKind,

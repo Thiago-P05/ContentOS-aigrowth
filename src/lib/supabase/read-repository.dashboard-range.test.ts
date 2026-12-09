@@ -101,7 +101,7 @@ function compareValues(left: unknown, right: unknown) {
   return String(left ?? "").localeCompare(String(right ?? ""));
 }
 
-function execute(call: MockCall & { orders: Array<{ column: string; ascending: boolean }>; limit: number | null }) {
+function execute(call: MockCall & { orders: Array<{ column: string; ascending: boolean }>; limit: number | null; offset: number }) {
   let rows = rowsForTable(call.table).filter((row) => {
     for (const [column, value] of Object.entries(call.eq)) {
       if (row[column] !== value) {
@@ -134,7 +134,7 @@ function execute(call: MockCall & { orders: Array<{ column: string; ascending: b
   }
 
   if (typeof call.limit === "number") {
-    rows = rows.slice(0, call.limit);
+    rows = rows.slice(call.offset, call.offset + call.limit);
   }
 
   if (call.head) {
@@ -152,6 +152,7 @@ function createQuery(table: string) {
   const call: MockCall & {
     orders: Array<{ column: string; ascending: boolean }>;
     limit: number | null;
+    offset: number;
   } = {
     table,
     head: false,
@@ -162,6 +163,7 @@ function createQuery(table: string) {
     lte: {},
     orders: [],
     limit: null,
+    offset: 0,
   };
   state.calls.push(call);
 
@@ -192,6 +194,11 @@ function createQuery(table: string) {
     },
     limit(value: number) {
       call.limit = value;
+      return query;
+    },
+    range(from: number, to: number) {
+      call.offset = from;
+      call.limit = to - from + 1;
       return query;
     },
     maybeSingle() {

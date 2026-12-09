@@ -146,6 +146,139 @@ buckets privados. Revisá también las policies de workspace, Storage y los
 advisors de seguridad de Supabase. El SQL de inspección no sustituye las pruebas
 de acceso del punto 12.
 
+Verificá además la tabla puente de guiones:
+
+```sql
+select to_regclass('public.content_item_scripts') as script_links,
+       has_table_privilege('service_role','public.content_item_scripts','select') as service_read,
+       has_table_privilege('anon','public.content_item_scripts','select') as anon_read;
+
+select count(*) as backfilled_links from public.content_item_scripts;
+```
+
+Esperá `script_links` presente, `service_read=true`, `anon_read=false` y un
+conteo igual a la cantidad de guiones que tenían `source_content_item_id` no nulo.
+
+### 4.4 Actualizar una base existente a los vínculos múltiples
+
+La migración `20261209215901_content_item_script_links.sql` crea
+`public.content_item_scripts`, copia los vínculos singulares existentes,
+reemplaza la RPC `replace_content_script_association` para operar sobre la tabla
+puente y agrega RPCs transaccionales para crear o editar un guion con vínculo.
+No borra `content_scripts.source_content_item_id`; esa columna queda como legado
+de rollback y deja de ser fuente de lectura. La release 0.1.0
+original no contiene esta migración: usá la revisión nueva del repositorio y
+aplicá solo este archivo sobre la base existente.
+
+Hacé un backup verificado y ejecutá este preflight con `PGSERVICE`/
+`PGPASSFILE` ya configurados. Debe **abortar** si la tabla ya existe:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+  if to_regclass('public.content_item_scripts') is not null then
+    raise exception 'public.content_item_scripts already exists; do not re-run this migration';
+  end if;
+end
+$$;
+SQL
+```
+
+La migración se ejecuta **una sola vez**: no es una operación idempotente de
+producción. Reejecutarla volvería a insertar vínculos borrados desde la columna
+legada. Pausá scheduler/Worker y no uses la app ni el MCP durante la ventana: la
+migración toma lock de escritura sobre `content_scripts`/`content_items` y las
+escrituras viejas esperan. La app 0.1.0 sigue leyendo la columna legada y su RPC
+de asociación ya escribe la tabla puente; por eso no alcanza con pausar solo la
+UI.
+
+Aplicá la migración en una sola transacción:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f supabase/migrations/20261209215901_content_item_script_links.sql
+```
+
+Después del DDL, recargá el schema de PostgREST y verificá:
+
+```sql
+notify pgrst, 'reload schema';
+select to_regclass('public.content_item_scripts') as script_links;
+select count(*) from public.content_item_scripts;
+```
+
+Desplegá la app nueva, ejecutá el smoke test y recién entonces reanudá las
+escrituras y el scheduler.
+
+La ventana sin escrituras es **obligatoria**, no un fallback. Si alguna
+escritura vieja se cuela, restaurá el backup y repetí la ventana; no intentes
+reconciliar a mano. El problema no es solo `create`/`PATCH`: un `PATCH` viejo
+puede desvincular o cambiar la pieza, y la RPC vieja de asociación ya escribe la
+tabla puente mientras la app 0.1.0 sigue leyendo la columna legada.
+
+Inmediatamente después de la migración y **antes de desplegar/reanudar
+escrituras**, ejecutá este chequeo. Si falla, abortá, restaurá el backup y
+repetí la ventana:
+
+```sql
+do $$
+begin
+  if exists (
+    select 1
+    from public.content_scripts as script
+    where script.source_content_item_id is not null
+      and not exists (
+        select 1
+        from public.content_item_scripts as link
+        where link.content_item_id = script.source_content_item_id
+          and link.script_id = script.id
+      )
+  ) or exists (
+    select 1
+    from public.content_item_scripts as link
+    join public.content_scripts as script on script.id = link.script_id
+    where script.source_content_item_id is distinct from link.content_item_id
+  ) then
+    raise exception 'script link mismatch after migration; restore backup and repeat the maintenance window';
+  end if;
+end
+$$;
+```
+
+Este chequeo es pre-cutover. Después de que la app nueva empiece a escribir, un
+vínculo solo-puente es válido; la dirección "puente sin legacy" deja de ser
+aplicable.
+
+**Rollback.** No es completo y no borra la tabla puente. Con la app y el MCP
+pausados, restaurá la definición anterior de la RPC y sincronizá la columna
+legada desde la tabla puente:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f supabase/migrations/20260904220000_replace_content_script_association.sql
+```
+
+```sql
+update public.content_scripts as script
+set source_content_item_id = (
+  select link.content_item_id
+  from public.content_item_scripts as link
+  where link.script_id = script.id
+  order by link.created_at asc, link.content_item_id asc
+  limit 1
+);
+notify pgrst, 'reload schema';
+```
+
+Un guion con varios vínculos queda representado por uno solo, elegido de forma
+determinista; la app 0.1.0 no muestra los adicionales. Conservá la tabla puente
+y los datos antes de decidir un rollback de app.
+
+La paginación de la app avanza por la longitud real de cada página, no por el
+`Max Rows` configurado. Un `Max Rows` menor a 1000 ya no trunca listas ni
+vínculos.
+
 ## 5. Crear el usuario titular y cerrar el registro
 
 1. En **Authentication → Users**, creá el usuario del dueño con contraseña

@@ -41,7 +41,27 @@ function createBackend(serverModule) {
   const log = [];
   const control = { failNext: null, gate: null, patchGate: null };
   let sequence = 0;
-  const reset = (scenario) => { stores[scenario] = serverModule.exports.createFixtureState(scenario); return stores[scenario]; };
+  const scriptLinkIds = (script) => Array.isArray(script.sourceContentItemIds)
+    ? script.sourceContentItemIds
+    : script.sourceContentItemId ? [script.sourceContentItemId] : [];
+  const rebuildLinks = (scripts) => {
+    const links = new Map();
+    for (const script of scripts) for (const id of scriptLinkIds(script)) links.set(id, script.id);
+    return links;
+  };
+  const applyLinksToScripts = (scripts, links) => {
+    for (const script of scripts) {
+      const ids = [...links.entries()].filter(([, scriptId]) => scriptId === script.id).map(([contentItemId]) => contentItemId);
+      script.sourceContentItemIds = ids;
+      script.sourceContentItemId = ids.length === 1 ? ids[0] : null;
+    }
+  };
+  const reset = (scenario) => {
+    const store = serverModule.exports.createFixtureState(scenario);
+    store.links = rebuildLinks(store.scripts);
+    stores[scenario] = store;
+    return store;
+  };
   const storeFor = (scenario) => stores[scenario] ?? reset(scenario);
   const failNext = (method, match, status, error) => { control.failNext = { method, match, status, error }; };
   /** La próxima eliminación de un estado queda retenida hasta llamar a la función devuelta. */
@@ -145,6 +165,21 @@ function createBackend(serverModule) {
         return { id, outcome: "failed", code: "unsupported", message: "Acción no implementada en la fixture." };
       });
       return send(res, 200, { results });
+    }
+
+    const associationMatch = /^\/api\/content\/([^/]+)\/script-association$/.exec(url.pathname);
+    if (associationMatch && req.method === "PUT") {
+      const contentItemId = associationMatch[1];
+      const current = store.links.get(contentItemId) ?? null;
+      if (current !== body?.expectedCurrentScriptId) return send(res, 409, { error: "La asociación cambió. Recargá la página." });
+      if (body.scriptId !== null && !store.scripts.some((script) => script.id === body.scriptId)) {
+        return send(res, 404, { error: "Guion no encontrado." });
+      }
+      const changedIds = new Set([current, body.scriptId].filter(Boolean));
+      if (body.scriptId) store.links.set(contentItemId, body.scriptId);
+      else store.links.delete(contentItemId);
+      applyLinksToScripts(store.scripts, store.links);
+      return send(res, 200, { scripts: store.scripts.filter((script) => changedIds.has(script.id)) });
     }
 
     const scriptMatch = /^\/api\/scripts\/([^/]+)$/.exec(url.pathname);
@@ -298,8 +333,9 @@ function createBackend(serverModule) {
       await closeStateMenu(page);
       return result;
     };
-    // El select «Pieza publicada» del panel sigue siendo nativo y sin etiqueta asociada: se ubica por su opción asociada.
-    const publishedPieceSelect = (page) => drawer(page).locator("select", { has: page.locator('option[value="post-1"]') });
+    // Las piezas vinculadas viven en una lista con acción de desvincular; las libres, en checkboxes.
+    const linkedPieces = (page) => drawer(page).getByRole("list", { name: "Piezas vinculadas" });
+    const pieceCheckbox = (page, title) => drawer(page).getByRole("checkbox", { name: new RegExp(title) });
     const bulkMenuOptions = async (page) => {
       await page.locator("footer").getByRole("button", { name: "Estado", exact: true }).click();
       const options = (await page.getByRole("dialog").getByRole("button").allInnerTexts()).map((text) => text.trim());
@@ -607,7 +643,11 @@ function createBackend(serverModule) {
     assert.equal(await drawer(wf).isVisible(), true, "Escape con el menú abierto cierra solo la lista");
     await closeDrawer(wf);
     await openDrawer(wf, "Guion 03");
-    assert.equal(await publishedPieceSelect(wf).inputValue(), "post-1");
+    assert.match(await linkedPieces(wf).innerText(), /Pieza publicada de prueba/, "la pieza vinculada se lista con su título");
+    assert.match(await linkedPieces(wf).innerText(), /Sin detalle en el catálogo · post-missing/, "un vínculo fuera del catálogo se muestra con un fallback");
+    assert.equal(await drawer(wf).getByRole("button", { name: "Desvincular Pieza fuera del catálogo" }).count(), 1, "el vínculo sin detalle sigue siendo desvinculable");
+    assert.equal(await pieceCheckbox(wf, "Pieza libre").count(), 1, "una pieza libre puede agregarse por selección");
+    assert.equal(await pieceCheckbox(wf, "Pieza de otro guion").count(), 0, "una pieza de otro guion no se ofrece en silencio");
     await closeDrawer(wf);
     assert.equal((await requestsMatching(wf, "PATCH", /\/api\/scripts\//)).length, 0, "abrir y cerrar un guion sin cambios no guarda nada");
 
@@ -717,7 +757,55 @@ function createBackend(serverModule) {
     const afterDeleteStates = await inspectStateMenu(wf);
     assert.deepEqual(afterDeleteStates.checked, [NO_STATE]);
     assert.deepEqual(afterDeleteStates.options, [NO_STATE, "Listo", "Publicado", "En revisión"]);
-    assert.equal(await publishedPieceSelect(wf).inputValue(), "post-1", "la asociación a la pieza se conserva en el cliente");
+    assert.match(await linkedPieces(wf).innerText(), /Pieza publicada de prueba/, "la asociación a la pieza se conserva en el cliente");
+    await shot(wf, "drawer-content-links");
+
+    // Vínculos múltiples: agregar no reemplaza hermanos y quitar afecta solo la pieza elegida.
+    await pieceCheckbox(wf, "Pieza libre").check();
+    await drawer(wf).getByRole("button", { name: "Agregar 1 pieza" }).click();
+    await until(async () => {
+      const ids = scriptsOf("workflow").find((script) => script.id === "g03").sourceContentItemIds;
+      return { ok: ids.includes("post-2") && ids.includes("post-1") && ids.includes("post-missing"), actual: ids, expected: "post-1, post-missing y post-2" };
+    }, "el guion recibe la segunda pieza sin perder las hermanas");
+    await until(async () => {
+      const text = await linkedPieces(wf).innerText();
+      return { ok: /Pieza libre/.test(text), actual: text, expected: "Pieza libre" };
+    }, "la pieza agregada aparece en la lista vinculada");
+    assert.equal(await pieceCheckbox(wf, "Pieza libre").count(), 0, "la pieza agregada deja de ofrecerse como libre");
+    const addAssociation = (await requestsMatching(wf, "PUT", /\/api\/content\/post-2\/script-association$/)).at(-1);
+    assert.deepEqual(addAssociation.body, { scriptId: "g03", expectedCurrentScriptId: null }, "agregar desde Guiones espera que la pieza esté libre");
+
+    // Evidencia de recarga: el servidor fake conserva la pieza agregada junto a las hermanas.
+    await open(wf, "workflow");
+    await openDrawer(wf, "Guion 03");
+    assert.deepEqual(scriptsOf("workflow").find((script) => script.id === "g03").sourceContentItemIds, ["post-1", "post-missing", "post-2"]);
+    const afterAddReload = await linkedPieces(wf).innerText();
+    assert.match(afterAddReload, /Pieza publicada de prueba/);
+    assert.match(afterAddReload, /Sin detalle en el catálogo · post-missing/);
+    assert.match(afterAddReload, /Pieza libre/);
+
+    await drawer(wf).getByRole("button", { name: "Desvincular Pieza libre" }).click();
+    await until(async () => {
+      const ids = scriptsOf("workflow").find((script) => script.id === "g03").sourceContentItemIds;
+      return { ok: !ids.includes("post-2") && ids.includes("post-1") && ids.includes("post-missing"), actual: ids, expected: "post-1 y post-missing" };
+    }, "quitar una pieza conserva las demás");
+    await until(async () => {
+      const text = await linkedPieces(wf).innerText();
+      return { ok: !/Pieza libre/.test(text), actual: text, expected: "sin Pieza libre" };
+    }, "la pieza desvinculada sale de la lista vinculada");
+    assert.equal(await pieceCheckbox(wf, "Pieza libre").count(), 1, "la pieza vuelve a quedar disponible");
+    const removeAssociation = (await requestsMatching(wf, "PUT", /\/api\/content\/post-2\/script-association$/)).at(-1);
+    assert.deepEqual(removeAssociation.body, { scriptId: null, expectedCurrentScriptId: "g03" }, "quitar exige que el vínculo siga siendo este guion");
+
+    // Tras recargar, la pieza quitada no vuelve y las hermanas siguen vinculadas.
+    await open(wf, "workflow");
+    await openDrawer(wf, "Guion 03");
+    assert.deepEqual(scriptsOf("workflow").find((script) => script.id === "g03").sourceContentItemIds, ["post-1", "post-missing"]);
+    const afterRemoveReload = await linkedPieces(wf).innerText();
+    assert.doesNotMatch(afterRemoveReload, /Pieza libre/);
+    assert.match(afterRemoveReload, /Pieza publicada de prueba/);
+    assert.match(afterRemoveReload, /Sin detalle en el catálogo · post-missing/);
+
     await closeDrawer(wf);
     assert.equal((await requestsMatching(wf, "PATCH", /\/api\/scripts\//)).length, 0, "el cliente no guardó guiones por su cuenta al borrar el estado");
 
@@ -796,7 +884,7 @@ function createBackend(serverModule) {
     assert.equal(await drawer(wf).locator("label", { hasText: /^Estado$/ }).count(), 1, "la etiqueta visible «Estado» se mantiene");
     assert.equal(await drawer(wf).locator('[data-slot="select-trigger"]').count(), 1, "el Estado usa el SelectTrigger del sistema");
     assert.equal(await drawer(wf).locator('select[aria-label="Estado"]').count(), 0, "ya no hay un select nativo de Estado");
-    assert.equal(await drawer(wf).locator("select").count(), 2, "solo Estado cambió: «Pieza publicada» y «Creado por» siguen nativos");
+    assert.equal(await drawer(wf).locator("select").count(), 1, "solo «Creado por» sigue siendo un select nativo");
     assert.equal(await wf.getByRole("combobox", { name: "Estado", exact: true }).count(), 1, "nombre accesible «Estado»");
     assert.equal(await shownState(wf), NO_STATE);
 

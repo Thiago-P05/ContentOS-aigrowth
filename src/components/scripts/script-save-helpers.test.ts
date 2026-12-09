@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fingerprintWithSavedAssociation, flushAfterPendingSave } from "./script-save-helpers";
+import { fingerprintWithSavedAssociations, flushAfterPendingSave } from "./script-save-helpers";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -34,11 +34,22 @@ describe("script save coordination", () => {
     expect(flushLatest).not.toHaveBeenCalled();
   });
 
-  it("records only the association, leaving an unsaved attachment dirty", () => {
-    const saved = { sourceContentItemId: null, document: { blocks: ["texto"], images: [] } };
-    const current = { ...saved, sourceContentItemId: "content-1", document: { ...saved.document, images: ["new-image"] } };
-    const fingerprint = fingerprintWithSavedAssociation(JSON.stringify(saved), "content-1");
-    expect(JSON.parse(fingerprint)).toEqual({ ...saved, sourceContentItemId: "content-1" });
+  it("records only the associations, leaving an unsaved attachment dirty", () => {
+    const saved = { sourceContentItemId: null, sourceContentItemIds: [], document: { blocks: ["texto"], images: [] } };
+    const current = {
+      ...saved,
+      sourceContentItemId: null,
+      sourceContentItemIds: ["content-1", "content-2"],
+      document: { ...saved.document, images: ["new-image"] },
+    };
+    const fingerprint = fingerprintWithSavedAssociations(JSON.stringify(saved), current.sourceContentItemIds);
+    expect(JSON.parse(fingerprint)).toEqual({ ...saved, sourceContentItemIds: ["content-1", "content-2"] });
     expect(fingerprint).not.toBe(JSON.stringify(current));
+  });
+
+  it("keeps the singular compatibility alias when exactly one piece is linked", () => {
+    const saved = { sourceContentItemId: null, document: { blocks: ["texto"], images: [] } };
+    const fingerprint = fingerprintWithSavedAssociations(JSON.stringify(saved), ["content-1"]);
+    expect(JSON.parse(fingerprint)).toEqual({ ...saved, sourceContentItemId: "content-1", sourceContentItemIds: ["content-1"] });
   });
 });

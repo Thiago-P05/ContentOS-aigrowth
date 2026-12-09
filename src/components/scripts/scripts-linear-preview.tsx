@@ -5,7 +5,8 @@ import { type PointerEvent as ReactPointerEvent, type ReactNode, startTransition
 import { format as formatCalendarDate } from "date-fns";
 import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
-import { ScriptDrawer } from "@/components/scripts/script-drawer";
+import { contentItemIdsOwnedByOtherScripts, scriptContentItemIds } from "@/components/scripts/script-content-items";
+import { ScriptDrawer, type ScriptDrawerContentItem } from "@/components/scripts/script-drawer";
 import { ScriptPublicationDialog } from "@/components/scripts/script-publication-dialog";
 import type { PendingPublicationAttempts } from "@/components/scripts/script-publication-session";
 import {
@@ -31,7 +32,7 @@ import {
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ScriptStatus, ScriptTargetPlatform, ScriptWorkflowColumn } from "@/lib/scripts";
-import type { ContentLibraryItem, ContentScript, ContentScriptSummary, PlatformConnection } from "@/lib/types";
+import type { ContentScript, ContentScriptSummary, PlatformConnection } from "@/lib/types";
 
 type TableColumn = "title" | "status" | "format" | "platforms" | "accounts" | "creator" | "scheduled" | "updated";
 
@@ -197,7 +198,7 @@ export function ScriptsLinearPreview({
 }: {
   initialScripts: ContentScript[];
   connections: PlatformConnection[];
-  contentItems: ContentLibraryItem[];
+  contentItems: ScriptDrawerContentItem[];
   workflowColumns: ScriptWorkflowColumn[];
 }) {
   const [allScripts, setAllScripts] = useState(initialScripts);
@@ -438,24 +439,27 @@ export function ScriptsLinearPreview({
     });
   };
 
-  const changePublishedContent = async (scriptId: string, nextContentItemId: string | null) => {
+  /**
+   * Cada pieza se asocia con un solo guion; un guion puede tener muchas.
+   * Al agregar se espera que la pieza no tenga guion (`null`) para no pisar
+   * cambios de otro cliente; al quitar se espera este mismo guion.
+   */
+  const changeContentAssociation = async (scriptId: string, contentItemId: string, linked: boolean) => {
     const script = allScripts.find((item) => item.id === scriptId);
     if (!script) throw new Error("No se encontró el guion.");
-    if (script.sourceContentItemId === nextContentItemId) return script;
+    const currentIds = scriptContentItemIds(script);
+    if (linked === currentIds.includes(contentItemId)) return script;
 
-    const contentItemId = nextContentItemId ?? script.sourceContentItemId;
-    if (!contentItemId) return script;
-    const expectedCurrentScriptId = allScripts.find((item) => item.sourceContentItemId === contentItemId)?.id ?? null;
     const payload = await request<{ scripts: ContentScript[] }>(`/api/content/${contentItemId}/script-association`, {
       method: "PUT",
       body: JSON.stringify({
-        scriptId: nextContentItemId ? scriptId : null,
-        expectedCurrentScriptId,
+        scriptId: linked ? scriptId : null,
+        expectedCurrentScriptId: linked ? null : scriptId,
       }),
-    });
+    }, "No se pudo actualizar las piezas del guion.");
     const changedScripts = new Map(payload.scripts.map((item) => [item.id, item]));
     const saved = changedScripts.get(scriptId);
-    if (!saved) throw new Error("No se pudo actualizar la pieza publicada del guion.");
+    if (!saved) throw new Error("No se pudo actualizar las piezas del guion.");
 
     startTransition(() => {
       setAllScripts((current) => current.map((item) => changedScripts.get(item.id) ?? item));
@@ -773,7 +777,7 @@ export function ScriptsLinearPreview({
           </>
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
       </footer>
-      {editingScript ? <ScriptDrawer script={editingScript} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} associatedContentItemIds={allScripts.filter((script) => script.id !== editingScriptId && script.sourceContentItemId).map((script) => script.sourceContentItemId!)} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onChangePublishedContent={changePublishedContent} onDelete={deleteScript} /> : null}
+      {editingScript ? <ScriptDrawer script={editingScript} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} associatedContentItemIds={contentItemIdsOwnedByOtherScripts(allScripts, editingScriptId)} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onChangeContentAssociation={changeContentAssociation} onDelete={deleteScript} /> : null}
       {publishingScript ? <ScriptPublicationDialog key={publishingScript.id} script={publishingScript} connections={connections} pendingAttempts={pendingPublicationAttempts} onClose={() => setPublishingScriptId(null)} onCloseAutoFocus={(event) => { event.preventDefault(); publishOpenerRef.current?.focus(); }} /> : null}
       {isBulkDeleteDialogOpen ? <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm"><section role="alertdialog" aria-modal="true" aria-labelledby="bulk-delete-title" aria-describedby="bulk-delete-description" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl"><p className="ds-label text-destructive">Acción irreversible</p><h2 id="bulk-delete-title" className="mt-2 text-xl font-semibold tracking-[-0.03em] text-foreground">¿Eliminar {selectedScripts.length} guiones?</h2><p id="bulk-delete-description" className="mt-2 text-sm leading-6 text-muted-foreground">Los guiones seleccionados y sus datos se eliminarán de forma permanente.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setIsBulkDeleteDialogOpen(false)} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm font-medium text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50">Cancelar</button><button type="button" onClick={() => void deleteSelectedScripts()} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-[background-color,transform] duration-150 hover:bg-destructive/80 active:scale-[0.96] disabled:opacity-50">{bulkState === "saving" ? "Eliminando..." : "Eliminar"}</button></div></section></div> : null}
     </div>
