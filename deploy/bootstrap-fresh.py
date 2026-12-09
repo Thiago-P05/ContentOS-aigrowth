@@ -31,7 +31,6 @@ order = """
 20260726232921_remove_content_assistant.sql
 20260805212932_add_content_scripts.sql
 20260805231510_link_scripts_content_items.sql
-20260805231959_add_linkedin_script_target.sql
 20260805234442_add_content_item_format.sql
 20260808230935_add_script_assets_storage.sql
 20260904040000_add_sync_execution_lock.sql

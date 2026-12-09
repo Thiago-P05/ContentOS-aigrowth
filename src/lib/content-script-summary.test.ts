@@ -21,7 +21,7 @@ const summaryRow: ContentScriptSummaryRow = {
   target_platforms: ["instagram"],
   target_connection_ids: ["33333333-3333-4333-8333-333333333333"],
   creator_kind: "manual",
-  creator_name: "Thiago",
+  creator_name: "Ana",
   creator_agent_id: null,
   created_at: "2026-03-01T00:00:00.000Z",
   updated_at: "2026-03-02T00:00:00.000Z",

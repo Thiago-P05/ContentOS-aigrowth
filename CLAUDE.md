@@ -1,4 +1,4 @@
-# ContentOS — AI Growth Dashboard
+# ContentOS — Dashboard de contenido
 
 Next.js 16 full-stack dashboard para análisis y gestión de contenido de redes sociales. Incluye sincronización de métricas, agentes automáticos y un MCP remoto que consulta datos y gestiona guiones.
 

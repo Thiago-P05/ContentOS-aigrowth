@@ -1,6 +1,17 @@
-# ContentOS + Supabase en un VPS (fresh, experimental)
+# ContentOS + Supabase en un VPS (fresh, release 0.1.0)
 
 Esta ruta prepara **una instalación nueva**, no actualiza ni migra datos. No la uses sobre una instancia existente. No se ejecutó un despliegue real de esta combinación, ni se probaron restore, login, Storage, OAuth o MCP extremo a extremo: hacé primero el smoke completo en un VPS Linux descartable. No hay garantía de disponibilidad ni de seguridad operativa hasta completar esas pruebas.
+
+## Estado de la release 0.1.0
+
+**Experimental.** El paquete y sus scripts están preparados, pero el stack completo no se ejecutó en un VPS real. En esta release:
+
+- **MCP no está operativo**: faltan OAuth Server, hook de audiencia, JWKS/claves asimétricas, registro privado de clientes y todas las pruebas del flujo. Ver [STATUS.md](STATUS.md).
+- **SMTP no funciona sin configurar un proveedor.** La recuperación de contraseña no tiene pantalla en la app; se prueba por API. Ver la sección [SMTP](#smtp) de esta guía.
+- **Backup y restore no están probados.** La base sola no recupera Storage. Ver [docs/OPERATIONS.md](../../docs/OPERATIONS.md).
+- **No hay ruta de actualización** para una instalación existente ni para cambiar el pin de Supabase. 0.1.0 es fresh-only.
+
+La guía de recorrido completo, requisitos y aceptación está en el [README de la release](../../README.md). Antes de entregar, leé [docs/OWNER-HANDOFF.md](../../docs/OWNER-HANDOFF.md).
 
 ## Requisitos y límites
 
@@ -115,6 +126,34 @@ La app tiene `ALLOWED_USER_ID` canónico y `CONTENTOS_ENABLE_SIGNUP=false`; URL 
 
 La validación de puertos compara la configuración resultante exacta (solo proxy TCP 80/443 y UDP 443); igualmente inspeccioná las publicaciones **reales** del daemon sin volcar variables y comprobá firewall exterior. Compose config no detecta otro proceso/stack que publique puertos. Caddy obtiene TLS cuando ambos DNS y puertos son accesibles; conservá sus volúmenes. El healthcheck `/login` no prueba DB ni integraciones.
 
+## SMTP
+
+La instalación deja SMTP **no funcional** a propósito: `setup.py init` escribe `SMTP_HOST=localhost` y credenciales aleatorias. Sin un proveedor real no se envían invitaciones ni recuperación de contraseña. Configuralo antes de entregar.
+
+1. Editá `$SB/.env` con un editor seguro; el archivo debe seguir en `0600`. Reemplazá:
+
+   ```dotenv
+   SMTP_HOST=smtp.example.com
+   SMTP_PORT=587
+   SMTP_USER=usuario-del-proveedor
+   SMTP_PASS=clave-o-app-password
+   SMTP_ADMIN_EMAIL=no-reply@example.com
+   SMTP_SENDER_NAME=ContentOS
+   ```
+
+   No pongas credenciales reales en el repositorio, tickets, capturas ni historial. `SMTP_ADMIN_EMAIL` debe ser un remitente autorizado por el proveedor.
+
+2. Recreá **solo** `auth` para que lea el entorno. `restart` no vuelve a leer el archivo:
+
+   ```bash
+   "${S[@]}" up -d --force-recreate auth
+   "${S[@]}" logs --tail=50 auth
+   ```
+
+3. Probá `POST /auth/v1/recover` con la anon key leída del `.env`, sin imprimirla ni pasarla por argv. La app no tiene pantalla de recuperación en esta versión. El endpoint devuelve `200` exista o no el usuario; revisá la bandeja y spam. Hay límite de frecuencia (60 s por defecto).
+
+Usá el puerto STARTTLS del proveedor (normalmente 587). La versión de Auth de este stack no configura TLS implícito para 465, y muchos VPS bloquean el puerto 25 saliente. Si el correo no llega, revisá DNS, credenciales, firewall de salida y logs sin volcar secretos. El procedimiento ampliado está en [docs/OPERATIONS.md](../../docs/OPERATIONS.md#smtp).
+
 ## 5. Smoke Linux reproducible (instancia descartable)
 
 En un VPS Linux nuevo con DNS públicos propios y Docker corriendo, seguí **una vez, en orden**, los pasos 1–4 completos; no ejecutes contra datos existentes. Luego comprobá desde fuera: HTTPS de ambos nombres; login con titular y dashboard; signup público y `/auth/v1/admin/*` rechazados; carga y descarga de objeto privado y URL firmada accesible externamente sin hacer público el bucket; puertos reales solo Caddy. Si creás privadamente un segundo usuario solo en esta instancia descartable, verificá que no acceda al área ni a los datos legacy del titular: `ALLOWED_USER_ID` controla la guarda legacy, pero las políticas pueden permitirle tener su propio workspace y no exigen ausencia total de acceso a la app ni a datos propios. Regenerá el SQL en un archivo privado como en el paso 3 (el original fue borrado), y comprobá que su segunda aplicación falle **específicamente** por la guarda `FRESH ONLY`, sin alterar datos; luego borrá el archivo privado. No pruebes publicación real sin autorización explícita. Registrá resultados sin tokens, passwords, URLs firmadas ni respuestas privadas. Este smoke **no se ejecutó aquí**.
@@ -134,10 +173,10 @@ rm -f "$sql" "$err"
 
 ## Backups y recuperación
 
-DB sola no recupera archivos. Con mantenimiento coordinado y escrituras detenidas, respaldá de forma consistente la base completa (incluyendo Auth/Storage y roles según procedimiento PostgreSQL/Supabase), `$SB/volumes/storage` (contenido real), `$SB/.env`, `$BASE/app.env`, `$BASE/owner.uuid`, configuración y revisión exacta; incluí volumen Docker `supabase_db-config` (claves de cifrado PostgreSQL) y volúmenes de Caddy. Cifrá backups fuera del host, restringí acceso y probá restauración aislada, incluyendo login, secretos de cifrado y objetos Storage. Mantené DB y archivos del mismo punto temporal. No copies PGDATA vivo como backup consistente; usá backup PostgreSQL soportado y no restaures sobre producción sin plan. El procedimiento de restore y su compatibilidad aún **no se probaron**.
+DB sola no recupera archivos. Con mantenimiento coordinado y escrituras detenidas, respaldá de forma consistente la base completa (incluyendo Auth/Storage y roles según procedimiento PostgreSQL/Supabase), `$SB/volumes/storage` (contenido real), `$SB/.env`, `$BASE/app.env`, `$BASE/owner.uuid`, configuración y revisión exacta; incluí volumen Docker `supabase_db-config` (claves de cifrado PostgreSQL) y volúmenes de Caddy. Cifrá backups fuera del host, restringí acceso y probá restauración aislada, incluyendo login, secretos de cifrado y objetos Storage. Mantené DB y archivos del mismo punto temporal. No copies PGDATA vivo como backup consistente; usá backup PostgreSQL soportado y no restaures sobre producción sin plan. El procedimiento de restore y su compatibilidad aún **no se probaron**. El runbook operativo, con las advertencias y los pasos de aislamiento, está en [docs/OPERATIONS.md](../../docs/OPERATIONS.md#backup-y-restore).
 
 Para ensayar recuperación en otro host aislado, sin tráfico público ni scheduler: prepará la misma revisión y los mismos binarios/imágenes; restaurá los dos `.env` y `owner.uuid` en las mismas rutas privadas con permisos 0600 y directorio 0700, sin regenerar JWT ni claves de cifrado. Restaurá el backup PostgreSQL con el método compatible con el formato elegido, incluyendo roles y esquemas; restaurá también `supabase_db-config` y el árbol `volumes/storage` correspondiente al mismo corte, preservando propiedad y permisos de archivos. Restaurá los volúmenes de Caddy si conservás sus dominios. Reconfigurá DNS y redes solo después de verificar la instalación aislada y proteger secretos; no ejecutes `bootstrap-fresh.py` ni la creación del titular sobre esa base restaurada. Verificá login, descifrado, DB y descarga de objetos antes de habilitar tráfico/tick. El comando exacto de restore depende del tipo de backup elegido y no está validado aquí.
 
 ## MCP opcional — no listo
 
-No prometemos MCP operativo. Ver [STATUS.md](STATUS.md) y [MCP.md](../../MCP.md): faltan OAuth Server en Auth, hook de audiencia, llaves asimétricas/JWKS para OIDC, registro privado de clientes y pruebas de discovery, PKCE, consentimiento, refresh y audiencia. Caddy bloquea registro dinámico y Admin. No habilites esas rutas públicas como atajo.
+No prometemos MCP operativo en 0.1.0. Ver [STATUS.md](STATUS.md) y [MCP.md](../../MCP.md): faltan OAuth Server en Auth, hook de audiencia, llaves asimétricas/JWKS para OIDC, registro privado de clientes y pruebas de discovery, PKCE, consentimiento, refresh y audiencia. Caddy bloquea registro dinámico y Admin. No habilites esas rutas públicas como atajo ni presentes el endpoint como disponible.

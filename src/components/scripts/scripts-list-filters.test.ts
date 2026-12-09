@@ -40,7 +40,6 @@ describe("scripts platform filter options", () => {
       ["instagram", "Instagram"],
       ["tiktok", "TikTok"],
       ["youtube", "YouTube"],
-      ["linkedin", "LinkedIn"],
       ["none", "Sin red"],
     ]);
   });
@@ -48,10 +47,10 @@ describe("scripts platform filter options", () => {
 
 describe("scriptMatchesPlatformFilter", () => {
   it("matches a multi-network script when any of its networks is chosen", () => {
-    const multi = script("multi", { targetPlatforms: ["instagram", "linkedin"] });
+    const multi = script("multi", { targetPlatforms: ["instagram", "tiktok"] });
     expect(scriptMatchesPlatformFilter(multi, "instagram")).toBe(true);
-    expect(scriptMatchesPlatformFilter(multi, "linkedin")).toBe(true);
-    expect(scriptMatchesPlatformFilter(multi, "tiktok")).toBe(false);
+    expect(scriptMatchesPlatformFilter(multi, "tiktok")).toBe(true);
+    expect(scriptMatchesPlatformFilter(multi, "youtube")).toBe(false);
     expect(scriptMatchesPlatformFilter(multi, "none")).toBe(false);
     expect(scriptMatchesPlatformFilter(multi, "all")).toBe(true);
   });
@@ -70,7 +69,7 @@ describe("scriptMatchesPlatformFilter", () => {
 describe("filterScripts", () => {
   const scripts = [
     script("ig-reel", { title: "Reel de lanzamiento", workflowColumnId: "ready", format: "Reel", targetPlatforms: ["instagram"], targetConnectionIds: ["ig-1"] }),
-    script("multi", { title: "Idea multired", workflowColumnId: "ready", format: "Reel", targetPlatforms: ["instagram", "tiktok", "linkedin"], targetConnectionIds: ["ig-1", "tt-1"], creatorName: "Ana" }),
+    script("multi", { title: "Idea multired", workflowColumnId: "ready", format: "Reel", targetPlatforms: ["instagram", "tiktok"], targetConnectionIds: ["ig-1", "tt-1"], creatorName: "Ana" }),
     script("yt", { title: "Tutorial largo", workflowColumnId: "draft", format: "Entrevista", targetPlatforms: ["youtube"], targetConnectionIds: ["yt-1"] }),
     script("loose", { title: "Sin destino", workflowColumnId: "draft", format: "Reel" }),
   ];
@@ -82,7 +81,6 @@ describe("filterScripts", () => {
   it("filters by network including multi-network scripts", () => {
     expect(ids(filterScripts(scripts, { ...noFilters, platform: "instagram" }))).toEqual(["ig-reel", "multi"]);
     expect(ids(filterScripts(scripts, { ...noFilters, platform: "tiktok" }))).toEqual(["multi"]);
-    expect(ids(filterScripts(scripts, { ...noFilters, platform: "linkedin" }))).toEqual(["multi"]);
     expect(ids(filterScripts(scripts, { ...noFilters, platform: "youtube" }))).toEqual(["yt"]);
     expect(ids(filterScripts(scripts, { ...noFilters, platform: "none" }))).toEqual(["loose"]);
   });

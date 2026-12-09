@@ -52,14 +52,6 @@ function YouTubeIcon() {
   );
 }
 
-function LinkedInIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5">
-      <path d="M3.1 6.25h2.1v6.65H3.1V6.25Zm1.05-3.15a1.22 1.22 0 1 1 0 2.44 1.22 1.22 0 0 1 0-2.44ZM6.52 6.25h2.02v.9c.42-.67 1.17-1.12 2.14-1.12 2.15 0 2.55 1.41 2.55 3.25v3.62h-2.1V9.7c0-.76-.02-1.74-1.06-1.74-1.07 0-1.23.83-1.23 1.68v3.26H6.72V6.25h-.2Z" fill="currentColor" />
-    </svg>
-  );
-}
-
 export function PlatformIcon({
   platform,
   className,
@@ -73,7 +65,6 @@ export function PlatformIcon({
       {platform === "instagram" ? <InstagramIcon /> : null}
       {platform === "tiktok" ? <TikTokIcon /> : null}
       {platform === "youtube" ? <YouTubeIcon /> : null}
-      {platform === "linkedin" ? <LinkedInIcon /> : null}
     </span>
   );
 }

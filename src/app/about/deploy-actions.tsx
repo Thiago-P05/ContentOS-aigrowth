@@ -4,19 +4,44 @@ import { Check, Copy, Server } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 
-const REPOSITORY_URL = "https://github.com/Thiago-P05/ContentOS-aigrowth";
-const VPS_GUIDE_URL = `${REPOSITORY_URL}#desplegar-en-un-vps`;
-const VERCEL_URL = `https://vercel.com/new/clone?repository-url=${encodeURIComponent(REPOSITORY_URL)}`;
+const REPOSITORY_PATH = /^\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9][A-Za-z0-9._-]{0,99}?)(?:\.git)?\/?$/;
 
-// Two separate blocks on purpose: nothing can be pasted through to `docker compose`
-// without stopping at the manual configuration in between.
-const PREPARE_COMMANDS = [
-  `git clone ${REPOSITORY_URL}.git`,
-  "cd ContentOS-aigrowth",
-  "cp .env.example .env",
-  "chmod 600 .env",
-].join("\n");
-const START_COMMANDS = ["docker compose up -d --build", "docker compose ps"].join("\n");
+type Repository = {
+  url: string;
+  name: string;
+};
+
+function parseRepository(value: string | undefined): Repository | null {
+  const normalized = value?.trim();
+  if (!normalized) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    return null;
+  }
+
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname !== "github.com" ||
+    parsed.port ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    return null;
+  }
+
+  const match = REPOSITORY_PATH.exec(parsed.pathname);
+  if (!match) return null;
+
+  const name = match[2].replace(/\.git$/, "");
+  if (!name || name === "." || name === "..") return null;
+
+  return { url: `https://github.com/${match[1]}/${name}`, name };
+}
 
 // The shared Button only draws a faint ring; this keeps focus obvious in both themes.
 const FOCUS_CLASS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid";
@@ -26,12 +51,27 @@ export function DeployActions() {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const repository = parseRepository(process.env.NEXT_PUBLIC_REPOSITORY_URL);
 
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || !open) return;
     setOpen(false);
     toggle.current?.focus();
   };
+
+  if (!repository) return null;
+
+  const vercelUrl = `https://vercel.com/new/clone?repository-url=${encodeURIComponent(repository.url)}`;
+  const vpsGuideUrl = repository.url;
+  // Two separate blocks on purpose: nothing can be pasted through to `docker compose`
+  // without stopping at the manual configuration in between.
+  const prepareCommands = [
+    `git clone ${repository.url}.git`,
+    `cd ${repository.name}`,
+    "cp .env.example .env",
+    "chmod 600 .env",
+  ].join("\n");
+  const startCommands = ["docker compose up -d --build", "docker compose ps"].join("\n");
 
   return (
     <div onKeyDown={closeOnEscape}>
@@ -48,7 +88,7 @@ export function DeployActions() {
           deploy in VPS
         </Button>
         <Button asChild variant="outline" className={CTA_CLASS}>
-          <a href={VERCEL_URL} target="_blank" rel="noopener noreferrer">
+          <a href={vercelUrl} target="_blank" rel="noopener noreferrer">
             <svg viewBox="0 0 16 16" className="size-3!" fill="currentColor" aria-hidden="true">
               <path d="M8 1 16 15H0z" />
             </svg>
@@ -73,7 +113,7 @@ export function DeployActions() {
         <ol className="mt-5 space-y-6">
           <li>
             <Step number="1" title="Cloná el repositorio y creá tu .env" />
-            <CommandBlock name="preparación" commands={PREPARE_COMMANDS} />
+            <CommandBlock name="preparación" commands={prepareCommands} />
           </li>
           <li>
             <Step number="2" title="Configurá a mano antes de seguir" />
@@ -89,11 +129,11 @@ export function DeployActions() {
           </li>
           <li>
             <Step number="3" title="Construí y levantá los servicios" />
-            <CommandBlock name="arranque" commands={START_COMMANDS} />
+            <CommandBlock name="arranque" commands={startCommands} />
           </li>
         </ol>
         <p className="mt-6 border-t border-line pt-4 text-body text-muted-foreground">
-          <a href={VPS_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4">
+          <a href={vpsGuideUrl} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4">
             Guía completa en el README<span className="sr-only"> (se abre en una pestaña nueva)</span>
           </a>
           . Si GitHub responde 404, tu cuenta todavía no tiene acceso al repositorio.
