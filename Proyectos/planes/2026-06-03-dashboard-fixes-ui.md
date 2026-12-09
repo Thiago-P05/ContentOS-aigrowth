@@ -25,15 +25,15 @@ El guard `if (next.follows < 0) next.follows = null` existe en el código local 
 
 ### Bug 2 — Views por Cuenta incorrecto al filtrar por conexión
 
-**Root cause identificado:** `connectionViewTotals` se calcula desde `dailyInsightRows` (línea 1743), que ya está filtrado por `selectedConnectionId`. Cuando el usuario elige "thiagoperez.ia", `dailyInsightRows` solo tiene las filas de esa cuenta → `thiago.stefanoo` no tiene filas → aparece con 1 view (fallback).
+**Root cause identificado:** `connectionViewTotals` se calcula desde `dailyInsightRows` (línea 1743), que ya está filtrado por `selectedConnectionId`. Cuando el usuario elige "cuenta-a", `dailyInsightRows` solo tiene las filas de esa cuenta → `cuenta-b` no tiene filas → aparece con 1 view (fallback).
 
 `connectionViewTotals` debe mostrar SIEMPRE el breakdown de todas las cuentas para el período, independientemente de la cuenta seleccionada en el filtro.
 
 ### Bug 3 — Alcance y Engagement null para cuentas específicas
 
-**Root cause:** Mismo que Bug 2. `allDailyInsightRows` filtrado por `selectedConnectionId` excluye las filas de la otra cuenta. Si `thiago.stefanoo` no tiene daily insights para el período actual (o tiene pocos), sus métricas aparecen como `—`.
+**Root cause:** Mismo que Bug 2. `allDailyInsightRows` filtrado por `selectedConnectionId` excluye las filas de la otra cuenta. Si `cuenta-b` no tiene daily insights para el período actual (o tiene pocos), sus métricas aparecen como `—`.
 
-Adicionalmente, `thiago.stefanoo` puede tener daily insights sincronizados en la DB pero fuera del rango de fechas que muestra el dashboard (ej: sincronizados en fecha equivocada o con `insight_date` en formato incorrecto).
+Adicionalmente, `cuenta-b` puede tener daily insights sincronizados en la DB pero fuera del rango de fechas que muestra el dashboard (ej: sincronizados en fecha equivocada o con `insight_date` en formato incorrecto).
 
 ### Bug 4 — Sync button texto en negro
 
@@ -49,7 +49,7 @@ Adicionalmente, `thiago.stefanoo` puede tener daily insights sincronizados en la
 
 1. **Investigar `follows_and_unfollows`** en DB → decidir si el fix es en el sync o en el fallback de cálculo
 2. **`connectionViewTotals`** — calcular desde `allDailyInsightRowsAllConnections` (fetch sin filtro de conexión)  
-3. **Alcance/Engagement** — investigar qué datos tiene `thiago.stefanoo` en DB para el período actual
+3. **Alcance/Engagement** — investigar qué datos tiene `cuenta-b` en DB para el período actual
 4. **Sync button** — cambiar `text-secondary` → `text-foreground`
 5. **SegmentedSelector** — cambiar estado activo a `bg-surface-elevated` con `text-foreground`
 6. **Followers guard** — verificar deploy, agregar log de diagnóstico temporal
@@ -102,13 +102,13 @@ if (range !== "all") {
 
 ---
 
-### Paso 4: Investigar datos de `thiago.stefanoo` para el período
+### Paso 4: Investigar datos de `cuenta-b` para el período
 
 **Acciones:**
-- En Supabase, verificar en `platform_daily_insights` que existan filas con `connection_id = [id de thiago.stefanoo]` y `insight_date` entre 2026-05-03 y 2026-06-01
+- En Supabase, verificar en `platform_daily_insights` que existan filas con `connection_id = [id de cuenta-b]` y `insight_date` entre 2026-05-03 y 2026-06-01
 - Si no hay filas: el sync no guardó datos. Ejecutar sync manual y verificar logs
 - Si hay filas pero `reach = null` o `views = null`: el sync guarda filas vacías → investigar por qué las columnas específicas son null
-- Revisar los logs del sync en Vercel después de un sync manual de `thiago.stefanoo`
+- Revisar los logs del sync en Vercel después de un sync manual de `cuenta-b`
 
 ---
 
@@ -146,9 +146,9 @@ isActive
 - [ ] Ver logs de Vercel → `row.follows` tiene datos no-null después del sync
 - [ ] "Seguidores del período" muestra `—` cuando no hay datos de `follows_and_unfollows`
 - [ ] "Views por Cuenta" muestra valores correctos independientemente de qué cuenta esté seleccionada en el filtro
-- [ ] Al seleccionar "thiago.stefanoo", Alcance y Engagement muestran sus datos reales (no `—`)
+- [ ] Al seleccionar "cuenta-b", Alcance y Engagement muestran sus datos reales (no `—`)
 - [ ] Texto de confirmación del sync aparece en blanco
-- [ ] Los selectores activos (30 Dias, Instagram, thiagoperez.ia) se distinguen visualmente del resto
+- [ ] Los selectores activos (30 Dias, Instagram, cuenta-a) se distinguen visualmente del resto
 
 ---
 

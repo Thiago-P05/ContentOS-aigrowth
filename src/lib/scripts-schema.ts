@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-const platformSchema = z.enum(["instagram", "tiktok", "youtube", "linkedin"]);
+const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
 const blockSchema = z.object({
   id: z.string().trim().min(1).max(100),
   type: z.enum(["paragraph", "heading", "bullet", "numbered", "quote"]),

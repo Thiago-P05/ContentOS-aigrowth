@@ -17,7 +17,7 @@ const NO_STATE = "Sin estado";
 const KEEPS_SCRIPTS = "Los guiones de este estado no se eliminan: pasarán a «Sin estado».";
 const src = path.resolve(__dirname, "../../");
 const shared = { bundle: true, write: false, alias: { "@": src }, define: { "process.env.NODE_ENV": '"development"' } };
-const ALL = ["Reel de lanzamiento", "Idea multired", "Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"];
+const ALL = ["Reel de lanzamiento", "Idea multired", "Baile corto", "Tutorial largo", "Sin destino"];
 const TEN = Array.from({ length: 10 }, (_, index) => `Guion ${String(index + 1).padStart(2, "0")}`);
 
 async function compileCss() {
@@ -328,7 +328,7 @@ function createBackend(serverModule) {
     assert.equal(await managerTrigger(page).count(), 1, "el gestor de estados está disponible también en Tabla");
     await page.locator("section").first().getByRole("button", { name: /^Red social/ }).click();
     const options = await page.getByRole("dialog").getByRole("button").allInnerTexts();
-    assert.deepEqual(options.map((text) => text.trim()), ["Todas", "Instagram", "TikTok", "YouTube", "LinkedIn", "Sin red"]);
+    assert.deepEqual(options.map((text) => text.trim()), ["Todas", "Instagram", "TikTok", "YouTube", "Sin red"]);
     assert.equal(await page.getByRole("dialog").getByRole("button", { name: "Todas", exact: true }).getAttribute("aria-pressed"), "true");
     await shot(page, "table-red-social-open");
     await page.keyboard.press("Escape");
@@ -343,8 +343,6 @@ function createBackend(serverModule) {
     await expectTable(page, ["Idea multired", "Baile corto"], "TikTok incluye multired");
     await chooseFilter(page, "Red social", "YouTube");
     await expectTable(page, ["Tutorial largo"], "YouTube");
-    await chooseFilter(page, "Red social", "LinkedIn");
-    await expectTable(page, ["Idea multired", "Post de LinkedIn"], "LinkedIn incluye multired");
     await chooseFilter(page, "Red social", "Sin red");
     await expectTable(page, ["Sin destino"], "Sin red");
     await chooseFilter(page, "Red social", "Todas");
@@ -376,14 +374,15 @@ function createBackend(serverModule) {
     await expectView(page, "Kanban", "cambio a Kanban");
     assert.deepEqual(await viewKeyWrites(page), [[VIEW_KEY, "kanban"]], "elegir Kanban guarda la preferencia");
     assert.equal(await stored(page), "kanban");
-    await expectKanban(page, { Ideas: ["Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"], Listo: ["Reel de lanzamiento", "Idea multired"], Publicado: [] }, "Kanban sin filtros");
+    await expectKanban(page, { Ideas: ["Baile corto", "Tutorial largo", "Sin destino"], Listo: ["Reel de lanzamiento", "Idea multired"], Publicado: [] }, "Kanban sin filtros");
     assert.equal(await kanbanSection(page, "none").getByRole("button", { name: /Ocultar columna/ }).count(), 0, "«Sin estado» no se puede ocultar");
     await chooseFilter(page, "Red social", "Instagram");
     await expectKanban(page, { Ideas: [], Listo: ["Reel de lanzamiento", "Idea multired"], Publicado: [] }, "Kanban Instagram");
-    await chooseFilter(page, "Red social", "LinkedIn");
-    await expectKanban(page, { Ideas: ["Post de LinkedIn"], Listo: ["Idea multired"], Publicado: [] }, "Kanban LinkedIn incluye multired");
+    await chooseFilter(page, "Red social", "YouTube");
+    await expectKanban(page, { Ideas: ["Tutorial largo"], Listo: [], Publicado: [] }, "Kanban YouTube");
+    await chooseFilter(page, "Red social", "Instagram");
     await page.getByPlaceholder("Buscar guiones").fill("multired");
-    await expectKanban(page, { Ideas: [], Listo: ["Idea multired"], Publicado: [] }, "Kanban LinkedIn + búsqueda");
+    await expectKanban(page, { Ideas: [], Listo: ["Idea multired"], Publicado: [] }, "Kanban Instagram + búsqueda");
     await page.getByPlaceholder("Buscar guiones").fill("");
     await chooseFilter(page, "Red social", "TikTok");
     await chooseFilter(page, "Estado", "Ideas");
@@ -405,7 +404,7 @@ function createBackend(serverModule) {
     assert.deepEqual(await page.evaluate(() => window.recoverableErrors), [], "sin errores de hidratación con Kanban guardado");
     assert.deepEqual(await viewKeyWrites(page), [], "recargar no debe sobrescribir la preferencia");
     assert.equal(await stored(page), "kanban");
-    await expectKanban(page, { Ideas: ["Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"], Listo: ["Reel de lanzamiento", "Idea multired"], Publicado: [] }, "contenido Kanban tras recargar");
+    await expectKanban(page, { Ideas: ["Baile corto", "Tutorial largo", "Sin destino"], Listo: ["Reel de lanzamiento", "Idea multired"], Publicado: [] }, "contenido Kanban tras recargar");
     await page.evaluate((key) => window.localStorage.setItem(key, "grid"), VIEW_KEY);
     await open(page);
     await expectView(page, "Tabla", "valor guardado inválido cae a Tabla");
@@ -434,7 +433,7 @@ function createBackend(serverModule) {
       observer.disconnect();
       return { away, insertedTable: inserted.has("table"), insertedKanban: inserted.has("kanban"), cards: document.querySelectorAll("button[draggable]").length };
     });
-    assert.deepEqual(remount, { away: false, insertedTable: false, insertedKanban: true, cards: 6 }, "al reabrir Guiones nunca se monta la tabla: el primer render ya es Kanban");
+    assert.deepEqual(remount, { away: false, insertedTable: false, insertedKanban: true, cards: 5 }, "al reabrir Guiones nunca se monta la tabla: el primer render ya es Kanban");
     await page.getByRole("button", { name: "Tabla" }).click();
     await expectView(page, "Tabla", "cambio a Tabla");
     assert.equal(await stored(page), "table");
@@ -474,7 +473,7 @@ function createBackend(serverModule) {
     assert.equal(bulk.length, 1);
     assert.deepEqual(bulk[0].body, { action: "delete", ids: ["multi"] }, "solo se elimina lo visible y seleccionado");
     await chooseFilter(page, "Red social", "Todas");
-    await expectTable(page, ["Reel de lanzamiento", "Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"], "el guion oculto seleccionado sigue existiendo");
+    await expectTable(page, ["Reel de lanzamiento", "Baile corto", "Tutorial largo", "Sin destino"], "el guion oculto seleccionado sigue existiendo");
     await page.getByRole("button", { name: "Kanban" }).click();
     await expectView(page, "Kanban", "Kanban guardado al terminar");
 
@@ -513,7 +512,7 @@ function createBackend(serverModule) {
     await blockedPage.getByRole("button", { name: "Volver a Guiones" }).click();
     await expectView(blockedPage, "Kanban", "la elección sobrevive a reabrir en memoria");
     await blockedPage.getByRole("button", { name: "Ocultar columna Listo" }).click();
-    await expectKanban(blockedPage, { Ideas: ["Baile corto", "Tutorial largo", "Post de LinkedIn", "Sin destino"], Publicado: [] }, "ocultar columna con storage bloqueado");
+    await expectKanban(blockedPage, { Ideas: ["Baile corto", "Tutorial largo", "Sin destino"], Publicado: [] }, "ocultar columna con storage bloqueado");
     await blocked.close();
     }
 

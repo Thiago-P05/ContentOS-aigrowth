@@ -1,11 +1,9 @@
 import type { PlatformConnection } from "@/lib/types";
 
-export const DEFAULT_INSTAGRAM_USERNAME = "thiagoperez.ia";
-
 export function resolvePreferredConnectionId(
   availableConnections: PlatformConnection[],
   requestedConnectionId?: string | null,
-  preferredUsername = DEFAULT_INSTAGRAM_USERNAME,
+  preferredUsername?: string | null,
 ) {
   if (requestedConnectionId === "all") {
     return "all";
@@ -18,15 +16,17 @@ export function resolvePreferredConnectionId(
     return requestedConnectionId;
   }
 
-  const normalizedPreferred = preferredUsername.trim().toLowerCase();
-  const preferredConnection = availableConnections.find(
-    (connection) =>
-      typeof connection.accountUsername === "string" &&
-      connection.accountUsername.trim().toLowerCase() === normalizedPreferred,
-  );
+  const normalizedPreferred = preferredUsername?.trim().toLowerCase();
+  if (normalizedPreferred) {
+    const preferredConnection = availableConnections.find(
+      (connection) =>
+        typeof connection.accountUsername === "string" &&
+        connection.accountUsername.trim().toLowerCase() === normalizedPreferred,
+    );
 
-  if (preferredConnection) {
-    return preferredConnection.id;
+    if (preferredConnection) {
+      return preferredConnection.id;
+    }
   }
 
   return availableConnections[0]?.id ?? null;

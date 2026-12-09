@@ -46,6 +46,11 @@ const cspReportOnly = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
+  serverExternalPackages: ["@modelcontextprotocol/server"],
+  experimental: {
+    optimizePackageImports: ["lucide-react", "recharts", "radix-ui", "date-fns"],
+  },
   turbopack: {
     root: projectRoot,
   },

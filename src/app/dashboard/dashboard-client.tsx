@@ -138,7 +138,6 @@ export function DashboardClient({
 
   const platformOptions = [
     ...PLATFORM_OPTIONS.filter((o) => o.value !== "all").map((o) => ({ label: o.label, value: o.value })),
-    { label: "LinkedIn", value: "linkedin", disabled: true },
   ];
 
   // Account options for the active platform — only shown when multiple connections exist

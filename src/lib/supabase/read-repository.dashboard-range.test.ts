@@ -345,7 +345,7 @@ function comment(partial: {
 
 function loadStandardFixture() {
   state.connections = [
-    connection("ig-1", "instagram", "thiagoperez.ia"),
+    connection("ig-1", "instagram", "cuenta-a"),
     connection("ig-2", "instagram", "other.account"),
     connection("tt-1", "tiktok", "tiktoker"),
   ];

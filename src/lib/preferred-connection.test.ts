@@ -25,28 +25,42 @@ function buildConnection(
 describe("preferred connection", () => {
   it("prioriza una connection valida pedida en URL", () => {
     const connections = [
-      buildConnection("one", "thiagoperez.ia"),
-      buildConnection("two", "otra-cuenta"),
+      buildConnection("one", "cuenta-a"),
+      buildConnection("two", "cuenta-b"),
     ];
 
     expect(resolvePreferredConnectionId(connections, "two")).toBe("two");
   });
 
-  it("usa thiagoperez.ia por defecto si no hay seleccion explicita", () => {
+  it("usa la primera conexion disponible si no hay preferencia explicita", () => {
     const connections = [
-      buildConnection("one", "otra-cuenta"),
-      buildConnection("two", "thiagoperez.ia"),
-    ];
-
-    expect(resolvePreferredConnectionId(connections, null)).toBe("two");
-  });
-
-  it("usa la primera cuenta disponible cuando no existe la preferida", () => {
-    const connections = [
-      buildConnection("one", "otra-cuenta"),
-      buildConnection("two", "segunda"),
+      buildConnection("one", "cuenta-a"),
+      buildConnection("two", "cuenta-b"),
     ];
 
     expect(resolvePreferredConnectionId(connections, null)).toBe("one");
+  });
+
+  it("respeta preferredUsername cuando se pasa un valor no vacio", () => {
+    const connections = [
+      buildConnection("one", "cuenta-a"),
+      buildConnection("two", "cuenta-b"),
+    ];
+
+    expect(resolvePreferredConnectionId(connections, null, " Cuenta-B ")).toBe("two");
+  });
+
+  it("vuelve a la primera conexion si la preferida no existe", () => {
+    const connections = [
+      buildConnection("one", "cuenta-a"),
+      buildConnection("two", "cuenta-b"),
+    ];
+
+    expect(resolvePreferredConnectionId(connections, null, "cuenta-c")).toBe("one");
+    expect(resolvePreferredConnectionId(connections, null, "   ")).toBe("one");
+  });
+
+  it("devuelve null si no hay conexiones", () => {
+    expect(resolvePreferredConnectionId([], null)).toBeNull();
   });
 });

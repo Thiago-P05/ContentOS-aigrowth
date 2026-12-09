@@ -12,7 +12,6 @@ export const SCRIPT_PLATFORM_LABELS: Record<ScriptTargetPlatform, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
   youtube: "YouTube",
-  linkedin: "LinkedIn",
 };
 
 export const SCRIPT_PLATFORMS = Object.keys(SCRIPT_PLATFORM_LABELS) as ScriptTargetPlatform[];

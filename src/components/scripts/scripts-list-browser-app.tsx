@@ -62,13 +62,12 @@ function defaultState(): FixtureState {
     ],
     connections,
     contentItems: [],
-    // Orden por "Actualizados" (más reciente primero): ig-reel, multi, tt-solo, yt, li, loose.
+    // Orden por "Actualizados" (más reciente primero): ig-reel, multi, tt-solo, yt, loose.
     scripts: [
       script("ig-reel", "Reel de lanzamiento", "ready", "Reel", ["instagram"], ["ig-1"], "2026-11-20T10:00:00.000Z"),
-      script("multi", "Idea multired", "ready", "Reel", ["instagram", "tiktok", "linkedin"], ["ig-1", "tt-1"], "2026-11-19T10:00:00.000Z", "Ana"),
+      script("multi", "Idea multired", "ready", "Reel", ["instagram", "tiktok"], ["ig-1", "tt-1"], "2026-11-19T10:00:00.000Z", "Ana"),
       script("tt-solo", "Baile corto", "ideas", "Reel", ["tiktok"], ["tt-1"], "2026-11-18T10:00:00.000Z"),
       script("yt", "Tutorial largo", "ideas", "Entrevista", ["youtube"], ["yt-1"], "2026-11-17T10:00:00.000Z"),
-      script("li", "Post de LinkedIn", "ideas", "Texto", ["linkedin"], [], "2026-11-16T10:00:00.000Z"),
       script("loose", "Sin destino", "ideas", "Reel", [], [], "2026-11-15T10:00:00.000Z"),
     ],
   };

@@ -366,24 +366,20 @@ function ScriptDrawerContent({
 
               <span className="text-muted-foreground">Redes destino</span>
               <div className="flex flex-wrap gap-2">
-                {(["instagram", "tiktok", "youtube", "linkedin"] as const).map((platform) => {
+                {(["instagram", "tiktok", "youtube"] as const).map((platform) => {
                   const checked = draft.targetPlatforms.includes(platform);
                   const idleClass = platform === "youtube"
                     ? "border-red-400/50 bg-background text-red-600 hover:bg-red-500/10 dark:text-red-300"
-                    : platform === "linkedin"
-                      ? "border-blue-400/50 bg-background text-blue-600 hover:bg-blue-500/10 dark:text-blue-300"
-                      : platform === "instagram"
-                        ? "border-fuchsia-400/45 bg-background text-fuchsia-700 hover:bg-fuchsia-500/10 dark:text-fuchsia-300"
-                        : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground";
+                    : platform === "instagram"
+                      ? "border-fuchsia-400/45 bg-background text-fuchsia-700 hover:bg-fuchsia-500/10 dark:text-fuchsia-300"
+                      : "border-border bg-background text-muted-foreground hover:border-line-strong hover:text-foreground";
                   const selectedClass = platform === "instagram"
                     ? "border-fuchsia-500/45 bg-[linear-gradient(135deg,#f58529,#dd2a7b_46%,#8134af)] text-white shadow-[0_8px_22px_-10px_rgba(221,42,123,.95)]"
                     : platform === "tiktok"
                       ? "border-slate-950 bg-[linear-gradient(135deg,#111827,#020617)] text-white shadow-[0_8px_22px_-10px_rgba(15,23,42,.95)]"
                     : platform === "youtube"
                       ? "border-red-500/50 bg-[linear-gradient(135deg,#ff3131,#d60000)] text-white shadow-[0_8px_22px_-10px_rgba(220,0,0,.9)]"
-                    : platform === "linkedin"
-                        ? "border-blue-500/50 bg-[linear-gradient(135deg,#0a66c2,#004182)] text-white shadow-[0_8px_22px_-10px_rgba(10,102,194,.9)]"
-                        : "border-line-strong bg-surface-elevated text-foreground";
+                      : "border-line-strong bg-surface-elevated text-foreground";
                   return (
                     <label key={platform} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-all ${checked ? selectedClass : idleClass}`}>
                       <input type="checkbox" checked={checked} onChange={() => togglePlatform(platform)} className="sr-only" />

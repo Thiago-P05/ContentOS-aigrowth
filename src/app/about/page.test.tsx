@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AboutPage from "./page";
 import { parseYouTubeId } from "./youtube";
 
+const REPOSITORY_URL = "https://github.com/example/contentos";
+
 const render = () => renderToStaticMarkup(<AboutPage />);
+
+const stubRepository = (value = REPOSITORY_URL) => {
+  vi.stubEnv("NEXT_PUBLIC_REPOSITORY_URL", value);
+};
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -38,18 +44,20 @@ describe("/about", () => {
   });
 
   it("puts both deploy options ahead of the video slot", () => {
+    stubRepository();
     const html = render();
 
     expect(html).toContain("deploy in VPS");
     expect(html).toContain("Deploy in Vercel");
     expect(html).toContain(
-      'href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FThiago-P05%2FContentOS-aigrowth"',
+      'href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fexample%2Fcontentos"',
     );
     expect(html.indexOf("deploy in VPS")).toBeLessThan(html.indexOf('data-slot="video-empty"'));
     expect(html.indexOf("Deploy in Vercel")).toBeLessThan(html.indexOf('data-slot="video-empty"'));
   });
 
   it("keeps the VPS steps closed, with manual configuration between the two command blocks", () => {
+    stubRepository();
     const html = render();
 
     expect(html).toContain('aria-expanded="false"');
@@ -57,8 +65,45 @@ describe("/about", () => {
     const order = ["cp .env.example .env", "Configurá a mano", "docker compose up -d --build"].map((text) => html.indexOf(text));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain('href="https://github.com/Thiago-P05/ContentOS-aigrowth#desplegar-en-un-vps"');
+    expect(html).toContain('href="https://github.com/example/contentos"');
+    expect(html).toContain("git clone https://github.com/example/contentos.git");
+    expect(html).toContain("cd contentos");
     expect(html).not.toMatch(/curl|\| *(ba)?sh\b/);
+  });
+
+  it("normalizes a .git repository URL", () => {
+    stubRepository("https://github.com/example/contentos.git");
+    const html = render();
+
+    expect(html).toContain('href="https://github.com/example/contentos"');
+    expect(html).toContain(
+      'repository-url=https%3A%2F%2Fgithub.com%2Fexample%2Fcontentos"',
+    );
+    expect(html).not.toContain("contentos.git.git");
+  });
+
+  it("hides deploy actions when the repository URL is empty", () => {
+    stubRepository("");
+    const html = render();
+
+    expect(html).not.toContain("deploy in VPS");
+    expect(html).not.toContain("Deploy in Vercel");
+    expect(html).not.toContain("github.com");
+  });
+
+  it.each([
+    "http://github.com/example/contentos",
+    "https://github.com/example",
+    "https://github.com/example/contentos?ref=main",
+    "https://gitlab.com/example/contentos",
+    "https://user:pass@github.com/example/contentos",
+    "https://github.com/example/contentos/extra",
+  ])("hides deploy actions for invalid repository URL %j", (value) => {
+    stubRepository(value);
+    const html = render();
+
+    expect(html).not.toContain("deploy in VPS");
+    expect(html).not.toContain("Deploy in Vercel");
   });
 
   it("lists the five features", () => {

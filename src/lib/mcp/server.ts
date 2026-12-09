@@ -22,7 +22,7 @@ const platformSchema = z.enum(["instagram", "tiktok", "youtube"]);
 const platformFilterSchema = z.union([platformSchema, z.literal("all")]);
 const dashboardRangeSchema = z.enum(["day", "week", "month", "quarter", "year", "all", "last30", "last60", "last90"]);
 const scriptStatusSchema = z.enum(SCRIPT_STATUSES);
-const scriptTargetPlatformSchema = z.enum(["instagram", "tiktok", "youtube", "linkedin"]);
+const scriptTargetPlatformSchema = z.enum(["instagram", "tiktok", "youtube"]);
 const scriptDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha debe usar el formato YYYY-MM-DD.");
 
 function toolResult(value: unknown) {

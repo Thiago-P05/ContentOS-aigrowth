@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Transport contract only. prospectsOS revalidates against its authoritative schemas.
-const channel = z.enum(["gmail", "whatsapp", "instagram", "linkedin"]);
+const channel = z.enum(["gmail", "whatsapp", "instagram"]);
 const account = z.enum(["cuenta-1", "cuenta-2"]);
 const month = z.string().regex(/^\d{4}-\d{2}$/).optional();
 const text = z.string().max(300).nullable().optional();

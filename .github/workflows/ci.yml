@@ -19,6 +19,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo:check
+      - run: node --test deploy/vercel/tick-worker.check.mjs
 
   build:
     runs-on: ubuntu-latest

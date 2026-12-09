@@ -1,6 +1,6 @@
 import type { Platform } from "@/lib/types";
 
-export type ScriptTargetPlatform = Platform | "linkedin";
+export type ScriptTargetPlatform = Platform;
 
 export const SCRIPT_STATUSES = [
   "future",

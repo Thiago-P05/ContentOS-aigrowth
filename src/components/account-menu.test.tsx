@@ -97,7 +97,7 @@ describe("accountInitials", () => {
   it("uses first and last word, or two letters of a single word", () => {
     expect(accountInitials("Ana Pérez")).toBe("AP");
     expect(accountInitials("ana maría de la cruz")).toBe("AC");
-    expect(accountInitials("thiago")).toBe("TH");
+    expect(accountInitials("ana")).toBe("AN");
     expect(accountInitials("  ")).toBe("?");
     expect(accountInitials(null)).toBe("?");
   });
