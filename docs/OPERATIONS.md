@@ -1,6 +1,6 @@
-# Operaciones — ContentOS 0.1.1 en VPS
+# Operaciones — ContentOS 0.1.2 en VPS
 
-Este runbook es para quien mantiene una instalación **self-hosted** de ContentOS con Supabase en el mismo VPS. No reemplaza el smoke ni una prueba real de restore. La release 0.1.1 es **fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase.
+Este runbook es para quien mantiene una instalación **self-hosted** de ContentOS con Supabase en el mismo VPS. No reemplaza el smoke ni una prueba real de restore. La release 0.1.2 es **fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase.
 
 > **Regla de oro:** no ejecutes comandos destructivos ni de restore sobre producción sin un backup verificado y una ventana de mantenimiento. Si un paso no está probado, probalo primero en un host aislado. No pegues secretos en tickets, chats, capturas ni historial.
 
@@ -235,7 +235,7 @@ Si el correo no llega: verificá resolución DNS, credenciales, firewall de sali
 
 ## 7. Actualización y rollback
 
-La 0.1.1 es fresh-only. **No hay ruta validada** para actualizar una instalación existente ni para cambiar el pin de Supabase.
+La 0.1.2 es fresh-only. **No hay ruta validada** para actualizar una instalación existente ni para cambiar el pin de Supabase.
 
 Para una release posterior:
 
@@ -246,6 +246,119 @@ Para una release posterior:
 5. Reconstruí la app con `"${A[@]}" up -d --build --wait`.
 6. Si cambia el pin de Supabase, tratalo como una migración aparte: no es un update rutinario. Esta release no lo soporta.
 7. Repetí el smoke y revisá logs.
+
+### 7.1 Migración de vínculos N:N de guiones (0.1.2)
+
+La migración `20261209215901_content_item_script_links.sql` crea
+`public.content_item_scripts`, copia los vínculos singulares existentes,
+reemplaza la RPC `replace_content_script_association` para operar sobre la tabla
+puente y agrega RPCs transaccionales para crear o editar un guion con vínculo.
+No borra `content_scripts.source_content_item_id`: esa columna queda como legado
+de rollback y deja de ser fuente de lectura. La release 0.1.1 no la contiene:
+usá la revisión 0.1.2 y aplicá solo este archivo sobre la base existente.
+
+Hacé un backup verificado y ejecutá este preflight con `PGSERVICE`/`PGPASSFILE`
+configurados. Debe **abortar** si la tabla ya existe:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+  if to_regclass('public.content_item_scripts') is not null then
+    raise exception 'public.content_item_scripts already exists; do not re-run this migration';
+  end if;
+end
+$$;
+SQL
+```
+
+La migración se ejecuta **una sola vez**: no es idempotente. Reejecutarla volvería
+a insertar vínculos borrados desde la columna legada. Pausá app, tick y clientes
+MCP durante la ventana: la migración toma lock de escritura sobre
+`content_scripts`/`content_items` y las escrituras viejas esperan. La app 0.1.1
+sigue leyendo la columna legada mientras su RPC de asociación ya escribe la tabla
+puente; por eso no alcanza con pausar solo la UI.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f supabase/migrations/20261209215901_content_item_script_links.sql
+```
+
+Después del DDL, recargá el schema de PostgREST y verificá:
+
+```sql
+notify pgrst, 'reload schema';
+select to_regclass('public.content_item_scripts') as script_links;
+select count(*) from public.content_item_scripts;
+```
+
+El conteo debe coincidir con la cantidad de guiones que tenían
+`source_content_item_id` no nulo. Además:
+
+```sql
+select has_table_privilege('service_role','public.content_item_scripts','select') as service_read,
+       has_table_privilege('anon','public.content_item_scripts','select') as anon_read;
+```
+
+Esperá `service_read=true` y `anon_read=false`. La ventana sin escrituras es
+**obligatoria**: si una escritura vieja se cuela, restaurá el backup y repetí la
+ventana; no reconcilies a mano. Inmediatamente después de la migración y **antes
+de reanudar escrituras**, ejecutá este chequeo. Si falla, abortá, restaurá el
+backup y repetí la ventana:
+
+```sql
+do $$
+begin
+  if exists (
+    select 1
+    from public.content_scripts as script
+    where script.source_content_item_id is not null
+      and not exists (
+        select 1
+        from public.content_item_scripts as link
+        where link.content_item_id = script.source_content_item_id
+          and link.script_id = script.id
+      )
+  ) or exists (
+    select 1
+    from public.content_item_scripts as link
+    join public.content_scripts as script on script.id = link.script_id
+    where script.source_content_item_id is distinct from link.content_item_id
+  ) then
+    raise exception 'script link mismatch after migration; restore backup and repeat the maintenance window';
+  end if;
+end
+$$;
+```
+
+Es un chequeo pre-cutover. Después de que la app nueva empiece a escribir, un
+vínculo solo-puente es válido y la dirección "puente sin legacy" deja de aplicar.
+Recién entonces reconstruí la app, ejecutá el smoke y reanudá tick y MCP.
+
+**Rollback.** No es completo y no borra la tabla puente. Con app y MCP pausados,
+restaurá la definición anterior de la RPC y sincronizá la columna legada desde la
+tabla puente:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f supabase/migrations/20260904220000_replace_content_script_association.sql
+```
+
+```sql
+update public.content_scripts as script
+set source_content_item_id = (
+  select link.content_item_id
+  from public.content_item_scripts as link
+  where link.script_id = script.id
+  order by link.created_at asc, link.content_item_id asc
+  limit 1
+);
+notify pgrst, 'reload schema';
+```
+
+Un guion con varios vínculos queda representado por uno solo, elegido de forma
+determinista; la app 0.1.1 no muestra los adicionales. Conservá la tabla puente y
+los datos antes de decidir un rollback de app.
 
 Rollback:
 

@@ -468,7 +468,9 @@ export interface ContentScriptSummary {
   workflowColumnId: string | null;
   format: string | null;
   scheduledAt: string | null;
+  /** @deprecated Transitional alias derived from sourceContentItemIds. */
   sourceContentItemId: string | null;
+  sourceContentItemIds?: string[];
   targetPlatforms: import("@/lib/scripts").ScriptTargetPlatform[];
   targetConnectionIds: string[];
   creatorKind: import("@/lib/scripts").ScriptCreatorKind;
@@ -482,4 +484,11 @@ export interface ContentScript extends ContentScriptSummary {
   document: import("@/lib/scripts").ScriptDocument;
 }
 
-export type ContentScriptAssociationOption = Pick<ContentScriptSummary, "id" | "title" | "sourceContentItemId">;
+export type ContentScriptAssociationOption = Pick<
+  ContentScriptSummary,
+  "id" | "title" | "sourceContentItemId"
+> & {
+  sourceContentItemIds?: string[];
+  linkedToCurrentContentItem?: boolean;
+  format?: string | null;
+};

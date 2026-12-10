@@ -42,6 +42,7 @@ import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
 import {
   getLatestMetrics,
   toAIInsight,
+  normalizeSourceContentItemIds,
   toContentItem,
   toContentScript,
   toContentScriptSummary,
@@ -71,6 +72,7 @@ import {
   fetchContentLibraryInsightIds,
   fetchContentLibraryRows,
   fetchContentItemCount,
+  fetchContentItemOptionRows,
   fetchContentRows,
   fetchContentScriptRow,
   fetchContentScriptAssociationRows,
@@ -103,6 +105,7 @@ import {
   fetchCompetitorProfileById,
   fetchCompetitorProfileRows,
   type ContentLibraryRow,
+  type ContentItemOptionRow,
 } from "@/lib/supabase/queries";
 import {
   DATABASE_SETUP_ISSUE,
@@ -1032,11 +1035,17 @@ export async function listContentScriptAssociationOptions(contentItemId: string)
 
   try {
     const rows = await fetchContentScriptAssociationRows(contentItemId);
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      sourceContentItemId: row.source_content_item_id,
-    }));
+    return rows.map((row) => {
+      const sourceContentItemIds = normalizeSourceContentItemIds(row.content_item_ids);
+      return {
+        id: row.id,
+        title: row.title,
+        format: row.format,
+        sourceContentItemId: sourceContentItemIds.length === 1 ? sourceContentItemIds[0] : null,
+        sourceContentItemIds,
+        linkedToCurrentContentItem: sourceContentItemIds.includes(contentItemId.toLowerCase()),
+      };
+    });
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];
@@ -2170,8 +2179,8 @@ async function getDashboardOverviewUncached(
     performanceSeries,
     contentFormatPerformance: buildContentFormatPerformance(
       filteredCatalog,
-      scriptFormatRows.flatMap((row) => row.source_content_item_id
-        ? [{ contentItemId: row.source_content_item_id, format: row.format }]
+      scriptFormatRows.flatMap((row) => row.content_item_id
+        ? [{ contentItemId: row.content_item_id, format: row.format }]
         : []),
       [...new Set([
         ...SCRIPT_FORMATS,
@@ -2421,6 +2430,52 @@ export async function getCompetitorAnalysisDetail(runId: string): Promise<Compet
       return null;
     }
 
+    throw error;
+  }
+}
+
+export type ContentItemOption = ContentListItem & Pick<ContentLibraryItem, "hasInsight">;
+
+export async function listContentItemOptions(): Promise<ContentItemOption[]> {
+  if (!hasSupabaseConfig()) {
+    return [];
+  }
+
+  try {
+    const rows: ContentItemOptionRow[] = await fetchContentItemOptionRows();
+    return rows.map((row) => ({
+      id: row.id,
+      platform: row.platform,
+      connectionId: null,
+      externalId: "",
+      publishedAt: row.published_at,
+      title: row.title,
+      description: null,
+      caption: row.caption,
+      durationSeconds: null,
+      permalink: null,
+      thumbnailUrl: null,
+      mediaUrl: null,
+      contentFormat: null,
+      status: "published",
+      analysisStatus: "pending",
+      analysisInputText: null,
+      analysisProcessingStartedAt: null,
+      transcriptionStatus: "not_applicable",
+      transcriptionModel: null,
+      transcriptionError: null,
+      transcriptionUpdatedAt: null,
+      rawPayload: {},
+      createdAt: row.published_at,
+      updatedAt: row.published_at,
+      latestMetrics: {},
+      latestInsight: null,
+      hasInsight: false,
+    }));
+  } catch (error) {
+    if (isRecoverableSetupError(error)) {
+      return [];
+    }
     throw error;
   }
 }

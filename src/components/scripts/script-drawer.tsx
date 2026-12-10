@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, Expand, LoaderCircle, Minimize2, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, Expand, Link2Off, LoaderCircle, Minimize2, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -10,17 +10,43 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PlatformIcon } from "@/components/platform-icon";
 import { ScriptBlockEditor } from "@/components/scripts/script-block-editor";
-import { fingerprintWithSavedAssociation, flushAfterPendingSave } from "@/components/scripts/script-save-helpers";
+import { scriptContentItemIds } from "@/components/scripts/script-content-items";
+import { fingerprintWithSavedAssociations, flushAfterPendingSave } from "@/components/scripts/script-save-helpers";
 import { activeWorkflowColumns, resolveWorkflowColumnId, workflowStateOptions } from "@/components/scripts/workflow-states";
 import { formatAccountName } from "@/lib/format";
+import { getPlatformLabel } from "@/lib/platforms";
 import { SCRIPT_FORMATS, normalizeScriptDocument, type ScriptWorkflowColumn } from "@/lib/scripts";
-import type { ContentScript, PlatformConnection } from "@/lib/types";
+import type { ContentScript, Platform, PlatformConnection } from "@/lib/types";
+
+export type ScriptDrawerContentItem = {
+  id: string;
+  title: string | null;
+  caption: string | null;
+  platform: Platform;
+  publishedAt: string | null;
+};
 
 /** Valor de UI de «Sin estado» en el Select (Radix no admite `value=""`). Nunca se envía ni se guarda: el guion usa `null`. */
 const NO_STATE_SELECT_VALUE = "__no-workflow-state__";
 
 function localDate(value: string | null) {
   return value ? value.slice(0, 10) : "";
+}
+
+function shortPublishedDate(value: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : format(date, "dd/MM/yyyy");
+}
+
+/** Normaliza el alias singular y el arreglo para que el borrador no arranque con una forma ambigua. */
+function normalizeContentAssociations(script: ContentScript): ContentScript {
+  const sourceContentItemIds = scriptContentItemIds(script);
+  return {
+    ...script,
+    sourceContentItemId: sourceContentItemIds.length === 1 ? sourceContentItemIds[0] : null,
+    sourceContentItemIds,
+  };
 }
 
 export function ScriptDrawer({
@@ -32,22 +58,22 @@ export function ScriptDrawer({
   allowImageUploads = true,
   onClose,
   onSave,
-  onChangePublishedContent,
+  onChangeContentAssociation,
   onDelete,
 }: {
   script: ContentScript | null;
   connections: PlatformConnection[];
-  contentItems?: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
+  contentItems?: ScriptDrawerContentItem[];
   associatedContentItemIds?: string[];
   workflowColumns: ScriptWorkflowColumn[];
   allowImageUploads?: boolean;
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
-  onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
+  onChangeContentAssociation?: (scriptId: string, contentItemId: string, linked: boolean) => Promise<ContentScript | null>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
   if (!script) return null;
-  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} associatedContentItemIds={associatedContentItemIds} workflowColumns={workflowColumns} allowImageUploads={allowImageUploads} onClose={onClose} onSave={onSave} onChangePublishedContent={onChangePublishedContent} onDelete={onDelete} />;
+  return <ScriptDrawerContent key={script.id} script={script} connections={connections} contentItems={contentItems} associatedContentItemIds={associatedContentItemIds} workflowColumns={workflowColumns} allowImageUploads={allowImageUploads} onClose={onClose} onSave={onSave} onChangeContentAssociation={onChangeContentAssociation} onDelete={onDelete} />;
 }
 
 function ScriptDrawerContent({
@@ -59,41 +85,46 @@ function ScriptDrawerContent({
   allowImageUploads,
   onClose,
   onSave,
-  onChangePublishedContent,
+  onChangeContentAssociation,
   onDelete,
 }: {
   script: ContentScript;
   connections: PlatformConnection[];
-  contentItems: Array<{ id: string; title: string | null; caption: string | null; platform: string; publishedAt: string }>;
+  contentItems: ScriptDrawerContentItem[];
   associatedContentItemIds: string[];
   workflowColumns: ScriptWorkflowColumn[];
   allowImageUploads: boolean;
   onClose: () => void;
   onSave: (script: ContentScript) => Promise<void>;
-  onChangePublishedContent?: (scriptId: string, contentItemId: string | null) => Promise<ContentScript | null>;
+  onChangeContentAssociation?: (scriptId: string, contentItemId: string, linked: boolean) => Promise<ContentScript | null>;
   onDelete: (scriptId: string) => Promise<void>;
 }) {
-  const [draft, setDraft] = useState<ContentScript>(() => ({ ...script, document: normalizeScriptDocument(script.document) }));
+  const [draft, setDraft] = useState<ContentScript>(() => ({ ...normalizeContentAssociations(script), document: normalizeScriptDocument(script.document) }));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [deleting, setDeleting] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [areDetailsHidden, setAreDetailsHidden] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
-  const [isChangingPublishedContent, setIsChangingPublishedContent] = useState(false);
+  const [selectedContentItemIds, setSelectedContentItemIds] = useState<string[]>([]);
+  const [isChangingContentAssociation, setIsChangingContentAssociation] = useState(false);
+  const [contentAssociationError, setContentAssociationError] = useState<string | null>(null);
+  const [contentAssociationProgress, setContentAssociationProgress] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [attachmentWriting, setAttachmentWriting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [closeBlocked, setCloseBlocked] = useState(false);
   const [editorError, setEditorError] = useState(false);
   const editorErrorRef = useRef(false);
-  const [displayedSavedFingerprint, setDisplayedSavedFingerprint] = useState(() => JSON.stringify(script));
+  const [displayedSavedFingerprint, setDisplayedSavedFingerprint] = useState(() => JSON.stringify(normalizeContentAssociations(script)));
   const attachmentWritingRef = useRef(false);
   const closingRef = useRef(false);
-  const savedFingerprint = useRef(JSON.stringify(script));
+  const savedFingerprint = useRef(JSON.stringify(normalizeContentAssociations(script)));
   const latestDraft = useRef(draft);
   const savePromise = useRef<Promise<boolean> | null>(null);
   const saveLatestDraftRef = useRef<() => Promise<boolean>>(async () => false);
+  const contentAssociationBusyRef = useRef(false);
+  const contentAssociationRequestSeq = useRef(0);
 
   const saveLatestDraft = useCallback(async () => {
     if (editorErrorRef.current) return false;
@@ -113,8 +144,11 @@ function ScriptDrawerContent({
 
       try {
         await onSave(snapshot);
-        savedFingerprint.current = fingerprint;
-        setDisplayedSavedFingerprint(fingerprint);
+        // El PATCH no persiste vínculos: si una asociación cambió mientras este guardado estaba en vuelo,
+        // el fingerprint conserva los IDs actuales y solo deja sucios los cambios reales del documento.
+        const savedValue = fingerprintWithSavedAssociations(fingerprint, scriptContentItemIds(latestDraft.current));
+        savedFingerprint.current = savedValue;
+        setDisplayedSavedFingerprint(savedValue);
         setSaveState("saved");
         return true;
       } catch (error) {
@@ -232,36 +266,107 @@ function ScriptDrawerContent({
   };
 
   const saveNow = saveLatestDraft;
-  const selectableContentItems = contentItems.filter(
-    (item) => item.id === draft.sourceContentItemId || !associatedContentItemIds.includes(item.id),
+  const linkedContentItemIds = scriptContentItemIds(draft);
+  const contentItemsById = new Map(contentItems.map((item) => [item.id, item]));
+  const linkedContentItems = linkedContentItemIds.map((id) => ({ id, item: contentItemsById.get(id) ?? null }));
+  // Solo se ofrecen piezas libres: una pieza ya vinculada a otro guion nunca se reemplaza en silencio.
+  const availableContentItems = contentItems.filter(
+    (item) => !linkedContentItemIds.includes(item.id) && !associatedContentItemIds.includes(item.id),
   );
 
-  const changePublishedContent = async (contentItemId: string | null) => {
-    if (contentItemId === draft.sourceContentItemId) return;
-    if (!onChangePublishedContent) {
-      setSaveError("No se puede cambiar la pieza publicada desde este contexto.");
-      setSaveState("error");
+  const applyContentAssociation = (saved: ContentScript) => {
+    const nextIds = scriptContentItemIds(saved);
+    const nextDraft = {
+      ...latestDraft.current,
+      sourceContentItemId: nextIds.length === 1 ? nextIds[0] : null,
+      sourceContentItemIds: nextIds,
+    };
+    latestDraft.current = nextDraft;
+    // Solo se certifican los vínculos: el documento y el resto del borrador siguen pendientes si tenían cambios.
+    savedFingerprint.current = fingerprintWithSavedAssociations(savedFingerprint.current, nextIds);
+    setDisplayedSavedFingerprint(savedFingerprint.current);
+    setDraft(nextDraft);
+    setSaveState("saved");
+  };
+
+  const waitForPendingSave = async () => {
+    if (!savePromise.current) return true;
+    if (await savePromise.current) return true;
+    setContentAssociationError("No se pudo guardar el guion antes de actualizar sus piezas. Reintentá cuando termine.");
+    return false;
+  };
+
+  const changeContentAssociation = async (contentItemId: string, linked: boolean) => {
+    // El gate es síncrono: dos clics seguidos no pueden abrir dos PUT antes del re-render.
+    if (contentAssociationBusyRef.current) return false;
+    if (!onChangeContentAssociation) {
+      setContentAssociationError("No se pueden cambiar las piezas desde este contexto.");
+      return false;
+    }
+    contentAssociationBusyRef.current = true;
+    const requestId = ++contentAssociationRequestSeq.current;
+    setIsChangingContentAssociation(true);
+    setContentAssociationError(null);
+    setContentAssociationProgress(linked ? "Preparando vínculo…" : "Preparando desvinculación…");
+    try {
+      if (!(await waitForPendingSave())) return false;
+      setContentAssociationProgress(linked ? "Vinculando pieza…" : "Desvinculando pieza…");
+      const saved = await onChangeContentAssociation(draft.id, contentItemId, linked);
+      // Una respuesta que ya no pertenece a la operación vigente no puede reponer un array viejo.
+      if (requestId !== contentAssociationRequestSeq.current) return false;
+      if (!saved) throw new Error(linked ? "No se pudo vincular la pieza." : "No se pudo desvincular la pieza.");
+      applyContentAssociation(saved);
+      return true;
+    } catch (error) {
+      setContentAssociationError(error instanceof Error ? error.message : "No se pudo actualizar las piezas del guion.");
+      return false;
+    } finally {
+      if (requestId === contentAssociationRequestSeq.current) {
+        contentAssociationBusyRef.current = false;
+        setContentAssociationProgress(null);
+        setIsChangingContentAssociation(false);
+      }
+    }
+  };
+
+  const addSelectedContentItems = async () => {
+    const pending = [...selectedContentItemIds];
+    if (!pending.length || contentAssociationBusyRef.current) return;
+    if (!onChangeContentAssociation) {
+      setContentAssociationError("No se pueden cambiar las piezas desde este contexto.");
       return;
     }
-    if (!(await saveLatestDraft())) return;
-
-    setIsChangingPublishedContent(true);
-    setSaveError(null);
+    contentAssociationBusyRef.current = true;
+    const requestId = ++contentAssociationRequestSeq.current;
+    setIsChangingContentAssociation(true);
+    setContentAssociationError(null);
+    setContentAssociationProgress("Preparando vínculos…");
     try {
-      const saved = await onChangePublishedContent(draft.id, contentItemId);
-      if (!saved) throw new Error("No se pudo actualizar la pieza publicada.");
-      const nextDraft = { ...latestDraft.current, sourceContentItemId: saved.sourceContentItemId };
-      latestDraft.current = nextDraft;
-      savedFingerprint.current = fingerprintWithSavedAssociation(savedFingerprint.current, saved.sourceContentItemId);
-      setDisplayedSavedFingerprint(savedFingerprint.current);
-      setDraft(nextDraft);
-      setSaveState("saved");
+      if (!(await waitForPendingSave())) return;
+      for (const [index, contentItemId] of pending.entries()) {
+        if (requestId !== contentAssociationRequestSeq.current) return;
+        setContentAssociationProgress(`Vinculando pieza ${index + 1} de ${pending.length}…`);
+        const saved = await onChangeContentAssociation(draft.id, contentItemId, true);
+        if (requestId !== contentAssociationRequestSeq.current) return;
+        if (!saved) throw new Error("No se pudo vincular la pieza seleccionada.");
+        applyContentAssociation(saved);
+        setSelectedContentItemIds((current) => current.filter((id) => id !== contentItemId));
+      }
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "No se pudo actualizar la pieza publicada.");
-      setSaveState("error");
+      setContentAssociationError(error instanceof Error ? error.message : "No se pudieron vincular las piezas seleccionadas.");
     } finally {
-      setIsChangingPublishedContent(false);
+      if (requestId === contentAssociationRequestSeq.current) {
+        contentAssociationBusyRef.current = false;
+        setContentAssociationProgress(null);
+        setIsChangingContentAssociation(false);
+      }
     }
+  };
+
+  const toggleSelectedContentItem = (contentItemId: string) => {
+    setSelectedContentItemIds((current) => current.includes(contentItemId)
+      ? current.filter((id) => id !== contentItemId)
+      : [...current, contentItemId]);
   };
 
   const remove = async () => {
@@ -279,7 +384,7 @@ function ScriptDrawerContent({
     ? "Cambios sin guardar"
     : saveState === "error"
     ? saveError ?? "No se pudo guardar"
-    : saveState === "saving" || isChangingPublishedContent
+    : saveState === "saving"
       ? "Guardando"
       : attachmentWriting
         ? "Procesando imagen"
@@ -298,7 +403,7 @@ function ScriptDrawerContent({
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line bg-surface/60 px-5 py-3">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            {saveState === "saving" || isChangingPublishedContent ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+            {saveState === "saving" || isChangingContentAssociation ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
             <span role={saveState === "error" ? "alert" : "status"}>{saveLabel}</span>
           </div>
           <div className="flex items-center gap-1">
@@ -407,11 +512,107 @@ function ScriptDrawerContent({
               <input list="script-formats" value={draft.format ?? ""} onChange={(event) => update({ format: event.target.value || null })} placeholder="Elegí o escribí un formato" className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong" />
               <datalist id="script-formats">{SCRIPT_FORMATS.map((format) => <option key={format} value={format} />)}</datalist>
 
-              <span className="text-muted-foreground">Pieza publicada</span>
-               <select value={draft.sourceContentItemId ?? ""} onChange={(event) => void changePublishedContent(event.target.value || null)} disabled={isChangingPublishedContent} className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-60">
-                 <option value="">Sin asociar</option>
-                 {selectableContentItems.map((item) => <option key={item.id} value={item.id}>{item.platform} - {(item.title ?? item.caption ?? "Contenido sin titulo").slice(0, 90)}</option>)}
-               </select>
+              <span className="text-muted-foreground">Piezas publicadas</span>
+              <div className="min-w-0 space-y-3" aria-busy={isChangingContentAssociation}>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Un guion puede cubrir varios videos. Cada video queda vinculado a un solo guion.
+                </p>
+                {linkedContentItems.length ? (
+                  <ul aria-label="Piezas vinculadas" className="space-y-1.5">
+                    {linkedContentItems.map(({ id, item }) => {
+                      const label = item ? item.title ?? item.caption ?? "Contenido sin título" : "Pieza fuera del catálogo";
+                      const date = shortPublishedDate(item?.publishedAt ?? null);
+                      return (
+                        <li key={id} className="flex items-start justify-between gap-2 rounded-md border border-line bg-surface px-2.5 py-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              {item ? <PlatformIcon platform={item.platform} className="shrink-0 text-foreground/70" /> : <Link2Off className="size-3.5 shrink-0 text-muted-foreground" />}
+                              <span className="truncate text-xs font-medium text-foreground">{label}</span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                              {item ? `${getPlatformLabel(item.platform)}${date ? ` · ${date}` : ""}` : `Sin detalle en el catálogo · ${id}`}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <Button asChild variant="ghost" size="xs">
+                              <a
+                                href={`/content/${id}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={`Abrir ${label} en una pestaña nueva`}
+                              >
+                                Abrir
+                              </a>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => void changeContentAssociation(id, false)}
+                              disabled={isChangingContentAssociation || closing}
+                              aria-label={`Desvincular ${label}`}
+                            >
+                              Quitar
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="rounded-md border border-dashed border-line bg-surface/50 px-3 py-2 text-xs text-muted-foreground">
+                    Este guion todavía no tiene piezas publicadas vinculadas.
+                  </p>
+                )}
+
+                {availableContentItems.length ? (
+                  <fieldset className="rounded-md border border-line bg-surface/50 p-2.5" disabled={isChangingContentAssociation || closing}>
+                    <legend className="px-1 text-[11px] font-medium text-muted-foreground">Agregar piezas sin guion</legend>
+                    <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
+                      {availableContentItems.map((item) => {
+                        const label = item.title ?? item.caption ?? "Contenido sin título";
+                        return (
+                          <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-foreground hover:bg-surface-elevated">
+                            <input
+                              type="checkbox"
+                              checked={selectedContentItemIds.includes(item.id)}
+                              onChange={() => toggleSelectedContentItem(item.id)}
+                              className="size-3.5 accent-foreground"
+                            />
+                            <PlatformIcon platform={item.platform} className="shrink-0 text-foreground/70" />
+                            <span className="truncate">{label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-2 flex justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => void addSelectedContentItems()}
+                        disabled={!selectedContentItemIds.length || isChangingContentAssociation || closing}
+                      >
+                        {selectedContentItemIds.length
+                          ? `Agregar ${selectedContentItemIds.length} ${selectedContentItemIds.length === 1 ? "pieza" : "piezas"}`
+                          : "Agregar piezas"}
+                      </Button>
+                    </div>
+                  </fieldset>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No hay piezas libres para agregar.</p>
+                )}
+
+                {contentAssociationProgress ? (
+                  <p role="status" aria-live="polite" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <LoaderCircle className="size-3.5 animate-spin" />
+                    {contentAssociationProgress}
+                  </p>
+                ) : null}
+                {contentAssociationError ? (
+                  <p role="alert" className="text-xs text-destructive">{contentAssociationError}</p>
+                ) : null}
+              </div>
 
               <span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="size-3.5" />Publicacion</span>
               <div className="flex flex-wrap items-center gap-2">

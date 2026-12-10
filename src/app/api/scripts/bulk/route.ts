@@ -36,7 +36,7 @@ function toSummary(script: { document?: unknown } & ContentScriptSummary): Conte
     workflow_column_id: script.workflowColumnId,
     format: script.format,
     scheduled_at: script.scheduledAt,
-    source_content_item_id: script.sourceContentItemId,
+    content_item_ids: script.sourceContentItemIds ?? [],
     target_platforms: script.targetPlatforms,
     target_connection_ids: script.targetConnectionIds,
     creator_kind: script.creatorKind,

@@ -108,7 +108,7 @@ async function run() {
     const listbox = page.getByRole("listbox");
     const option = (name) => listbox.getByRole("option", { name });
     const next = selector.getByRole("button", { name: "Continuar" });
-    const chip = page.getByRole("button", { name: /^Guion: Idea multired/ });
+    const scriptChip = page.getByRole("button", { name: /^Guion:/ });
     const waitForFocus = (locator) => locator.evaluate((element) => new Promise((resolve, reject) => {
       const deadline = performance.now() + 2000;
       function check() {
@@ -136,12 +136,13 @@ async function run() {
           && viewport.clientHeight < viewport.scrollHeight && viewport.scrollWidth <= viewport.clientWidth
           && element.contains(document.elementFromPoint(bounds.left + 12, bounds.top + 12));
       }), "lista desplazable y por encima del diálogo");
-      assert.equal(await listbox.getByRole("option").count(), 187);
+      assert.equal(await listbox.getByRole("option").count(), 186);
     };
     await cta.waitFor();
     assert.equal(await page.getByRole("button", { name: /^Publicar/ }).count(), 1);
-    assert.equal(await chip.getAttribute("draggable"), "true");
+    assert.equal(await scriptChip.count(), 0, "un guion con fecha no aparece en la grilla");
     assert.equal(await page.getByRole("link", { name: "Publicación sincronizada" }).getAttribute("href"), "https://example.invalid/synced");
+    assert.equal(await page.getByText("Idea multired").count(), 0, "el título del guion tampoco se filtra a la grilla");
     const headerBox = await heading.boundingBox();
     const ctaBox = await cta.boundingBox();
     assert.ok(ctaBox.x >= headerBox.x + headerBox.width && ctaBox.x + ctaBox.width <= 390 && ctaBox.height >= 40);
@@ -166,12 +167,6 @@ async function run() {
     await option(/Idea multired.*15\/11\/2026/).click();
     await selector.getByRole("button", { name: "Cancelar" }).click();
     await waitForFocus(cta);
-    assert.deepEqual(requests, []);
-
-    await chip.click();
-    const editor = page.getByRole("dialog", { name: "Editor de guion" });
-    await editor.getByRole("button", { name: "Cerrar editor" }).click();
-    await editor.waitFor({ state: "hidden" });
     assert.deepEqual(requests, []);
 
     await cta.click();
@@ -200,15 +195,9 @@ async function run() {
     await publication.getByRole("button", { name: "Cerrar", exact: true }).click();
     await waitForFocus(cta);
 
-    const destination = chip.locator("xpath=../..").locator("xpath=following-sibling::div[1]").locator("span", { hasText: /^16$/ });
-    await chip.dragTo(destination);
     await cta.click();
     await select.click();
-    await option(/Idea multired.*16\/11\/2026/).waitFor();
-    assert.equal(requests.at(-1).method, "PATCH");
-    assert.equal(requests.at(-1).path, "/api/scripts/multi");
-    assert.equal(requests.at(-1).body.scheduledAt, "2026-11-16T12:00:00.000Z");
-    assert.equal(requests.at(-1).body.title, "Idea multired");
+    await option(/Idea multired.*15\/11\/2026/).waitFor();
     await page.keyboard.press("Escape");
     await waitForFocus(select);
     await page.keyboard.press("Escape");
@@ -220,7 +209,7 @@ async function run() {
     assert.ok(desktopCta.x >= desktopHeader.x + desktopHeader.width && desktopCta.x + desktopCta.width <= 1280);
     await cta.click();
     await checkDropdown();
-    await option(/Idea multired.*16\/11\/2026/).click();
+    await option(/Idea multired.*15\/11\/2026/).click();
     await next.click();
     const datedPanel = page.getByRole("dialog", { name: "Publicar «Idea multired»" });
     await datedPanel.getByText("Este guion todavía no se publicó ni se envió a ninguna red.").waitFor();
@@ -232,7 +221,7 @@ async function run() {
     await page.setViewportSize({ width: 390, height: 300 });
     await cta.click();
     await checkDropdown();
-    await option(/Idea multired.*16\/11\/2026/).click();
+    await option(/Idea multired.*15\/11\/2026/).click();
     assert.match(await select.innerText(), /Idea multired/);
     await select.press("Enter");
     await option("Sin guion").click();
@@ -276,7 +265,6 @@ async function run() {
     await waitForFocus(cta);
     assert.deepEqual(requests.map(({ method, path }) => [method, path]), [
       ["GET", "/api/scripts/tt-solo/publications"],
-      ["PATCH", "/api/scripts/multi"],
       ["GET", "/api/scripts/multi/publications"],
       ["GET", "/api/publications"],
       ["POST", "/api/publications/upload"],
@@ -286,7 +274,7 @@ async function run() {
       ["GET", "/api/publications"],
     ]);
     assert.deepEqual(errors, []);
-    console.log("PASS: Calendar CTA, 187 options below trigger at 390×844 / 1280×900 / 390×300, keyboard/focus, linked and empty choices, simulated unlinked confirm/history, and chip/drag.");
+    console.log("PASS: Calendar shows only synced videos (dated script hidden), 186 options below trigger at 390×844 / 1280×900 / 390×300, keyboard/focus, linked and empty choices, simulated unlinked confirm/history.");
   } finally {
     await browser.close();
   }

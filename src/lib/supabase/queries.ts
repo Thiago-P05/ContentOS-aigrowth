@@ -1,5 +1,12 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { assertNoError, isSchemaSetupError } from "@/lib/supabase/errors";
+import {
+  CONTENT_ITEM_SCRIPT_LINKS_MIGRATION_ISSUE,
+  assertNoError,
+  isMissingContentItemScriptsTableError,
+  isSchemaSetupError,
+} from "@/lib/supabase/errors";
+import { fetchAllRows } from "@/lib/supabase/pagination";
+import { SecurityError } from "@/lib/security-error";
 import type {
   AIInsightRow,
   ConnectionBriefRow,
@@ -9,6 +16,7 @@ import type {
   ContentScriptSummaryRow,
   ContentScriptAssociationRow,
   ContentScriptFormatRow,
+  ContentItemScriptLinkRow,
   ScriptWorkflowColumnRow,
   PlatformCommentRow,
   PlatformDailyInsightRow,
@@ -52,80 +60,177 @@ export type ContentScriptRowsFilters = {
 };
 
 const CONTENT_SCRIPT_SUMMARY_COLUMNS =
-  "id,title,status,workflow_column_id,format,scheduled_at,source_content_item_id,target_platforms,target_connection_ids,creator_kind,creator_name,creator_agent_id,created_at,updated_at";
+  "id,title,status,workflow_column_id,format,scheduled_at,target_platforms,target_connection_ids,creator_kind,creator_name,creator_agent_id,created_at,updated_at";
+
+async function fetchContentItemScriptLinks(options?: { scriptId?: string }) {
+  return fetchAllRows<ContentItemScriptLinkRow>((from, to) => {
+    let query = getSupabaseAdmin()
+      .from("content_item_scripts")
+      .select("script_id,content_item_id");
+
+    if (options?.scriptId) {
+      query = query.eq("script_id", options.scriptId);
+    }
+
+    return query
+      .order("script_id", { ascending: true })
+      .order("content_item_id", { ascending: true })
+      .range(from, to);
+  }, undefined, (error) => isMissingContentItemScriptsTableError(error)
+    ? new SecurityError(503, CONTENT_ITEM_SCRIPT_LINKS_MIGRATION_ISSUE)
+    : null);
+}
+
+function groupContentItemScriptLinks(links: ContentItemScriptLinkRow[]) {
+  const grouped = new Map<string, ContentItemScriptLinkRow[]>();
+
+  for (const link of links) {
+    const current = grouped.get(link.script_id);
+    if (current) {
+      current.push(link);
+    } else {
+      grouped.set(link.script_id, [link]);
+    }
+  }
+
+  return grouped;
+}
+
+function attachContentItemIds<T extends { id: string }>(rows: T[], links: ContentItemScriptLinkRow[]) {
+  const grouped = groupContentItemScriptLinks(links);
+  return rows.map((row) => ({
+    ...row,
+    content_item_ids: (grouped.get(row.id) ?? []).map((link) => link.content_item_id),
+  }));
+}
 
 export async function fetchContentScriptRows(filters?: ContentScriptRowsFilters) {
   const supabase = getSupabaseAdmin();
-  let query = supabase.from("content_scripts").select("*");
+  const [rows, links] = await Promise.all([
+    fetchAllRows<ContentScriptRow>((from, to) => {
+      let query = supabase.from("content_scripts").select("*");
 
-  if (filters?.status) {
-    query = query.eq("status", filters.status);
-  }
-  if (filters?.scheduledAfter) {
-    query = query.gte("scheduled_at", filters.scheduledAfter);
-  }
-  if (filters?.scheduledBefore) {
-    query = query.lte("scheduled_at", filters.scheduledBefore);
-  }
+      if (filters?.status) {
+        query = query.eq("status", filters.status);
+      }
+      if (filters?.scheduledAfter) {
+        query = query.gte("scheduled_at", filters.scheduledAfter);
+      }
+      if (filters?.scheduledBefore) {
+        query = query.lte("scheduled_at", filters.scheduledBefore);
+      }
 
-  const { data, error } = await query.order("updated_at", { ascending: false });
-  assertNoError(error);
-  return (data ?? []) as ContentScriptRow[];
+      return query
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+    }),
+    fetchContentItemScriptLinks(),
+  ]);
+  return attachContentItemIds(rows, links);
 }
 
 export async function fetchContentScriptAssociationRows(contentItemId: string): Promise<ContentScriptAssociationRow[]> {
-  // PostgREST's or() accepts raw filter syntax: interpolate canonical UUIDs only.
+  // Keep a canonical UUID guard even though the query no longer interpolates it.
   if (contentItemId.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contentItemId)) {
     return [];
   }
 
-  const { data, error } = await getSupabaseAdmin()
-    .from("content_scripts")
-    .select("id,title,source_content_item_id")
-    .or(`source_content_item_id.is.null,source_content_item_id.eq.${contentItemId}`)
-    .order("updated_at", { ascending: false });
-  assertNoError(error);
-  return (data ?? []) as ContentScriptAssociationRow[];
+  const [scripts, links] = await Promise.all([
+    fetchAllRows<Pick<ContentScriptRow, "id" | "title" | "format">>((from, to) =>
+      getSupabaseAdmin()
+        .from("content_scripts")
+        .select("id,title,format")
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+    ),
+    fetchContentItemScriptLinks(),
+  ]);
+
+  const grouped = groupContentItemScriptLinks(links);
+  return scripts.map((script) => ({
+    id: script.id,
+    title: script.title,
+    format: script.format,
+    content_item_ids: (grouped.get(script.id) ?? []).map((link) => link.content_item_id),
+  }));
 }
 
 export async function fetchContentScriptSummaryRows(filters?: ContentScriptRowsFilters) {
   const supabase = getSupabaseAdmin();
-  let query = supabase.from("content_scripts").select(CONTENT_SCRIPT_SUMMARY_COLUMNS);
+  const [rows, links] = await Promise.all([
+    fetchAllRows<ContentScriptSummaryRow>((from, to) => {
+      let query = supabase.from("content_scripts").select(CONTENT_SCRIPT_SUMMARY_COLUMNS);
 
-  if (filters?.status) {
-    query = query.eq("status", filters.status);
-  }
-  if (filters?.scheduledAfter) {
-    query = query.gte("scheduled_at", filters.scheduledAfter);
-  }
-  if (filters?.scheduledBefore) {
-    query = query.lte("scheduled_at", filters.scheduledBefore);
-  }
+      if (filters?.status) {
+        query = query.eq("status", filters.status);
+      }
+      if (filters?.scheduledAfter) {
+        query = query.gte("scheduled_at", filters.scheduledAfter);
+      }
+      if (filters?.scheduledBefore) {
+        query = query.lte("scheduled_at", filters.scheduledBefore);
+      }
 
-  const { data, error } = await query.order("updated_at", { ascending: false });
-  assertNoError(error);
-  return (data ?? []) as ContentScriptSummaryRow[];
+      return query
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+    }),
+    fetchContentItemScriptLinks(),
+  ]);
+  return attachContentItemIds(rows, links);
 }
 
 export async function fetchContentScriptRow(scriptId: string) {
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("content_scripts")
-    .select("*")
-    .eq("id", scriptId)
-    .maybeSingle();
+  const [{ data, error }, links] = await Promise.all([
+    supabase
+      .from("content_scripts")
+      .select("*")
+      .eq("id", scriptId)
+      .maybeSingle(),
+    fetchContentItemScriptLinks({ scriptId }),
+  ]);
 
   assertNoError(error);
-  return data ? (data as ContentScriptRow) : null;
+  if (!data) {
+    return null;
+  }
+
+  return attachContentItemIds([data as ContentScriptRow], links)[0] ?? null;
 }
 
 export async function fetchContentScriptFormatRows() {
-  const { data, error } = await getSupabaseAdmin()
-    .from("content_scripts")
-    .select("source_content_item_id,format");
+  const [scripts, links] = await Promise.all([
+    fetchAllRows<Pick<ContentScriptRow, "id" | "format">>((from, to) =>
+      getSupabaseAdmin()
+        .from("content_scripts")
+        .select("id,format")
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    fetchContentItemScriptLinks(),
+  ]);
 
-  assertNoError(error);
-  return (data ?? []) as ContentScriptFormatRow[];
+  const grouped = groupContentItemScriptLinks(links);
+  const rows: ContentScriptFormatRow[] = [];
+  for (const script of scripts) {
+    const scriptLinks = grouped.get(script.id) ?? [];
+
+    if (scriptLinks.length === 0) {
+      // Unassociated scripts still contribute their format to the known list;
+      // only actual bridge rows produce content-item associations.
+      rows.push({ content_item_id: null, format: script.format });
+      continue;
+    }
+
+    for (const link of scriptLinks) {
+      rows.push({ content_item_id: link.content_item_id, format: script.format });
+    }
+  }
+  return rows;
 }
 
 export async function fetchScriptWorkflowColumnRows(options?: { includeArchived?: boolean }) {
@@ -157,6 +262,23 @@ export type ContentLibraryRow = Pick<
 >;
 
 type ContentLibrarySnapshotRow = Pick<SnapshotRow, "content_item_id" | "captured_at" | "metrics">;
+
+export type ContentItemOptionRow = Pick<
+  ContentRow,
+  "id" | "title" | "caption" | "platform" | "published_at"
+>;
+
+export async function fetchContentItemOptionRows() {
+  return fetchAllRows<ContentItemOptionRow>((from, to) =>
+    getSupabaseAdmin()
+      .from("content_items")
+      .select("id,title,caption,platform,published_at")
+      .in("platform", [...SUPPORTED_PLATFORMS])
+      .order("published_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to),
+  );
+}
 
 function normalizeSearchQuery(value: string | undefined) {
   if (!value) {

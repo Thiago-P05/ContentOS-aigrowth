@@ -3,13 +3,19 @@ import { bumpDashboardCacheGeneration } from "@/lib/cache/read-cache";
 import { env } from "@/lib/env";
 import type { NormalizedCompetitorPostInput, NormalizedCompetitorProfileInput } from "@/lib/competition/types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { assertNoError } from "@/lib/supabase/errors";
+import {
+  CONTENT_ITEM_SCRIPT_LINKS_MIGRATION_ISSUE,
+  assertNoError,
+  isMissingContentItemScriptsTableError,
+} from "@/lib/supabase/errors";
+import { fetchAllRows } from "@/lib/supabase/pagination";
 import {
   toAutomationOutput,
   toAutomationRun,
   toAutomationRunItem,
   toCompetitorAnalysisRun,
   toCompetitorProfile,
+  normalizeSourceContentItemIds,
   toContentItem,
   toContentScript,
   toScriptWorkflowColumn,
@@ -63,7 +69,6 @@ function toContentScriptPayload(input: ScriptInput, workflowColumnId?: string | 
       : {}),
     ...(input.format !== undefined ? { format: input.format?.trim() || null } : {}),
     ...(input.scheduledAt !== undefined ? { scheduled_at: input.scheduledAt } : {}),
-    ...(input.sourceContentItemId !== undefined ? { source_content_item_id: input.sourceContentItemId } : {}),
     ...(input.targetPlatforms !== undefined ? { target_platforms: input.targetPlatforms } : {}),
     ...(input.targetConnectionIds !== undefined ? { target_connection_ids: input.targetConnectionIds } : {}),
     ...(input.creatorKind !== undefined ? { creator_kind: input.creatorKind } : {}),
@@ -72,17 +77,84 @@ function toContentScriptPayload(input: ScriptInput, workflowColumnId?: string | 
   } as never;
 }
 
-function throwScriptAssociationConflict(error: { code?: string | null; message?: string | null }) {
-  if (
-    error.code === "23505" &&
-    error.message?.includes("content_scripts_source_content_item_unique_idx")
-  ) {
-    throw new SecurityError(409, "Esta pieza publicada ya está asociada a otro guion.");
+type SupabaseAdmin = ReturnType<typeof getSupabaseAdmin>;
+
+function unwrapRpcScript(data: unknown): ContentScriptRow | null {
+  if (Array.isArray(data)) {
+    return (data[0] as ContentScriptRow | undefined) ?? null;
+  }
+  return (data as ContentScriptRow | null) ?? null;
+}
+
+const ASSOCIATION_CONFLICT_MESSAGE =
+  "La asociación cambió antes de poder guardarla. Actualizá la página e intentá de nuevo.";
+
+function throwScriptAssociationConflict(
+  error: { code?: string | null; message?: string | null },
+  conflictMessage = ASSOCIATION_CONFLICT_MESSAGE,
+) {
+  const message = error.message ?? "";
+
+  if (error.code === "23505" && message.includes("content_item_scripts")) {
+    throw new SecurityError(409, conflictMessage);
   }
 
   if (error.code === "P0001") {
-    throw new SecurityError(409, "La asociación cambió antes de poder guardarla. Actualizá la página e intentá de nuevo.");
+    if (message.includes("content item already has another script")) {
+      throw new SecurityError(409, "Esta pieza publicada ya está asociada a otro guion.");
+    }
+    if (message.includes("content script has multiple associations")) {
+      throw new SecurityError(
+        409,
+        "El guion está vinculado a varias piezas publicadas. Desvinculá la pieza concreta.",
+      );
+    }
+    throw new SecurityError(409, conflictMessage);
   }
+
+  if (error.code === "23503") {
+    if (message.includes("content item not found")) {
+      throw new SecurityError(404, "Pieza publicada no encontrada.");
+    }
+    if (message.includes("content script not found")) {
+      throw new SecurityError(404, "Guion no encontrado.");
+    }
+  }
+}
+
+async function fetchScriptContentItemIdMap(supabase: SupabaseAdmin, scriptIds: string[]) {
+  const map = new Map<string, string[]>();
+  if (scriptIds.length === 0) {
+    return map;
+  }
+
+  const rows = await fetchAllRows<{ script_id: string; content_item_id: string }>(
+    (from, to) => supabase
+      .from("content_item_scripts")
+      .select("script_id,content_item_id")
+      .in("script_id", scriptIds)
+      .order("script_id", { ascending: true })
+      .order("content_item_id", { ascending: true })
+      .range(from, to),
+    undefined,
+    (error) => isMissingContentItemScriptsTableError(error)
+      ? new SecurityError(503, CONTENT_ITEM_SCRIPT_LINKS_MIGRATION_ISSUE)
+      : null,
+  );
+
+  for (const row of rows) {
+    const current = map.get(row.script_id);
+    if (current) {
+      current.push(row.content_item_id);
+    } else {
+      map.set(row.script_id, [row.content_item_id]);
+    }
+  }
+
+  for (const [scriptId, contentItemIds] of map) {
+    map.set(scriptId, normalizeSourceContentItemIds(contentItemIds));
+  }
+  return map;
 }
 
 async function resolveScriptWorkflowColumnId(input: ScriptInput, useDefault: boolean) {
@@ -162,18 +234,44 @@ export async function createContentScript(input: ScriptInput = {}): Promise<Cont
     workflow_column_id: workflowColumnId,
     format: input.format?.trim() || null,
     scheduled_at: input.scheduledAt ?? null,
-    source_content_item_id: input.sourceContentItemId ?? null,
     target_platforms: input.targetPlatforms ?? [],
     target_connection_ids: input.targetConnectionIds ?? [],
     creator_kind: input.creatorKind ?? "manual",
     creator_name: input.creatorName?.trim() || null,
     creator_agent_id: input.creatorAgentId ?? null,
-  } as never;
-  const { data, error } = await supabase.from("content_scripts").insert(payload).select("*").single();
+  };
+
+  if (input.sourceContentItemId) {
+    const { data, error } = await supabase.rpc("create_content_script_with_association", {
+      p_title: payload.title,
+      p_document: payload.document,
+      p_status: payload.status,
+      p_workflow_column_id: payload.workflow_column_id,
+      p_format: payload.format,
+      p_scheduled_at: payload.scheduled_at,
+      p_target_platforms: payload.target_platforms,
+      p_target_connection_ids: payload.target_connection_ids,
+      p_creator_kind: payload.creator_kind,
+      p_creator_name: payload.creator_name,
+      p_creator_agent_id: payload.creator_agent_id,
+      p_source_content_item_id: input.sourceContentItemId,
+    } as never);
+    throwScriptAssociationConflict(error ?? {});
+    assertNoError(error);
+    const created = unwrapRpcScript(data);
+    if (!created) {
+      throw new SecurityError(500, "No se pudo crear el guion.");
+    }
+    await bumpDashboardCacheGeneration();
+    return toContentScript({ ...created, content_item_ids: [input.sourceContentItemId] });
+  }
+
+  const { data, error } = await supabase.from("content_scripts").insert(payload as never).select("*").single();
   throwScriptAssociationConflict(error ?? {});
   assertNoError(error);
+  const created = data as unknown as ContentScriptRow;
   await bumpDashboardCacheGeneration();
-  return toContentScript(data as unknown as ContentScriptRow);
+  return toContentScript({ ...created, content_item_ids: [] });
 }
 
 export async function updateContentItemFormat(contentItemId: string, contentFormat: string | null) {
@@ -191,18 +289,57 @@ export async function updateContentItemFormat(contentItemId: string, contentForm
 export async function updateContentScript(scriptId: string, input: ScriptInput): Promise<ContentScript | null> {
   const supabase = getSupabaseAdmin();
   const workflowColumnId = await resolveScriptWorkflowColumnId(input, false);
-  const { data, error } = await supabase
-    .from("content_scripts")
-    .update(toContentScriptPayload(input, workflowColumnId))
-    .eq("id", scriptId)
-    .select("*")
-    .maybeSingle();
-  throwScriptAssociationConflict(error ?? {});
-  assertNoError(error);
-  if (data) {
+
+  const payload = toContentScriptPayload(input, workflowColumnId);
+
+  if (input.sourceContentItemId !== undefined) {
+    const { data, error } = await supabase.rpc("update_content_script_with_association", {
+      p_script_id: scriptId,
+      p_patch: payload,
+      p_source_mode: input.sourceContentItemId === null ? "clear" : "set",
+      p_source_content_item_id: input.sourceContentItemId,
+    } as never);
+    throwScriptAssociationConflict(error ?? {});
+    assertNoError(error);
+    const script = unwrapRpcScript(data);
+    if (!script) {
+      return null;
+    }
+
     await bumpDashboardCacheGeneration();
+    const contentItemIds = (await fetchScriptContentItemIdMap(supabase, [scriptId])).get(scriptId) ?? [];
+    return toContentScript({ ...script, content_item_ids: contentItemIds });
   }
-  return data ? toContentScript(data as unknown as ContentScriptRow) : null;
+
+  let row: ContentScriptRow | null = null;
+
+  if (Object.keys(payload).length > 0) {
+    const { data, error } = await supabase
+      .from("content_scripts")
+      .update(payload)
+      .eq("id", scriptId)
+      .select("*")
+      .maybeSingle();
+    throwScriptAssociationConflict(error ?? {});
+    assertNoError(error);
+    row = data ? (data as unknown as ContentScriptRow) : null;
+  } else {
+    const { data, error } = await supabase
+      .from("content_scripts")
+      .select("*")
+      .eq("id", scriptId)
+      .maybeSingle();
+    assertNoError(error);
+    row = data ? (data as unknown as ContentScriptRow) : null;
+  }
+
+  if (!row) {
+    return null;
+  }
+
+  await bumpDashboardCacheGeneration();
+  const contentItemIds = (await fetchScriptContentItemIdMap(supabase, [scriptId])).get(scriptId) ?? [];
+  return toContentScript({ ...row, content_item_ids: contentItemIds });
 }
 
 function normalizeWorkflowColumnName(name: string) {
@@ -296,6 +433,7 @@ export async function replaceContentItemScriptAssociation(input: {
 
   throwScriptAssociationConflict(error ?? {});
   assertNoError(error);
+  await bumpDashboardCacheGeneration();
 
   const changedScriptIds = [...new Set(
     ((data ?? []) as Array<{ previous_script_id: string | null; script_id: string | null }>)
@@ -307,13 +445,18 @@ export async function replaceContentItemScriptAssociation(input: {
     return [];
   }
 
-  const { data: scripts, error: scriptsError } = await supabase
-    .from("content_scripts")
-    .select("*")
-    .in("id", changedScriptIds);
+  const [{ data: scripts, error: scriptsError }, linkMap] = await Promise.all([
+    supabase
+      .from("content_scripts")
+      .select("*")
+      .in("id", changedScriptIds),
+    fetchScriptContentItemIdMap(supabase, changedScriptIds),
+  ]);
   assertNoError(scriptsError);
-  await bumpDashboardCacheGeneration();
-  return (scripts ?? []).map((script) => toContentScript(script as ContentScriptRow));
+  return (scripts ?? []).map((script) => toContentScript({
+    ...(script as ContentScriptRow),
+    content_item_ids: linkMap.get((script as ContentScriptRow).id) ?? [],
+  }));
 }
 
 export async function upsertPlatformConnection(input: {

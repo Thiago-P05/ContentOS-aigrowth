@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ContentScript } from "@/lib/types";
+import type { ContentListItem, ContentScript } from "@/lib/types";
 import { MonthView } from "./month-view";
 import { CalendarScriptsProvider } from "./calendar-scripts";
 
@@ -11,7 +11,8 @@ const script: ContentScript = {
   workflowColumnId: "column-1",
   format: "POV",
   scheduledAt: "2026-11-15T12:00:00.000Z",
-  sourceContentItemId: null,
+  sourceContentItemId: "published-1",
+  sourceContentItemIds: ["published-1"],
   targetPlatforms: [],
   targetConnectionIds: [],
   creatorKind: "manual",
@@ -22,7 +23,34 @@ const script: ContentScript = {
   document: { blocks: [], images: [] },
 };
 
-describe("MonthView script chip", () => {
+const publishedItem: ContentListItem = {
+  id: "published-1",
+  platform: "instagram",
+  connectionId: "ig-1",
+  externalId: "external-1",
+  title: "Video vinculado",
+  caption: "Video vinculado",
+  permalink: "https://example.invalid/reel",
+  publishedAt: "2026-11-15T12:00:00.000Z",
+  description: null,
+  durationSeconds: null,
+  thumbnailUrl: null,
+  mediaUrl: null,
+  status: "published",
+  analysisStatus: "ready",
+  analysisInputText: null,
+  transcriptionStatus: "ready",
+  transcriptionModel: null,
+  transcriptionError: null,
+  transcriptionUpdatedAt: null,
+  rawPayload: {},
+  latestMetrics: {},
+  latestInsight: null,
+  createdAt: "2026-11-15T12:00:00.000Z",
+  updatedAt: "2026-11-15T12:00:00.000Z",
+};
+
+describe("MonthView calendar grid", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-15T12:00:00.000Z"));
@@ -32,19 +60,17 @@ describe("MonthView script chip", () => {
     vi.useRealTimers();
   });
 
-  it("renders the chip without the left accent border and stays draggable", () => {
+  it("renders only synced videos and never script cards, even when a script has a date and is linked to a video", () => {
     const html = renderToStaticMarkup(
       <CalendarScriptsProvider scripts={[script]}>
-        <MonthView connections={[]} workflowColumns={[]} />
+        <MonthView items={[publishedItem]} />
       </CalendarScriptsProvider>,
     );
-    const chip = html.match(/<button[^>]*aria-label="Guion: Guion de prueba[^>]*>/)?.[0];
 
-    expect(chip).toBeDefined();
-    expect(chip).not.toContain("border-l");
-    expect(chip).not.toContain("border-line-strong");
-    expect(chip).toContain('draggable="true"');
-    expect(chip).toContain("bg-surface-elevated");
-    expect(html).not.toContain('aria-label="Publicar');
+    expect(html).toContain("Video vinculado");
+    expect(html).toContain('href="https://example.invalid/reel"');
+    expect(html).not.toContain("Guion de prueba");
+    expect(html).not.toContain('aria-label="Guion:');
+    expect(html).not.toContain("draggable");
   });
 });

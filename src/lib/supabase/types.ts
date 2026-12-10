@@ -58,7 +58,10 @@ export type ContentScriptRow = {
   workflow_column_id: string | null;
   format: string | null;
   scheduled_at: string | null;
-  source_content_item_id: string | null;
+  /** @deprecated Kept only because the physical column still exists. */
+  source_content_item_id?: string | null;
+  /** Derived from public.content_item_scripts by repository queries. */
+  content_item_ids?: string[];
   target_platforms: ScriptTargetPlatform[];
   target_connection_ids: string[];
   creator_kind: ScriptCreatorKind;
@@ -69,7 +72,13 @@ export type ContentScriptRow = {
 };
 
 export type ContentScriptSummaryRow = Omit<ContentScriptRow, "document">;
-export type ContentScriptAssociationRow = Pick<ContentScriptRow, "id" | "title" | "source_content_item_id">;
+export type ContentScriptAssociationRow = Pick<ContentScriptRow, "id" | "title" | "format"> & {
+  content_item_ids: string[];
+};
+export type ContentItemScriptLinkRow = {
+  content_item_id: string;
+  script_id: string;
+};
 
 export type ScriptWorkflowColumnRow = {
   id: string;
@@ -82,10 +91,10 @@ export type ScriptWorkflowColumnRow = {
   updated_at: string;
 };
 
-export type ContentScriptFormatRow = Pick<
-  ContentScriptRow,
-  "source_content_item_id" | "format"
->;
+export type ContentScriptFormatRow = {
+  content_item_id: string | null;
+  format: string | null;
+};
 
 export type SnapshotRow = {
   id: string;

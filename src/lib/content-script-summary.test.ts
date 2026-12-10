@@ -18,6 +18,7 @@ const summaryRow: ContentScriptSummaryRow = {
   format: "Reel",
   scheduled_at: "2026-03-10T12:00:00.000Z",
   source_content_item_id: null,
+  content_item_ids: [],
   target_platforms: ["instagram"],
   target_connection_ids: ["33333333-3333-4333-8333-333333333333"],
   creator_kind: "manual",
@@ -37,7 +38,8 @@ describe("content script summaries", () => {
       workflowColumnId: summaryRow.workflow_column_id,
       format: summaryRow.format,
       scheduledAt: summaryRow.scheduled_at,
-      sourceContentItemId: summaryRow.source_content_item_id,
+      sourceContentItemId: null,
+      sourceContentItemIds: [],
       targetPlatforms: summaryRow.target_platforms,
       targetConnectionIds: summaryRow.target_connection_ids,
       creatorKind: summaryRow.creator_kind,
@@ -66,22 +68,57 @@ describe("content script summaries", () => {
       gte: vi.fn(),
       lte: vi.fn(),
       order: vi.fn(),
+      range: vi.fn(),
     };
     query.eq.mockReturnValue(query);
     query.gte.mockReturnValue(query);
     query.lte.mockReturnValue(query);
-    query.order.mockResolvedValue({ data: [summaryRow], error: null });
+    query.order.mockReturnValue(query);
+    query.range.mockImplementation((from: number) => Promise.resolve({
+      data: from === 0 ? [summaryRow] : [],
+      error: null,
+    }));
     select.mockReturnValue(query);
+    const linkQuery = { order: vi.fn(), range: vi.fn() };
+    linkQuery.order.mockReturnValue(linkQuery);
+    linkQuery.range.mockResolvedValue({ data: [], error: null });
+    const linkSelect = vi.fn().mockReturnValue(linkQuery);
     getSupabaseAdminMock.mockReturnValue({
-      from: () => ({ select }),
+      from: (table: string) => table === "content_item_scripts"
+        ? { select: linkSelect }
+        : { select },
     });
 
     const { fetchContentScriptSummaryRows } = await import("@/lib/supabase/queries");
     const rows = await fetchContentScriptSummaryRows();
     expect(select).toHaveBeenCalledWith(
-      "id,title,status,workflow_column_id,format,scheduled_at,source_content_item_id,target_platforms,target_connection_ids,creator_kind,creator_name,creator_agent_id,created_at,updated_at",
+      "id,title,status,workflow_column_id,format,scheduled_at,target_platforms,target_connection_ids,creator_kind,creator_name,creator_agent_id,created_at,updated_at",
     );
     expect(select.mock.calls[0][0]).not.toContain("document");
-    expect(rows).toEqual([summaryRow]);
+    expect(query.order.mock.calls.slice(0, 2).map(([column]) => column)).toEqual(["updated_at", "id"]);
+    expect(rows).toEqual([{ ...summaryRow, content_item_ids: [] }]);
+  });
+
+  it("derives a sorted, deduplicated array and only keeps the singular alias for one link", () => {
+    const multi = toContentScriptSummary({
+      ...summaryRow,
+      content_item_ids: [
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      ],
+    });
+    expect(multi.sourceContentItemIds).toEqual([
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    ]);
+    expect(multi.sourceContentItemId).toBeNull();
+
+    const single = toContentScriptSummary({
+      ...summaryRow,
+      content_item_ids: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+    });
+    expect(single.sourceContentItemIds).toEqual(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]);
+    expect(single.sourceContentItemId).toBe("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   });
 });

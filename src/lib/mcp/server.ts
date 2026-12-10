@@ -168,7 +168,7 @@ export function createContentMcpServer(auth: McpAuthContext, codeMode = false) {
     "create_script",
     {
       title: "Create script",
-      description: "Crea un guion editable y lo atribuye al agente que lo genero. Puede incluir destinos, cuentas, fecha, formato y pieza publicada asociada.",
+      description: "Crea un guion editable y lo atribuye al agente que lo genero. Puede incluir destinos, cuentas, fecha, formato y una pieza publicada asociada; el vínculo se agrega sin quitar otros vínculos del guion.",
       inputSchema: {
         agentName: z.string().trim().min(2).max(120),
         title: z.string().trim().min(1).max(250).optional(),
@@ -189,7 +189,7 @@ export function createContentMcpServer(auth: McpAuthContext, codeMode = false) {
     "update_script",
     {
       title: "Update script",
-      description: "Edita los campos proporcionados de un guion existente. Omite los campos que no quieras modificar. Si se proporciona content, reemplaza el documento completo, incluidos bloques e imagenes.",
+      description: "Edita los campos proporcionados de un guion existente. Omite los campos que no quieras modificar. Si se proporciona content, reemplaza el documento completo, incluidos bloques e imagenes. sourceContentItemId agrega un vínculo sin borrar los demás; null solo desvincula cuando el guion tiene exactamente una pieza.",
       inputSchema: {
         scriptId: z.string().uuid(),
         agentName: z.string().trim().min(2).max(120).optional(),

@@ -34,7 +34,14 @@ describe("content page association boundary", () => {
       },
       snapshots: [], textAssets: [], insight: null,
     });
-    options.mockResolvedValue([{ id: "script", title: "Guion", sourceContentItemId: null }]);
+    options.mockResolvedValue([{
+      id: "script",
+      title: "Guion",
+      format: "Animación",
+      sourceContentItemId: "other-content",
+      sourceContentItemIds: ["other-content"],
+      linkedToCurrentContentItem: false,
+    }]);
   });
 
   it("passes only the repository projection as client props", async () => {
@@ -42,7 +49,14 @@ describe("content page association boundary", () => {
     const tree = await ContentDetailPage({ params: Promise.resolve({ id }) });
     expect(options).toHaveBeenCalledWith(id);
     const props = findAssociation(tree);
-    expect(props?.scripts).toEqual([{ id: "script", title: "Guion", sourceContentItemId: null }]);
+    expect(props?.scripts).toEqual([{
+      id: "script",
+      title: "Guion",
+      format: "Animación",
+      sourceContentItemId: "other-content",
+      sourceContentItemIds: ["other-content"],
+      linkedToCurrentContentItem: false,
+    }]);
     expect(JSON.stringify(props)).not.toContain("document");
   });
 

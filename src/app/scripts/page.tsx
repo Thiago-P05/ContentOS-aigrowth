@@ -1,6 +1,6 @@
 import { ScriptsLinearPreview } from "@/components/scripts/scripts-linear-preview";
 import { requireAllowedPageUser } from "@/lib/server-auth";
-import { getActivePlatformConnections, listContentLibrary, listContentScripts, listScriptWorkflowColumns } from "@/lib/supabase/repository";
+import { getActivePlatformConnections, listContentItemOptions, listContentScripts, listScriptWorkflowColumns } from "@/lib/supabase/repository";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export default async function ScriptsPage() {
   const [scripts, connections, contentItems, workflowColumns] = await Promise.all([
     listContentScripts(),
     getActivePlatformConnections(),
-    listContentLibrary({ platform: "all", limit: 120 }),
+    listContentItemOptions(),
     listScriptWorkflowColumns(),
   ]);
 

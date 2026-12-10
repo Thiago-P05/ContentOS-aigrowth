@@ -73,7 +73,14 @@ export function toContentItem(row: ContentRow): ContentItem {
   };
 }
 
+export function normalizeSourceContentItemIds(ids: Iterable<string> | null | undefined): string[] {
+  return [...new Set([...(ids ?? [])].map((id) => id.toLowerCase()))]
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
 export function toContentScriptSummary(row: ContentScriptSummaryRow): ContentScriptSummary {
+  const sourceContentItemIds = normalizeSourceContentItemIds(row.content_item_ids);
+
   return {
     id: row.id,
     title: row.title,
@@ -81,7 +88,8 @@ export function toContentScriptSummary(row: ContentScriptSummaryRow): ContentScr
     workflowColumnId: row.workflow_column_id,
     format: row.format,
     scheduledAt: row.scheduled_at,
-    sourceContentItemId: row.source_content_item_id,
+    sourceContentItemId: sourceContentItemIds.length === 1 ? sourceContentItemIds[0] : null,
+    sourceContentItemIds,
     targetPlatforms: row.target_platforms ?? [],
     targetConnectionIds: row.target_connection_ids ?? [],
     creatorKind: row.creator_kind,

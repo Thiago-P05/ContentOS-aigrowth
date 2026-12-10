@@ -36,20 +36,45 @@ function setup(resolvedColumn: string | null = column, deleted = true) {
   const deletedQuery = { delete: vi.fn(), eq: vi.fn(), select: vi.fn().mockResolvedValue({ data: deleted ? [{ id: column }] : [], error: null }) };
   deletedQuery.delete.mockReturnValue(deletedQuery);
   deletedQuery.eq.mockReturnValue(deletedQuery);
-  admin.mockReturnValue({ from: (table: string) => table === "content_scripts" ? query : lookup });
-  return { query, lookup, deletedQuery };
+  const linkQuery = { select: vi.fn(), in: vi.fn(), order: vi.fn(), range: vi.fn() };
+  linkQuery.select.mockReturnValue(linkQuery);
+  linkQuery.in.mockReturnValue(linkQuery);
+  linkQuery.order.mockReturnValue(linkQuery);
+  linkQuery.range.mockResolvedValue({ data: [], error: null });
+  const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+  admin.mockReturnValue({
+    from: (table: string) => table === "content_scripts" ? query : table === "content_item_scripts" ? linkQuery : lookup,
+    rpc,
+  });
+  return { query, lookup, deletedQuery, linkQuery, rpc };
 }
 
 describe("script workflow writes", () => {
   beforeEach(() => { vi.resetAllMocks(); bump.mockResolvedValue(undefined); });
 
   it("preserves omitted assignment and writes explicit null even with a legacy status", async () => {
-    const { query, lookup } = setup();
+    const { query, lookup, linkQuery } = setup();
     await updateContentScript(row.id, { title: "New" });
     expect(query.update).toHaveBeenLastCalledWith({ title: "New" });
     await updateContentScript(row.id, { workflowColumnId: null, status: "ready" });
     expect(query.update).toHaveBeenLastCalledWith({ workflow_column_id: null, status: "ready" });
     expect(lookup.select).not.toHaveBeenCalled();
+    expect(linkQuery.in).toHaveBeenCalledWith("script_id", [row.id]);
+    expect(linkQuery.range).toHaveBeenCalledWith(0, 999);
+  });
+
+  it("never writes the legacy singular column and returns the bridge ids", async () => {
+    const { query, linkQuery } = setup();
+    linkQuery.range.mockImplementation((from: number) => Promise.resolve({
+      data: from === 0
+        ? [{ script_id: row.id, content_item_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }]
+        : [],
+      error: null,
+    }));
+    const updated = await updateContentScript(row.id, { title: "New" });
+    expect(query.update).toHaveBeenLastCalledWith({ title: "New" });
+    expect(updated?.sourceContentItemIds).toEqual(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]);
+    expect(updated?.sourceContentItemId).toBe("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   });
 
   it("creates with null explicitly or when no default exists, and otherwise uses the default", async () => {
