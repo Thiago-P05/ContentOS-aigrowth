@@ -1,6 +1,6 @@
-# ContentOS 0.1.1 — instalación en un VPS con Supabase self-hosted
+# ContentOS 0.1.2 — instalación en un VPS con Supabase self-hosted
 
-Esta es la guía de instalación de la release **0.1.1** en un VPS Linux propio. ContentOS y Supabase corren en Docker **en el mismo servidor**: Postgres, Auth, Storage, la API y Caddy forman parte del stack. **No se crea ni se necesita una cuenta de Supabase Cloud** para esta ruta.
+Esta es la guía de instalación de la release **0.1.2** en un VPS Linux propio. ContentOS y Supabase corren en Docker **en el mismo servidor**: Postgres, Auth, Storage, la API y Caddy forman parte del stack. **No se crea ni se necesita una cuenta de Supabase Cloud** para esta ruta.
 
 > **Estado real de la release:** el paquete está preparado y sus scripts tienen pruebas unitarias, pero la combinación completa **no se ejecutó todavía en un VPS real**. El smoke, el login, el Storage y el restore deben probarse en una instancia descartable antes de usarla con datos reales. Leé [deploy/self-hosted/STATUS.md](deploy/self-hosted/STATUS.md) antes de empezar. La guía detallada del stack es [deploy/self-hosted/README.md](deploy/self-hosted/README.md); este documento ordena el recorrido completo y no reemplaza esa guía.
 
@@ -91,18 +91,18 @@ REPO="$HOME/contentos-src"
 git -c core.autocrlf=false clone REPO_URL "$REPO"
 cd "$REPO"
 git -c core.autocrlf=false fetch --tags
-git -c core.autocrlf=false checkout v0.1.1-vps
+git -c core.autocrlf=false checkout v0.1.2-vps
 ```
 
 Verificá que sea exactamente la release publicada:
 
 ```bash
-test "$(git describe --tags --exact-match HEAD)" = "v0.1.1-vps"
-test "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')" = "0.1.1"
+test "$(git describe --tags --exact-match HEAD)" = "v0.1.2-vps"
+test "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')" = "0.1.2"
 git show -s --format='%H %ad %s' --date=short HEAD
 ```
 
-La última línea debe coincidir con el commit al que apunta el tag `v0.1.1-vps` (`git rev-parse v0.1.1-vps`). Si el tag no existe o el hash no coincide con `HEAD`, **detenete**: no instales una revisión distinta.
+La última línea debe coincidir con el commit al que apunta el tag `v0.1.2-vps` (`git rev-parse v0.1.2-vps`). Ese tag se crea al publicar la release; hasta que exista, usá el commit registrado en `RELEASE-0.1.2.md`. Si el tag no existe, el hash no coincide con `HEAD` o `RELEASE-0.1.2.md` todavía no está firmado, **detenete**: no instales una revisión distinta.
 
 Validá que el generador de SQL y las migraciones coincidan antes de tocar el servidor:
 
@@ -122,7 +122,7 @@ Seguí **[deploy/self-hosted/README.md](deploy/self-hosted/README.md)**, seccion
 4. Ejecutar `setup.py check-mounts "$SB"` y validar permisos `700` del directorio base y `600` del `.env`.
 5. Validar puertos con `setup.py check-ports supabase ...`, crear la red `contentos-supabase-gateway` y levantar Supabase con `up -d --wait`.
 6. Ejecutar `setup.py auth-keys "$SB"` para generar claves asimétricas/JWKS y recrear Auth, REST, Realtime, Storage y Functions.
-7. Generar el SQL (43 migraciones) con `deploy/bootstrap-fresh.py` y aplicarlo con `psql` **solo después** de que Auth y Storage estén saludables.
+7. Generar el SQL (44 migraciones) con `deploy/bootstrap-fresh.py` y aplicarlo con `psql` **solo después** de que Auth y Storage estén saludables. La revisión 0.1.2 incluye `20261209215901_content_item_script_links.sql` además de la migración de MCP de 0.1.1.
 
 No uses `supabase link`, `supabase db push` ni el editor SQL de Supabase Cloud: esa base no existe en esta ruta. El bootstrap se aplica por `psql` dentro del contenedor, en una transacción, y **solo sobre una base vacía**. La guarda `FRESH ONLY` debe rechazar una segunda aplicación.
 
@@ -297,7 +297,9 @@ El runbook completo, con comandos y advertencias, está en **[docs/OPERATIONS.md
 
 ## 12. Actualización
 
-La release **0.1.1 es fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase. No ejecutes `bootstrap-fresh.py` sobre una base con datos.
+La release **0.1.2 es fresh-only**: no hay una ruta de actualización validada para instalaciones existentes ni para cambiar el pin de Supabase. No ejecutes `bootstrap-fresh.py` sobre una base con datos.
+
+Si ya tenés una instalación 0.1.1 y decidís aplicar la migración nueva de vínculos, seguí la ventana de mantenimiento de [docs/OPERATIONS.md](docs/OPERATIONS.md#71-migración-de-vínculos-nn-de-guiones-012): pausá app, tick y MCP, aplicá **solo** `20261209215901_content_item_script_links.sql` y ejecutá el chequeo de mismatch antes de reanudar escrituras. No es un upgrade soportado por sí mismo.
 
 Para una versión posterior:
 
@@ -311,9 +313,9 @@ El runbook de actualización, rollback y rotación está en [docs/OPERATIONS.md]
 
 ## 13. Limitaciones conocidas
 
-- **Instagram:** 0.1.1 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
+- **Instagram:** 0.1.2 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
 - **No se ejecutó un despliegue real** de esta combinación en un VPS. El smoke de la sección 10 es obligatorio antes de producción.
-- **MCP no probado E2E.** 0.1.1 implementa OAuth Server, hook de audiencia, JWKS, clientes privados y consentimiento; seguí [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md). Faltan pruebas reales de discovery, PKCE, consentimiento, refresh, audiencia y `list_connections` en un VPS. Caddy mantiene bloqueados Admin y registro dinámico.
+- **MCP no probado E2E.** 0.1.2 implementa OAuth Server, hook de audiencia, JWKS, clientes privados y consentimiento; seguí [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md). Faltan pruebas reales de discovery, PKCE, consentimiento, refresh, audiencia y `list_connections` en un VPS. Caddy mantiene bloqueados Admin y registro dinámico.
 - **SMTP no funciona sin configurar un proveedor.** La recuperación de contraseña no tiene pantalla en la app; se prueba por API.
 - **Backups y restore no están probados.** La base sola no recupera Storage.
 - **No hay alta disponibilidad, réplicas ni backup automático gestionado.** El stack es de una sola instancia.
@@ -328,7 +330,8 @@ El runbook de actualización, rollback y rotación está en [docs/OPERATIONS.md]
 - [docs/PROVIDER-SETUP.md](docs/PROVIDER-SETUP.md): Instagram/Meta, TikTok, YouTube y Search Console.
 - [docs/OWNER-HANDOFF.md](docs/OWNER-HANDOFF.md): qué se entrega, qué no, seguridad y firma de aceptación.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): backup, restore, rotación de secretos, SMTP, actualización, logs, TLS, firewall e incidentes.
-- [RELEASE-0.1.1.md](RELEASE-0.1.1.md): alcance, commit, verificación y limitaciones de la release.
+- [RELEASE-0.1.2.md](RELEASE-0.1.2.md): alcance, commit, verificación y limitaciones de la release actual.
+- [RELEASE-0.1.1.md](RELEASE-0.1.1.md): release histórica de MCP self-hosted.
 - [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md): runbook de MCP self-hosted, clientes OAuth, JWKS y verificación.
 - [CHANGELOG.md](CHANGELOG.md): cambios de la versión.
 - [PROJECT.md](PROJECT.md): documentación técnica histórica del proyecto (no es la guía de instalación).

@@ -6,7 +6,7 @@ La app conecta cuentas sociales por OAuth, sincroniza contenido y métricas a Su
 
 Este documento busca documentar el proyecto completo: qué hace, cómo está armado, por qué está diseñado así, qué módulos existen, qué rutas expone, qué tablas usa, cómo se despliega y qué supuestos de arquitectura hay detrás.
 
-> **Nota de release 0.1.1:** el MCP self-hosted tiene OAuth Server, hook de audiencia, JWKS y registro privado de clientes implementados; el flujo real **no se probó E2E** en un VPS. Ver [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md) y [STATUS.md](deploy/self-hosted/STATUS.md).
+> **Nota de release 0.1.2:** los guiones y las piezas publicadas usan una tabla puente N:N (`public.content_item_scripts`, bootstrap 44); el calendario muestra solo piezas publicadas y Biblioteca sugiere los formatos de todos los guiones. El MCP de 0.1.1 (OAuth Server, hook de audiencia, JWKS y registro privado de clientes) se conserva, pero el flujo real **no se probó E2E** en un VPS. Ver [deploy/self-hosted/MCP.md](deploy/self-hosted/MCP.md) y [STATUS.md](deploy/self-hosted/STATUS.md).
 
 ## Tabla de contenido
 
@@ -1020,7 +1020,7 @@ Vercel tiene su propia rama de despliegue, `contentos-vercel`, con su guía `dep
 
 ## Desplegar en un VPS
 
-**Ruta recomendada para una instalación nueva con Supabase en el mismo VPS:** seguí el [README de la release 0.1.1](README.md) y la [guía self-hosted](deploy/self-hosted/README.md). La combinación es nueva y requiere el smoke real antes de producción; revisá [STATUS.md](deploy/self-hosted/STATUS.md).
+**Ruta recomendada para una instalación nueva con Supabase en el mismo VPS:** seguí el [README de la release 0.1.2](README.md) y la [guía self-hosted](deploy/self-hosted/README.md). La combinación es nueva y requiere el smoke real antes de producción; revisá [STATUS.md](deploy/self-hosted/STATUS.md).
 
 ### Configuración avanzada: Supabase externo o existente
 
@@ -1054,7 +1054,7 @@ python3 deploy/bootstrap-fresh.py > "$sql" && psql -X -v ON_ERROR_STOP=1 -f "$sq
 rm -f "$sql"
 ```
 
-El bootstrap no rellena el historial de migraciones de Supabase: guardá el manifiesto de archivos aplicado y no ejecutes ciegamente `supabase db push` sobre esa base. Los prefijos históricos duplicados impiden confiar en un orden de versión por prefijo corto. En una **instalación existente**, primero respaldá, compará el historial y esquema reales con los nombres completos y aplicá solo los SQL pendientes compatibles, en orden de dependencias, con `psql -X -v ON_ERROR_STOP=1 -f ruta/al/archivo.sql`; no uses el bootstrap fresco ni repitas migraciones ya aplicadas. Aplicá `deploy/legacy-service-grants.sql` una vez después de verificar que existen sus tablas y vista; no modifica permisos de `anon`/`authenticated`. Para versiones posteriores revisá su SQL y dependencias antes de aplicarlas. Las dos excepciones frescas no son instrucciones para modificar datos existentes.
+El bootstrap no rellena el historial de migraciones de Supabase: guardá el manifiesto de archivos aplicado y no ejecutes ciegamente `supabase db push` sobre esa base. Los prefijos históricos duplicados impiden confiar en un orden de versión por prefijo corto. En una **instalación existente**, primero respaldá, compará el historial y esquema reales con los nombres completos y aplicá solo los SQL pendientes compatibles, en orden de dependencias, con `psql -X -v ON_ERROR_STOP=1 --single-transaction -f ruta/al/archivo.sql`; ese comando asume un script que puede ejecutarse completo en una transacción y no sirve para repetir migraciones no idempotentes. No uses el bootstrap fresco ni repitas migraciones ya aplicadas. Aplicá `deploy/legacy-service-grants.sql` una vez después de verificar que existen sus tablas y vista; no modifica permisos de `anon`/`authenticated`. Para versiones posteriores revisá su SQL y dependencias antes de aplicarlas. Las dos excepciones frescas no son instrucciones para modificar datos existentes.
 
 Para esta versión, verificá explícitamente si está pendiente `supabase/migrations/20261129033334_dashboard_schedule.sql` y aplicala solo si falta, antes de habilitar el tick. Configurá `APP_URL` con el origen público canónico propio de cada entorno; un `APP_URL` ausente o inválido en producción causa respuestas 503 seguras.
 

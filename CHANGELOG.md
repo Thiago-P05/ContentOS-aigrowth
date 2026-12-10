@@ -1,6 +1,38 @@
 # Changelog
 
 Todos los cambios relevantes de ContentOS se documentan en este archivo.
+El formato sigue una variante simple de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+La versión usa [SemVer](https://semver.org/lang/es/).
+
+## 0.1.2 — 2026-12-09
+
+Release de funcionalidad sobre la línea VPS 0.1.1: vínculos N:N entre guiones y piezas publicadas, calendario limitado a piezas publicadas y formatos de guion en la Biblioteca. Sigue siendo **fresh-only** y experimental; no hay tag ni deploy en esta unidad.
+
+### Agregado
+
+- Migración `20261209215901_content_item_script_links.sql`: tabla puente `public.content_item_scripts` (un guion puede vincularse a varias piezas; cada pieza conserva como máximo un guion), backfill desde `content_scripts.source_content_item_id` y RPCs atómicas solo para `service_role` para crear, editar y reemplazar vínculos. La columna singular queda como legado de rollback, no como fuente de lectura.
+- El bootstrap fresco pasa a **44 migraciones** e incluye la migración de vínculos; el conteo de 0.1.0 (42) y 0.1.1 (43) queda como hecho histórico.
+- Paginación explícita en las lecturas de piezas y guiones (avanza por la longitud real de cada página, no por `Max Rows`) y errores accionables cuando falta la migración.
+- MCP: `create_script`/`update_script` mantienen `sourceContentItemId` como entrada para agregar un vínculo sin borrar los demás; las respuestas incluyen `sourceContentItemIds` y conservan el alias singular cuando hay un único vínculo.
+- Editor de guiones y Biblioteca: selectores de piezas y guiones paginados, con estados de carga/error y acciones concurrentes cubiertas por tests.
+- Biblioteca: el formato de contenido sugiere todos los formatos usados en guiones (incluida Animación) y permite texto libre; el selector de guion ofrece todos los guiones.
+
+### Cambiado
+
+- El calendario muestra solo piezas publicadas según `publishedAt`; se quitaron las tarjetas, el arrastre y el drawer de guiones. Se conservan el botón y el diálogo **Publicar** (`CalendarPublishAction`) y el provider que los alimenta.
+- `package.json` pasa a `0.1.2`; README, STATUS, OPERATIONS, OWNER-HANDOFF y el runbook MCP referencian el bootstrap de 44 migraciones y el orden `auth-keys`.
+- `RELEASE-0.1.2.md` documenta alcance, verificación local y límites; el tag `v0.1.2-vps` queda pendiente de publicar.
+
+### Seguridad
+
+- Las RPCs de vínculos están revocadas para `anon`/`authenticated`; la tabla puente tiene RLS y solo `service_role` la lee o escribe.
+- La migración es de una sola aplicación: aborta si la tabla ya existe y documenta la ventana sin escrituras, el chequeo de mismatch y el rollback.
+
+### Conocido / limitado
+
+- La migración nueva no se ejecutó contra una base real en esta unidad; la verificación es local (tests, typecheck, build y bootstrap LF).
+- El calendario ya no permite planificar guiones: la planificación vive solo en el editor de guiones.
+- El MCP sigue **sin prueba E2E** en un VPS, igual que en 0.1.1.
 
 ## 0.1.1 — 2026-12-09
 

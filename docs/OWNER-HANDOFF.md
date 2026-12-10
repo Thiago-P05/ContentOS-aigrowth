@@ -1,11 +1,11 @@
-# Entrega al dueño — ContentOS 0.1.1 en VPS
+# Entrega al dueño — ContentOS 0.1.2 en VPS
 
 Esta nota define qué recibe el dueño de la instalación, qué queda fuera de la entrega, cómo se acepta y cómo se protegen los datos. Está pensada para una instalación **self-hosted** con Supabase en el mismo VPS, no para Supabase Cloud ni para Vercel.
 
-**Release:** 0.1.1
-**Rama:** `release/contentos-vps`
-**Commit base:** `b7cf1e6`
-**Commit de release:** el del tag `v0.1.1-vps` publicado. Completar antes de firmar.
+**Release:** 0.1.2
+**Rama:** `fix/script-publications-vps` (base `vps-0.1.0`)
+**Commit base:** `2ca913f`
+**Commit de release:** el del tag `v0.1.2-vps` al publicar. Hasta entonces, el commit registrado en `RELEASE-0.1.2.md`. Completar antes de firmar.
 **Dominio de la app:** `APP_DOMAIN` (placeholder)
 **Dominio de la API:** `API_DOMAIN` (placeholder)
 **Instalador:** `NOMBRE DEL INSTALADOR`
@@ -21,7 +21,7 @@ Esta nota define qué recibe el dueño de la instalación, qué queda fuera de l
 
 ## 2. Qué se entrega
 
-- [ ] VPS Linux con Docker Engine y Compose >= 2.24.4, con la release 0.1.1 en el commit/tag acordado.
+- [ ] VPS Linux con Docker Engine y Compose >= 2.24.4, con la release 0.1.2 en el commit/tag acordado.
 - [ ] Stack Supabase self-hosted funcionando en el mismo host: Postgres, Auth, Storage, API y gateway.
 - [ ] ContentOS accesible por HTTPS en `https://APP_DOMAIN`, con Caddy como único publicador.
 - [ ] Usuario titular creado en Auth y `owner.uuid` respaldado. La contraseña se entrega por el gestor de contraseñas.
@@ -36,13 +36,14 @@ Esta nota define qué recibe el dueño de la instalación, qué queda fuera de l
 
 ## 3. Qué NO se entrega
 
-- **Instagram con una app nueva.** 0.1.1 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
-- [ ] **MCP probado E2E en producción.** 0.1.1 implementa OAuth Server, hook de audiencia, JWKS, clientes privados y consentimiento, pero la prueba real de discovery, PKCE, refresh, audiencia y `list_connections` queda pendiente hasta ejecutar [deploy/self-hosted/MCP.md](../deploy/self-hosted/MCP.md) en un VPS descartable. No se promete a terceros sin esa evidencia.
+- **Instagram con una app nueva.** 0.1.2 solo soporta una app **existente** de Meta con Instagram Login. Las apps nuevas usan Unified Login y no son compatibles; sin app existente, Instagram no se conecta, lee ni publica.
+- [ ] **MCP probado E2E en producción.** 0.1.2 conserva el MCP de 0.1.1 (OAuth Server, hook de audiencia, JWKS, clientes privados y consentimiento), pero la prueba real de discovery, PKCE, refresh, audiencia y `list_connections` queda pendiente hasta ejecutar [deploy/self-hosted/MCP.md](../deploy/self-hosted/MCP.md) en un VPS descartable. No se promete a terceros sin esa evidencia.
 - [ ] **Supabase Cloud**, organización, proyecto, facturación o panel alojado. Esta instalación es self-hosted.
 - [ ] **Alta disponibilidad, réplicas, failover, SLA o soporte 24/7.** Es una sola instancia.
 - [ ] **Backup automático gestionado.** El backup es responsabilidad del dueño/operador; el runbook no es un servicio.
 - [ ] **Restore validado** hasta que se ejecute y documente en un host aislado.
-- [ ] **Migración de datos históricos** de otra instalación. 0.1.1 es fresh-only.
+- [ ] **Migración de datos históricos** de otra instalación. 0.1.2 es fresh-only.
+- [ ] **Migración de vínculos N:N** aplicada en una base existente solo con la ventana y el chequeo de [docs/OPERATIONS.md](OPERATIONS.md#71-migración-de-vínculos-nn-de-guiones-012); no es un upgrade soportado.
 - [ ] **Upgrade de Supabase** o de una instalación PG15/17 existente.
 - [ ] **Apps OAuth aprobadas** por Meta, TikTok o Google. El dueño debe ser administrador y completar revisiones.
 - [ ] **Dominio, DNS, correo, certificados legales, privacidad o términos.** Son responsabilidad del dueño.
@@ -106,7 +107,7 @@ Antes de firmar, el instalador debe hacer una sesión de traspaso con el dueño:
 - Backup inicial:
 - Restore probado: sí / no / pendiente (fecha)
 - SMTP probado: sí / no / pendiente (fecha)
-- MCP: implementado en 0.1.1; probado E2E: sí / no / pendiente (fecha)
+- MCP: implementado en 0.1.1 y conservado en 0.1.2; probado E2E: sí / no / pendiente (fecha)
 
 ---
 

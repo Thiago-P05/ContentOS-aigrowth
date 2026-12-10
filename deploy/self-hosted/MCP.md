@@ -1,8 +1,8 @@
-# MCP remoto self-hosted — runbook (ContentOS 0.1.1)
+# MCP remoto self-hosted — runbook (ContentOS 0.1.2)
 
 Este documento deja el servidor MCP de ContentOS **operativo** en una instalación fresh con Supabase self-hosted en el mismo VPS. Extiende la [guía self-hosted](README.md); no reemplaza el smoke general ni el backup/restore.
 
-**Estado:** implementado en la release 0.1.1-VPS y verificado localmente con tests y un harness SQL. El flujo OAuth completo, JWKS real y consentimiento **no se ejecutaron contra Docker ni un VPS** en esta unidad. Ver [Verificación](#8-verificación) y [Límites](#11-límites).
+**Estado:** implementado en la release 0.1.1-VPS y conservado en 0.1.2-VPS; verificado localmente con tests y un harness SQL. El flujo OAuth completo, JWKS real y consentimiento **no se ejecutaron contra Docker ni un VPS** en esta unidad. Ver [Verificación](#8-verificación) y [Límites](#11-límites).
 
 > No agregues tokens, secretos, client secrets, correos ni datos personales a este archivo, a tickets, capturas o historial. Los ejemplos usan dominios y valores ficticios.
 
@@ -19,7 +19,7 @@ El contrato del servidor (herramientas, scopes y validaciones de la app) está e
 
 ## 2. Prerrequisitos
 
-- Release **0.1.1-VPS** (tag `v0.1.1-vps`) y pin de Supabase `a2e41ea71b65622ee64fc7a6e08030beea6e435d`.
+- Release **0.1.2-VPS** (tag `v0.1.2-vps` al publicar; hasta entonces, el commit de `RELEASE-0.1.2.md`) y pin de Supabase `a2e41ea71b65622ee64fc7a6e08030beea6e435d`.
 - Linux, Docker Engine, Docker Compose >= 2.24.4, Python 3, git, tar y curl.
 - Dos DNS públicos distintos, por ejemplo `app.example.com` (app) y `api.example.com` (API), resolubles desde Internet y desde los contenedores.
 - Supabase iniciado con el override de esta release. El servicio `auth` debe ejecutar la versión del pin (`supabase/gotrue` v2.199.0).
@@ -44,7 +44,7 @@ No uses `set -x`, no imprimas `.env`, `docker compose config` ni `docker inspect
 
 1. `setup.py init`, `check-mounts` y `check-ports`; arrancar Supabase.
 2. `setup.py auth-keys` — genera claves asimétricas/JWKS y recrea los servicios que las verifican.
-3. Bootstrap SQL fresco: **43 migraciones**, incluida `20261209160000_mcp_oauth_hook.sql`.
+3. Bootstrap SQL fresco: **44 migraciones**, incluidas `20261209160000_mcp_oauth_hook.sql` y `20261209215901_content_item_script_links.sql`.
 4. `setup.py owner` y `setup.py app`; arrancar la app.
 5. `setup.py mcp` — configura `public.mcp_settings`.
 6. `setup.py mcp-client` — registra un cliente OAuth privado.
@@ -126,7 +126,7 @@ curl -fsS "https://$API_DOMAIN/auth/v1/.well-known/jwks.json" \
 
 Debe mostrar `keys: 1` o más. Si devuelve 404 o una lista vacía, no sigas: Auth no está firmando con las claves nuevas.
 
-### 5.3 Bootstrap fresco: 43 migraciones
+### 5.3 Bootstrap fresco: 44 migraciones
 
 Aplicá el bootstrap completo solo sobre una base vacía, igual que la guía principal:
 
@@ -134,13 +134,13 @@ Aplicá el bootstrap completo solo sobre una base vacía, igual que la guía pri
 sql=$(mktemp "$BASE/bootstrap.XXXXXX")
 trap 'rm -f "$sql"' EXIT
 python3 "$REPO/deploy/bootstrap-fresh.py" > "$sql"
-test "$(grep -Ec '^-- [0-9]{8,14}_.*\.sql$' "$sql")" = 43
+test "$(grep -Ec '^-- [0-9]{8,14}_.*\.sql$' "$sql")" = 44
 "${S[@]}" exec -T -e 'PGOPTIONS=-c search_path=public,extensions' db \
   psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$sql"
 rm -f "$sql"
 ```
 
-La migración nueva crea `public.mcp_settings` y `public.custom_access_token_hook(jsonb)`, con permisos solo para `supabase_auth_admin`. No edites migraciones históricas ni uses `db push`.
+La migración de MCP crea `public.mcp_settings` y `public.custom_access_token_hook(jsonb)`, con permisos solo para `supabase_auth_admin`. La revisión 0.1.2 suma `20261209215901_content_item_script_links.sql`, que crea la tabla puente `public.content_item_scripts` y sus RPCs; esta última se aplica **una sola vez** sobre una base existente y con ventana sin escrituras, según [docs/OPERATIONS.md](../../docs/OPERATIONS.md#71-migración-de-vínculos-nn-de-guiones-012). No edites migraciones históricas ni uses `db push`.
 
 ### 5.4 Titular y app
 
@@ -333,7 +333,7 @@ El backup y el restore general siguen el runbook de [docs/OPERATIONS.md](../../d
 |---|---|
 | Tests de `setup.py` | **OK**: 20 tests, 1 skip POSIX; incluye `mcp`, `mcp-client`, `auth-keys`, validación de URL, 0600, fallos y no impresión de secretos. |
 | SQL de la migración en PGlite/Postgres efímero | **OK**: 10 comprobaciones (tabla, check, grants, hook con/sin `client_id`, con/sin settings, `supabase_auth_admin`, `anon` deny). Harness local de desarrollo, **no incluido en el repo**; no es reproducible por un tercero sin recrearlo. |
-| Bootstrap en copia LF | **OK**: 43 migraciones, guarda `FRESH ONLY`, tabla y hook presentes; SQL sin CR. |
+| Bootstrap en copia LF | **OK**: 44 migraciones, guarda `FRESH ONLY`, tablas `mcp_settings` y `content_item_scripts` presentes; SQL sin CR. |
 | Flujo OAuth real, consentimiento, JWKS real, `list_connections` | **No ejecutado**: requiere Docker/VPS y un cliente MCP real. |
 | `caddy validate` | **OK** con Caddy 2.11.9: configuración válida. Emite un warning de formato (tabs vs. espacios), no de sintaxis. |
 
@@ -344,7 +344,7 @@ El backup y el restore general siguen el runbook de [docs/OPERATIONS.md](../../d
 | `/auth/v1/oauth/authorize` 404 | Override no aplicado o `auth` no recreado | `"${S[@]}" up -d --force-recreate auth`; verificar `check-ports`. |
 | JWKS vacío/404 | `auth-keys` no corrió o el script no descomentó JWKS | Revisar `$SB/.env`, `docker-compose.yml`, logs de `auth`; volver a correr `auth-keys`. |
 | `mcp-client` 404/400 | OAuth Server deshabilitado o body rechazado | Verificar las 5 variables OAuth/hook; recrear `auth`; revisar que el cliente sea `public`/`confidential` válido. |
-| `mcp` falla | Bootstrap no aplicado o migración ausente | Aplicar el bootstrap 43; verificar `mcp_oauth_hook`. |
+| `mcp` falla | Bootstrap no aplicado o migración ausente | Aplicar el bootstrap 44; verificar `mcp_oauth_hook`. |
 | `/mcp` 401 con token OAuth | `aud` distinto, `iss` distinto, sin `client_id` o usuario no allowlisted | Verificar hook, `mcp_settings`, `MCP_SERVER_URL`, `ALLOWED_USER_ID`. |
 | Consentimiento en loop | `SITE_URL` no es el dominio de la app o sesión no allowlisted | Corregir `SITE_URL`, recrear `auth` y la app; iniciar sesión con el titular. |
 | Tokens dejan de servir tras restore | Claves/JWKS distintos | Restaurar `$SB/.env` y `supabase_db-config` del mismo corte; volver a autorizar. |

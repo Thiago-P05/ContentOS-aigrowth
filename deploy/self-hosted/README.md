@@ -1,15 +1,15 @@
-# ContentOS + Supabase en un VPS (fresh, release 0.1.1)
+# ContentOS + Supabase en un VPS (fresh, release 0.1.2)
 
 Esta ruta prepara **una instalación nueva**, no actualiza ni migra datos. No la uses sobre una instancia existente. No se ejecutó un despliegue real de esta combinación, ni se probaron restore, login, Storage, OAuth o MCP extremo a extremo: hacé primero el smoke completo en un VPS Linux descartable. No hay garantía de disponibilidad ni de seguridad operativa hasta completar esas pruebas.
 
-## Estado de la release 0.1.1
+## Estado de la release 0.1.2
 
 **Experimental.** El paquete y sus scripts están preparados, pero el stack completo no se ejecutó en un VPS real. En esta release:
 
 - **MCP tiene las piezas implementadas** (OAuth Server, hook de audiencia, JWKS, clientes privados, consentimiento y comandos de configuración), pero el flujo completo **no se probó E2E** en un VPS. Ver [STATUS.md](STATUS.md) y el runbook [MCP.md](MCP.md).
 - **SMTP no funciona sin configurar un proveedor.** La recuperación de contraseña no tiene pantalla en la app; se prueba por API. Ver la sección [SMTP](#smtp) de esta guía.
 - **Backup y restore no están probados.** La base sola no recupera Storage. Ver [docs/OPERATIONS.md](../../docs/OPERATIONS.md).
-- **No hay ruta de actualización** para una instalación existente ni para cambiar el pin de Supabase. 0.1.1 es fresh-only.
+- **No hay ruta de actualización** para una instalación existente ni para cambiar el pin de Supabase. 0.1.2 es fresh-only; la migración de vínculos de guiones se documenta como ventana de mantenimiento, no como upgrade soportado.
 
 La guía de recorrido completo, requisitos y aceptación está en el [README de la release](../../README.md). Antes de entregar, leé [docs/OWNER-HANDOFF.md](../../docs/OWNER-HANDOFF.md).
 
@@ -96,7 +96,7 @@ curl -fsS "https://$API_DOMAIN/auth/v1/.well-known/jwks.json" \
 
 ## 3. SQL fresco: generar completo, luego aplicar
 
-Solo tras el arranque saludable de Auth y Storage. El bootstrap de 0.1.1 incluye **43 migraciones**, entre ellas `20261209160000_mcp_oauth_hook.sql` (tabla `mcp_settings` y hook de audiencia):
+Solo tras el arranque saludable de Auth y Storage. El bootstrap de 0.1.2 incluye **44 migraciones**, entre ellas `20261209160000_mcp_oauth_hook.sql` (tabla `mcp_settings` y hook de audiencia) y `20261209215901_content_item_script_links.sql` (tabla puente de guiones y piezas):
 
 ```bash
 sql=$(mktemp "$BASE/bootstrap.XXXXXX")
@@ -191,6 +191,6 @@ Para ensayar recuperación en otro host aislado, sin tráfico público ni schedu
 
 ## MCP: operativo tras los pasos
 
-La release 0.1.1 agrega OAuth Server en Auth, hook de audiencia, JWKS/claves asimétricas, registro privado de clientes y comandos `mcp`, `mcp-client` y `auth-keys`. El flujo completo **no se probó E2E en un VPS real**: seguí [MCP.md](MCP.md) en orden y verificá JWKS, discovery, consentimiento, PKCE, audiencia, refresh y `list_connections`.
+La release 0.1.2 conserva el MCP de 0.1.1: OAuth Server en Auth, hook de audiencia, JWKS/claves asimétricas, registro privado de clientes y comandos `mcp`, `mcp-client` y `auth-keys`. El flujo completo **no se probó E2E en un VPS real**: seguí [MCP.md](MCP.md) en orden y verificá JWKS, discovery, consentimiento, PKCE, audiencia, refresh y `list_connections`.
 
 Caddy mantiene bloqueados `/auth/v1/admin/*` y `/auth/v1/oauth/clients/register`; no habilites Dynamic Client Registration ni Admin como atajo. El contrato del endpoint sigue en [MCP.md](../../MCP.md).
