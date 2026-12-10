@@ -1,9 +1,9 @@
 # Self-hosted VPS: estado de la release 0.1.2
 
 **Fecha de release:** 2026-12-09
-**Rama:** `fix/script-publications-vps` (base `vps-0.1.0`)
+**Rama:** `release/contentos-vps` (base `vps-0.1.0`)
 **Commit base del paquete:** `2ca913f`
-**Commit de release:** el commit al que apunta el tag `v0.1.2-vps`; ese tag se crea al publicar la release. Hasta entonces, verificá el commit registrado en `RELEASE-0.1.2.md` y que coincida con `HEAD` del checkout instalado.
+**Commit de release:** el commit al que apunta el tag `v0.1.2-vps`; verificalo con `git rev-parse v0.1.2-vps` y que coincida con `HEAD` del checkout instalado.
 **Estado:** experimental. La ruta está preparada y el MCP tiene sus piezas implementadas, pero **no se ejecutó el stack completo en un VPS real** ni se probaron login, Storage, OAuth, MCP, backups o restore de extremo a extremo.
 
 La [guía self-hosted](README.md) describe el flujo fresh y sus scripts. El runbook específico de MCP está en [MCP.md](MCP.md). No usar el bootstrap sobre una base existente.

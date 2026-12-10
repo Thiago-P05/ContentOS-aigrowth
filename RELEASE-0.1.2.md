@@ -2,10 +2,10 @@
 
 **Fecha:** 2026-12-09
 **Producto:** ContentOS
-**Rama:** `fix/script-publications-vps` (se integra a la línea VPS)
+**Rama:** `release/contentos-vps`
 **Commit base del paquete:** `2ca913f` (0.1.1-VPS)
-**Commit de release:** el commit de esta revisión; se registra al publicar. Completar antes de firmar.
-**Tag:** `v0.1.2-vps` — **todavía no creado**. No instalar una revisión sin tag y sin este documento firmado.
+**Commit de release:** el commit al que apunta el tag `v0.1.2-vps`; verificalo con `git rev-parse v0.1.2-vps` y que coincida con `HEAD` del checkout instalado.
+**Tag:** `v0.1.2-vps`.
 **Estado:** experimental / fresh-only.
 
 ## 1. Alcance

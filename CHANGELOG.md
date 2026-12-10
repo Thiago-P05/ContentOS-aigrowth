@@ -21,7 +21,7 @@ Release de funcionalidad sobre la línea VPS 0.1.1: vínculos N:N entre guiones 
 
 - El calendario muestra solo piezas publicadas según `publishedAt`; se quitaron las tarjetas, el arrastre y el drawer de guiones. Se conservan el botón y el diálogo **Publicar** (`CalendarPublishAction`) y el provider que los alimenta.
 - `package.json` pasa a `0.1.2`; README, STATUS, OPERATIONS, OWNER-HANDOFF y el runbook MCP referencian el bootstrap de 44 migraciones y el orden `auth-keys`.
-- `RELEASE-0.1.2.md` documenta alcance, verificación local y límites; el tag `v0.1.2-vps` queda pendiente de publicar.
+- `RELEASE-0.1.2.md` documenta alcance, verificación local y límites; se publica con el tag `v0.1.2-vps`.
 
 ### Seguridad
 

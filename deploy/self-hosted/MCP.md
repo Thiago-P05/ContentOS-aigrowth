@@ -19,7 +19,7 @@ El contrato del servidor (herramientas, scopes y validaciones de la app) está e
 
 ## 2. Prerrequisitos
 
-- Release **0.1.2-VPS** (tag `v0.1.2-vps` al publicar; hasta entonces, el commit de `RELEASE-0.1.2.md`) y pin de Supabase `a2e41ea71b65622ee64fc7a6e08030beea6e435d`.
+- Release **0.1.2-VPS** (tag `v0.1.2-vps`) y pin de Supabase `a2e41ea71b65622ee64fc7a6e08030beea6e435d`.
 - Linux, Docker Engine, Docker Compose >= 2.24.4, Python 3, git, tar y curl.
 - Dos DNS públicos distintos, por ejemplo `app.example.com` (app) y `api.example.com` (API), resolubles desde Internet y desde los contenedores.
 - Supabase iniciado con el override de esta release. El servicio `auth` debe ejecutar la versión del pin (`supabase/gotrue` v2.199.0).

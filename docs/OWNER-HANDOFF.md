@@ -3,9 +3,9 @@
 Esta nota define qué recibe el dueño de la instalación, qué queda fuera de la entrega, cómo se acepta y cómo se protegen los datos. Está pensada para una instalación **self-hosted** con Supabase en el mismo VPS, no para Supabase Cloud ni para Vercel.
 
 **Release:** 0.1.2
-**Rama:** `fix/script-publications-vps` (base `vps-0.1.0`)
+**Rama:** `release/contentos-vps`
 **Commit base:** `2ca913f`
-**Commit de release:** el del tag `v0.1.2-vps` al publicar. Hasta entonces, el commit registrado en `RELEASE-0.1.2.md`. Completar antes de firmar.
+**Commit de release:** el commit al que apunta el tag `v0.1.2-vps`; verificalo con `git rev-parse v0.1.2-vps` y que coincida con `HEAD` del checkout instalado.
 **Dominio de la app:** `APP_DOMAIN` (placeholder)
 **Dominio de la API:** `API_DOMAIN` (placeholder)
 **Instalador:** `NOMBRE DEL INSTALADOR`

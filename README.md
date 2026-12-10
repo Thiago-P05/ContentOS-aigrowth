@@ -102,7 +102,7 @@ test "$(python3 -c 'import json; print(json.load(open("package.json"))["version"
 git show -s --format='%H %ad %s' --date=short HEAD
 ```
 
-La última línea debe coincidir con el commit al que apunta el tag `v0.1.2-vps` (`git rev-parse v0.1.2-vps`). Ese tag se crea al publicar la release; hasta que exista, usá el commit registrado en `RELEASE-0.1.2.md`. Si el tag no existe, el hash no coincide con `HEAD` o `RELEASE-0.1.2.md` todavía no está firmado, **detenete**: no instales una revisión distinta.
+La última línea debe coincidir con el commit al que apunta el tag `v0.1.2-vps` (`git rev-parse v0.1.2-vps`). Si el tag no existe o el hash no coincide con `HEAD`, **detenete**: no instales una revisión distinta.
 
 Validá que el generador de SQL y las migraciones coincidan antes de tocar el servidor:
 
