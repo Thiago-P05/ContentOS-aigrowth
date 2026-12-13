@@ -114,6 +114,21 @@ describe("OpenRouter workspace transport", () => {
       type: "video_url", video_url: { url: "data:video/mp4;base64,AQID" },
     });
   });
+  it("will not start a paid fallback after the shared time budget expires", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { headers: { "content-type": "video/mp4" } })));
+      mocks.create.mockImplementationOnce(async () => {
+        clock.mockReturnValue(261_000);
+        throw Object.assign(new Error("video URL rejected"), { status: 400 });
+      });
+      await expect(transcribeRemoteMedia("https://media.example/video.mp4", { model: "chat", apiKey: "key" }))
+        .rejects.toThrow("tiempo disponible");
+      expect(mocks.create).toHaveBeenCalledOnce();
+    } finally {
+      clock.mockRestore();
+    }
+  });
   it.each([401, 402, 429, 500, 504])("does not retry HTTP %s or leak the provider message", async status => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { headers: { "content-type": "video/mp4" } })));
     mocks.create.mockRejectedValueOnce({ status, message: "video URL sensitive" });

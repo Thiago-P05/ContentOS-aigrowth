@@ -53,10 +53,11 @@ export async function transcribeWhisper(
   config: OpenRouterAgentConfig,
   apiKey: string,
   inputAudio: { format: string; data: string },
+  timeout: number,
 ) {
   const base = config.apiKey || config.explicitModel ? "https://openrouter.ai/api/v1" : env.OPENROUTER_BASE_URL;
   const response = await fetch(base.replace(/\/+$/, "") + "/audio/transcriptions", {
-    method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(240_000),
+    method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeout),
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey, "X-OpenRouter-Title": "ContentOS" },
     body: JSON.stringify({ model: config.model, input_audio: inputAudio }),
   }).catch(() => { throw transcriptionFailure(); });

@@ -255,8 +255,14 @@ async function downloadRemoteAsset(mediaUrl: string) {
 const MAX_EXPLICIT_VIDEO_BYTES = 20 * 1024 * 1024;
 const SUPPORTED_VIDEO_MIME = new Set(["video/mp4", "video/mpeg", "video/mov", "video/webm"]);
 
-async function downloadBoundedMedia(mediaUrl: string, allowAudio = false) {
-  const response = await fetch(mediaUrl, { cache: "no-store", signal: AbortSignal.timeout(60_000) })
+function remainingTime(deadline: number, maximum: number) {
+  const remaining = deadline - Date.now();
+  if (remaining < 1000) throw new Error("Se agotó el tiempo disponible para transcribir.");
+  return Math.min(remaining, maximum);
+}
+
+async function downloadBoundedMedia(mediaUrl: string, allowAudio = false, deadline = Infinity) {
+  const response = await fetch(mediaUrl, { cache: "no-store", signal: AbortSignal.timeout(remainingTime(deadline, 60_000)) })
     .catch(() => { throw new Error("No se pudo descargar el video para transcribir."); });
   if (!response.ok) throw new Error(`No se pudo descargar el video (HTTP ${response.status}).`);
   const mimeType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -292,8 +298,8 @@ async function downloadBoundedMedia(mediaUrl: string, allowAudio = false) {
   return { mimeType, bytes: Buffer.concat(chunks, total) };
 }
 
-async function downloadExplicitVideo(mediaUrl: string) {
-  const { mimeType, bytes } = await downloadBoundedMedia(mediaUrl);
+async function downloadExplicitVideo(mediaUrl: string, deadline = Infinity) {
+  const { mimeType, bytes } = await downloadBoundedMedia(mediaUrl, false, deadline);
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
 }
 
@@ -360,13 +366,15 @@ async function buildOpenRouterMediaPart(
 }
 
 export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRouterAgentConfig) {
+  // Share the budget between attempts, leaving time for auth, persistence and response.
+  const deadline = Date.now() + 260_000;
   const model = config?.model ?? env.OPENROUTER_TRANSCRIPTION_MODEL;
   if (isWhisperModel(model)) {
     const key = config?.apiKey || env.OPENROUTER_API_KEY_TRANSCRIPTION || env.OPENROUTER_API_KEY;
     if (!key) throw new Error("OpenRouter no esta configurado para transcripcion.");
-    const { bytes, mimeType } = await downloadBoundedMedia(mediaUrl, true);
+    const { bytes, mimeType } = await downloadBoundedMedia(mediaUrl, true, deadline);
     const audio = await extractSpeechAudio(bytes, mimeType);
-    return transcribeWhisper({ ...config, model }, key, audio);
+    return transcribeWhisper({ ...config, model }, key, audio, remainingTime(deadline, 240_000));
   }
   const client = getOpenRouterClient("transcription", config);
   const media = await withLangfuseSpan(
@@ -400,7 +408,7 @@ export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRoute
       const send = (part: OpenRouterContentPart) => client.chat.completions.create({
         model, temperature: 0.1,
         messages: [{ role: "user", content: [{ type: "text", text: instruction }, part] as never }],
-      });
+      }, { timeout: remainingTime(deadline, 240_000) });
       try {
         return await send(media.part);
       } catch (error) {
@@ -413,7 +421,7 @@ export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRoute
         if (!rejectedUrl || media.contentType !== "video_url" || config?.explicitModel) {
           throw transcriptionFailure(failure?.status);
         }
-        const url = await downloadExplicitVideo(mediaUrl);
+        const url = await downloadExplicitVideo(mediaUrl, deadline);
         try {
           return await send({ type: "video_url", video_url: { url } });
         } catch (retryError) {
