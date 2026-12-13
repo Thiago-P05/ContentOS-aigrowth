@@ -28,6 +28,16 @@ describe("OpenRouter workspace transport", () => {
     vi.stubEnv("OPENROUTER_API_KEY_ANALYSIS", "installation");
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  it("tries the second CDN before Whisper, never a third after a provider failure", async () => {
+    const http = vi.fn().mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/mpeg" } }))
+      .mockResolvedValueOnce(new Response(null, { status: 402 }));
+    vi.stubGlobal("fetch", http);
+    await expect(transcribeRemoteMedia("https://a.tiktokcdn.com/video", { model: "openai/whisper-large-v3-turbo", apiKey: "speech" },
+      true, ["https://b.tiktokcdn.com/video", "https://c.tiktokcdn.com/video"])).rejects.toThrow("402");
+    expect(http.mock.calls.map(([url]) => url)).toEqual(["https://a.tiktokcdn.com/video", "https://b.tiktokcdn.com/video",
+      "https://openrouter.ai/api/v1/audio/transcriptions"]);
+  });
   it("never submits blocked public media or HTML to the model", async () => {
     const http = vi.fn().mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockResolvedValueOnce(new Response("<html>login</html>", { headers: { "content-type": "text/html" } }));

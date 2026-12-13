@@ -225,6 +225,15 @@ describe("account page per-account publishing status", () => {
   });
 });
 
+it("offers caption reconnection only for active channels missing the grant", async () => {
+  stubOAuthEnv(["youtube"]);
+  const hint = "Reconectar este canal para acceder a los subtítulos";
+  const old = await renderPage([connection("youtube", ["https://www.googleapis.com/auth/youtube.readonly"])]);
+  expect(text(old)).toContain(hint);
+  const current = await renderPage([connection("youtube", ["https://www.googleapis.com/auth/youtube.force-ssl"])]);
+  expect(text(current)).not.toContain(hint);
+});
+
 describe("account page publish_permission error", () => {
   it("explains how to enable the permission in the provider app and that the previous connection is kept", async () => {
     stubOAuthEnv(["instagram", "tiktok"]);

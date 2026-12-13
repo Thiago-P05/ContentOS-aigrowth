@@ -31,7 +31,7 @@ it("reads a public timed text track for the correct video, never the description
 
 it("can use a public audio track, but never a silent video or a mismatched player", async () => {
   const url = "https://media.googlevideo.com/videoplayback?token=x";
-  const streamingData = { adaptiveFormats: [{ mimeType: "video/mp4", url: url + "wrong" }, { mimeType: "audio/mp4", url }] };
+  const streamingData = { adaptiveFormats: [{ mimeType: "video/mp4", url: url + "wrong" }, { mimeType: "audio/mp4", contentLength: "30000000", url: url + "large" }, { mimeType: "audio/mp4", url }] };
   const http = vi.fn().mockResolvedValueOnce(watch({ streamingData }))
     .mockResolvedValueOnce(watch({ streamingData, videoDetails: { videoId: "another" } }));
   vi.stubGlobal("fetch", http);
@@ -49,6 +49,30 @@ it("resolves only the requested TikTok video and does not follow redirects", asy
   expect(await resolvePlatformTranscriptSource(tiktok)).toEqual({ mediaUrl: playAddr });
   expect(http.mock.calls[0][0].href).toBe(tiktok.permalink.split("?")[0]);
   expect(http.mock.calls[0][1]).toMatchObject({ redirect: "error", credentials: "omit" });
+});
+
+function tiktokPlayer(video: Record<string, unknown>) {
+  const data = { __DEFAULT_SCOPE__: { "webapp.video-detail": { itemInfo: { itemStruct: { id: tiktok.externalId, video } } } } };
+  return new Response('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">' + JSON.stringify(data) + "</script>");
+}
+
+it("reads the alternate TikTok caption list before downloading video", async () => {
+  const http = vi.fn().mockResolvedValueOnce(tiktokPlayer({ claInfo: { captionInfos: [
+    { captionUrl: "https://video.tiktokcdn.com/track.vtt", language: "spa-ES" },
+  ] } })).mockResolvedValueOnce(new Response("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nContenido hablado"));
+  vi.stubGlobal("fetch", http);
+  expect(await resolvePlatformTranscriptSource(tiktok)).toEqual({ text: "Contenido hablado", language: "es-ES" });
+});
+
+it("deduplicates TikTok variants and skips oversized or untrusted files", async () => {
+  const mediaUrl = "https://v16-webapp-prime.tiktok.com/video/a";
+  const other = "https://v19-webapp-prime.tiktok.com/video/b";
+  const http = vi.fn().mockResolvedValueOnce(tiktokPlayer({ playAddr: mediaUrl,
+    PlayAddrStruct: { UrlList: [mediaUrl, "https://untrusted.example/video", other] },
+    bitrateInfo: [{ PlayAddr: { DataSize: 90000000, UrlList: ["https://video.tiktokcdn.com/big.mp4"] } }],
+  }));
+  vi.stubGlobal("fetch", http);
+  expect(await resolvePlatformTranscriptSource(tiktok)).toEqual({ mediaUrl, alternatives: [other] });
 });
 
 it("rejects untrusted destinations, redirects, login pages and malformed responses", async () => {

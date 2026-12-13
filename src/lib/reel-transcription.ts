@@ -222,7 +222,14 @@ async function runReelTranscription(
     return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
   }
 
-  const source = persisted.mediaUrl ? { mediaUrl: persisted.mediaUrl } : await resolvePlatformTranscriptSource(persisted);
+  // An existing transcript and active claims take priority over Google quota.
+  // Never request channel credentials from automatic sync or for another platform.
+  const official = persisted.platform === "youtube" && options.retryFailed && persisted.connectionId
+    ? await (await import("./clients/youtube-captions")).getYouTubeCaptions(persisted)
+    : null;
+  const source = official?.text.trim() ? official
+    : persisted.mediaUrl ? { mediaUrl: persisted.mediaUrl }
+    : await resolvePlatformTranscriptSource(persisted);
   if (!source) {
     return { eligible: true, attempted: false, durationMs: 0, outcome: "failed", sourceUnavailable: true };
   }
@@ -245,7 +252,9 @@ async function runReelTranscription(
       ? source.text
       : persisted.platform === "instagram"
         ? await transcribeRemoteMedia(source.mediaUrl, config)
-        : await transcribeRemoteMedia(source.mediaUrl, config, true);
+        : source.alternatives?.length
+          ? await transcribeRemoteMedia(source.mediaUrl, config, true, source.alternatives)
+          : await transcribeRemoteMedia(source.mediaUrl, config, true);
     const normalizedTranscript = transcript.trim();
 
     if (!normalizedTranscript) {
