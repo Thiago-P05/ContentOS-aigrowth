@@ -72,14 +72,18 @@ export function AnalyzeContentButton({
   const RetryIcon = status === "failed" || status === "processing" ? RotateCcw : BrainCircuit;
 
   return (
-    <div className={compact ? "flex flex-col gap-1.5" : "flex flex-wrap items-center gap-3"}>
+    <div className={compact ? "flex min-w-0 flex-1 flex-col gap-1.5" : "flex flex-wrap items-center gap-3"}>
       <Button
         type="button"
         variant="secondary"
         size={compact ? "sm" : "default"}
         disabled={isPending}
         onClick={analyze}
-        className={compact ? "w-full" : undefined}
+        className={
+          compact
+            ? "h-auto min-h-7 w-full min-w-0 whitespace-normal px-2 py-1 text-center leading-tight"
+            : undefined
+        }
       >
         {isPending ? (
           <LoaderCircle data-icon="inline-start" className="animate-spin" />
@@ -93,7 +97,13 @@ export function AnalyzeContentButton({
             : "Analizar"}
       </Button>
       {message ? (
-        <p className={compact ? "text-label leading-4 text-muted-foreground" : "text-caption text-muted-foreground"}>
+        <p
+          className={
+            compact
+              ? "min-w-0 break-words text-label leading-4 text-muted-foreground"
+              : "text-caption text-muted-foreground"
+          }
+        >
           {message}
         </p>
       ) : null}

@@ -13,6 +13,7 @@ import { ContentLibraryFilters } from "@/components/content-library-filters";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import { TranscribeContentButton } from "@/components/transcribe-content-button";
+import { TranscriptReadyBadge } from "@/components/reel-transcription-card";
 import {
   getLibraryItemComments as getItemComments,
   getLibraryItemEngagementRate as getItemEngagement,
@@ -293,38 +294,39 @@ export default async function ContentPage({ searchParams }: PageProps) {
                   <div className="flex flex-col gap-2 p-3">
                     <p className="truncate text-body-sm font-medium text-foreground">{title}</p>
 
-                    {/* Analysis badge */}
-                    <div>
+                    {/* Status badges */}
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <Badge variant={analysisVariant}>
                         <BrainCircuit />
                         {analysisLabel}
                       </Badge>
+                      {item.transcriptionStatus === "ready" ? <TranscriptReadyBadge /> : null}
                     </div>
 
                     {/* Metrics — 3 stat cards in a row */}
                     <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-border">
-                      <div className="border-r border-border px-2 py-2">
-                        <div className="flex items-center gap-1 text-micro text-muted-foreground">
-                          <Play className="size-2.5" />
-                          <span>Views</span>
+                      <div className="min-w-0 border-r border-border px-2 py-2">
+                        <div className="flex min-w-0 items-center gap-1 text-micro text-muted-foreground">
+                          <Play className="size-2.5 shrink-0" />
+                          <span className="truncate">Views</span>
                         </div>
                         <p className="mt-1 text-body font-semibold tabular-nums text-foreground">
                           {formatCompactNumber(views)}
                         </p>
                       </div>
-                      <div className="border-r border-border px-2 py-2">
-                        <div className="flex items-center gap-1 text-micro text-muted-foreground">
-                          <Eye className="size-2.5" />
-                          <span>Alcance</span>
+                      <div className="min-w-0 border-r border-border px-2 py-2">
+                        <div className="flex min-w-0 items-center gap-1 text-micro text-muted-foreground">
+                          <Eye className="size-2.5 shrink-0" />
+                          <span className="truncate">Alcance</span>
                         </div>
                         <p className="mt-1 text-body font-semibold tabular-nums text-foreground">
                           {formatCompactNumber(reach)}
                         </p>
                       </div>
-                      <div className="px-2 py-2">
-                        <div className="flex items-center gap-1 text-micro text-muted-foreground">
-                          <MessageCircle className="size-2.5" />
-                          <span>Comentarios</span>
+                      <div className="min-w-0 px-2 py-2">
+                        <div className="flex min-w-0 items-center gap-1 text-micro text-muted-foreground">
+                          <MessageCircle className="size-2.5 shrink-0" />
+                          <span className="truncate">Comentarios</span>
                         </div>
                         <p className="mt-1 text-body font-semibold tabular-nums text-foreground">
                           {formatCompactNumber(comments)}
@@ -336,7 +338,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                   </div>
                   </Link>
                   {showAnalyzeAction || showTranscribeAction ? (
-                    <div className="flex flex-col gap-2 border-t border-border p-3">
+                    <div className="flex flex-row items-start gap-2 border-t border-border p-3">
                       {showAnalyzeAction ? (
                         <AnalyzeContentButton
                           contentId={item.id}

@@ -1,15 +1,17 @@
 import { BrainCircuit } from "lucide-react";
 import { getInsightEvidenceModeNote } from "@/lib/ai/insight-display";
 import { formatDateTime } from "@/lib/format";
-import type { AIInsight, AnalysisStatus } from "@/lib/types";
+import type { AIInsight, AnalysisStatus, TranscriptionStatus } from "@/lib/types";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { TranscriptReadyBadge } from "@/components/reel-transcription-card";
 
 type Props = {
   insight: AIInsight | null;
   status: AnalysisStatus;
   updatedAt: string | null;
   error?: string | null;
+  transcriptionStatus?: TranscriptionStatus;
   action?: ReactNode;
 };
 
@@ -52,7 +54,14 @@ function AnalysisList({ label, items }: { label: string; items: string[] }) {
   );
 }
 
-export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Props) {
+export function AIAnalysisCard({
+  insight,
+  status,
+  updatedAt,
+  error,
+  transcriptionStatus,
+  action,
+}: Props) {
   const statusLabel = getStatusLabel(status, Boolean(insight));
   const evidenceNote = insight ? getInsightEvidenceModeNote(insight.evidenceMode) : null;
 
@@ -72,6 +81,7 @@ export function AIAnalysisCard({ insight, status, updatedAt, error, action }: Pr
               <BrainCircuit />
               {statusLabel}
             </Badge>
+            {transcriptionStatus === "ready" ? <TranscriptReadyBadge /> : null}
             {insight?.model ? <span>Modelo: {insight.model}</span> : null}
             {updatedAt ? <span>Actualizado: {formatDateTime(updatedAt)}</span> : null}
             {insight ? <span>Confianza: {Math.round(insight.confidence * 100)}%</span> : null}
