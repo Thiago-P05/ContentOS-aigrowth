@@ -39,13 +39,34 @@ export function normalizeOpenRouterCatalog(payload: unknown): OpenRouterCatalog 
   return { analysis: sort(lists.analysis), transcription: sort(lists.transcription) };
 }
 
-export async function getOpenRouterCatalog(): Promise<OpenRouterCatalog> {
-  const response = await fetch("https://openrouter.ai/api/v1/models", {
+export function isWhisperModel(id: string) {
+  return /^openai\/whisper-(?:1|large-v3(?:-turbo)?)$/.test(id);
+}
+
+async function fetchCatalog(path: string) {
+  const response = await fetch("https://openrouter.ai/api/v1/" + path, {
     method: "GET",
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error("Model catalog unavailable");
-  return normalizeOpenRouterCatalog(await response.json());
+  return response.json();
+}
+
+export async function getOpenRouterCatalog(): Promise<OpenRouterCatalog> {
+  const [chat, speech] = await Promise.all([
+    fetchCatalog("models"), fetchCatalog("audio/transcriptions/models").catch(() => null),
+  ]);
+  const catalog = normalizeOpenRouterCatalog(chat);
+  if (Array.isArray(speech?.data)) {
+    for (const model of speech.data) {
+      if (typeof model?.id !== "string" || !isWhisperModel(model.id) || typeof model.name !== "string") continue;
+      if (!catalog.transcription.some(option => option.id === model.id)) {
+        catalog.transcription.push({ id: model.id, name: model.name });
+      }
+    }
+    catalog.transcription.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return catalog;
 }

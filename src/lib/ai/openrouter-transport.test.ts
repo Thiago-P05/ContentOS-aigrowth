@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnalysisInput, ContentItem, PlatformConnectionBriefFields } from "@/lib/types";
 
@@ -72,6 +73,54 @@ describe("OpenRouter workspace transport", () => {
       }), { headers: { "content-type": "video/mp4" } }));
     await expect(transcribeRemoteMedia("https://media.example/a.mp4", { model: "x", explicitModel: true })).rejects.toThrow("20 MiB");
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("sends only extracted M4A to Whisper and does not retry a billing failure", async () => {
+    const source = new Uint8Array(await readFile("src/lib/ai/fixtures/tone.mp4"));
+    const http = vi.fn().mockResolvedValueOnce(new Response(source, { headers: { "content-type": "video/mp4" } }))
+      .mockResolvedValueOnce(Response.json({ error: "private" }, { status: 402 }));
+    vi.stubGlobal("fetch", http);
+    await expect(transcribeRemoteMedia("https://media.example/reel.mp4", {
+      model: "openai/whisper-large-v3-turbo", explicitModel: true,
+    })).rejects.toThrow("OpenRouter (HTTP 402): Créditos insuficientes.");
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(http.mock.calls[1][1].headers.Authorization).toBe("Bearer installation");
+    const audio = JSON.parse(http.mock.calls[1][1].body).input_audio;
+    expect(audio.format).toBe("m4a");
+    expect(audio.data).not.toBe(Buffer.from(source).toString("base64"));
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("uses the speech endpoint directly for Whisper, never chat or the analysis credential", async () => {
+    const model = "openai/whisper-large-v3-turbo";
+    const http = vi.fn().mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), {
+      headers: { "content-type": "audio/mpeg" },
+    })).mockResolvedValueOnce(Response.json({ text: "Hola" }));
+    vi.stubGlobal("fetch", http);
+    await expect(transcribeRemoteMedia("https://media.example/a.mp3", { model, apiKey: "speech" })).resolves.toBe("Hola");
+    expect(http).toHaveBeenCalledTimes(2);
+    const [url, options] = http.mock.calls[1];
+    expect(url).toBe("https://openrouter.ai/api/v1/audio/transcriptions");
+    expect(options.headers.Authorization).toBe("Bearer speech");
+    expect(JSON.parse(options.body)).toEqual({ model, input_audio: { format: "mp3", data: "AQID" } });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("only retries a rejected remote video once using inline bytes", async () => {
+    const http = vi.fn().mockResolvedValueOnce(new Response(null, { headers: { "content-type": "video/mp4" } }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "video/mp4" } }));
+    vi.stubGlobal("fetch", http);
+    mocks.create.mockRejectedValueOnce({ status: 400, message: "Unable to fetch video URL" });
+    await transcribeRemoteMedia("https://media.example/video.mp4", { model: "chat", apiKey: "key" });
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    expect(mocks.create.mock.calls[1][0].messages[0].content[1]).toEqual({
+      type: "video_url", video_url: { url: "data:video/mp4;base64,AQID" },
+    });
+  });
+  it.each([401, 402, 429, 500, 504])("does not retry HTTP %s or leak the provider message", async status => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { headers: { "content-type": "video/mp4" } })));
+    mocks.create.mockRejectedValueOnce({ status, message: "video URL sensitive" });
+    const result = transcribeRemoteMedia("https://media.example/video.mp4", { model: "chat", apiKey: "key" });
+    await expect(result).rejects.toThrow("HTTP " + status);
+    await expect(result).rejects.not.toThrow("sensitive");
+    expect(mocks.create).toHaveBeenCalledOnce();
   });
   it("sanitizes provider errors before they escape the generation callback", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { headers: { "content-type": "video/mp4" } })));
