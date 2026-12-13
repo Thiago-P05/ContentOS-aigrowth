@@ -4,7 +4,7 @@ import { TranscribeContentButton } from "@/components/transcribe-content-button"
 import { ContentPreview } from "@/components/content-preview";
 import { ContentStatCard } from "@/components/content-stat-card";
 import { ReelTranscriptionCard } from "@/components/reel-transcription-card";
-import { YouTubePreview } from "@/components/youtube-preview";
+import { InlinePlayer } from "@/components/inline-player";
 import { ContentScriptAssociation } from "@/components/scripts/content-script-association";
 import {
   buildMainMetricCards,
@@ -18,7 +18,7 @@ import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getContentPageDetail, listContentScriptAssociationOptions } from "@/lib/supabase/repository";
 import type { TranscriptionStatus } from "@/lib/types";
-import { getYouTubeEmbedUrl } from "@/lib/youtube-embed";
+import { getPlayback } from "@/lib/video-player";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
@@ -74,7 +74,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
   const showTranscribeAction =
     isTranscriptionEligible && effectiveTranscriptionStatus !== "ready";
   const isYouTube = detail.item.platform === "youtube";
-  const youTubeEmbedUrl = isYouTube ? getYouTubeEmbedUrl(detail.item.externalId) : null;
+  const playback = getPlayback(detail.item);
   const transcriptModel =
     detail.item.transcriptionModel ??
     (typeof transcriptAsset?.rawPayload?.model === "string" ? transcriptAsset.rawPayload?.model : null);
@@ -226,15 +226,13 @@ export default async function ContentDetailPage({ params }: PageProps) {
               </p>
             </div>
             <span className="text-body-sm text-muted-foreground">
-              {previewAssets.length} {previewAssets.length === 1 ? "asset" : "assets"}
+              {playback?.kind === "embed" ? "Video" : `${previewAssets.length} ${previewAssets.length === 1 ? "asset" : "assets"}`}
             </span>
           </div>
-          {youTubeEmbedUrl ? (
-            <YouTubePreview
-              embedUrl={youTubeEmbedUrl}
-              thumbnailUrl={detail.item.thumbnailUrl}
-              title={displayTitle}
-            />
+          {playback?.kind === "embed" ? (
+            <div className={isYouTube ? "aspect-video overflow-hidden rounded-md" : "mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-md"}>
+              <InlinePlayer source={playback} title={displayTitle} />
+            </div>
           ) : (
             <ContentPreview
               assets={previewAssets}

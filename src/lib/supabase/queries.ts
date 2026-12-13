@@ -257,6 +257,7 @@ export async function fetchScriptWorkflowColumnRows(options?: { includeArchived?
 export type ContentLibraryRow = Pick<
   ContentRow,
   | "id"
+  | "external_id"
   | "platform"
   | "connection_id"
   | "published_at"
@@ -444,7 +445,7 @@ export async function fetchContentLibraryRows(filters?: ContentLibraryRowsFilter
   let query = supabase
     .from("content_items")
     .select(
-      "id,platform,connection_id,published_at,title,caption,permalink,media_url,thumbnail_url,analysis_status,analysis_processing_started_at,transcription_status,transcription_updated_at,raw_payload",
+      "id,external_id,platform,connection_id,published_at,title,caption,permalink,media_url,thumbnail_url,analysis_status,analysis_processing_started_at,transcription_status,transcription_updated_at,raw_payload",
     );
 
   if (filters?.platform && filters.platform !== "all") {

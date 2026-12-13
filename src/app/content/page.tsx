@@ -8,6 +8,8 @@ import type * as React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
+import { LibraryPlayButton } from "@/components/inline-player";
+import { getPlayback } from "@/lib/video-player";
 import { ContentLibraryThumbnail } from "@/components/content-library-thumbnail";
 import { ContentLibraryFilters } from "@/components/content-library-filters";
 import { SetupChecklist } from "@/components/setup-checklist";
@@ -258,6 +260,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, item.hasInsight);
               const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
               const previewSources = getContentPreviewImageUrls({ ...item, permalink: null });
+              const playback = getPlayback(item, true);
               const canTranscribe = isVideoEligibleForTranscript(item);
               const showAnalyzeAction =
                 item.analysisStatus === "pending" ||
@@ -270,26 +273,30 @@ export default async function ContentPage({ searchParams }: PageProps) {
                   key={item.id}
                   className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-float transition-all hover:bg-surface-elevated hover:shadow-card-full"
                 >
-                  <Link href={`/content/${item.id}`} prefetch={false} className="flex flex-1 flex-col">
+
                   {/* Thumbnail */}
                   <div
                     className={`relative overflow-hidden bg-surface-elevated ${
                       item.platform === "youtube" ? "aspect-video" : "aspect-[4/5]"
                     }`}
                   >
-                    <ContentLibraryThumbnail sources={previewSources} title={title} />
+                    <Link href={`/content/${item.id}`} prefetch={false} aria-label={`Ver detalle de ${title}`} className="absolute inset-0">
+                      <ContentLibraryThumbnail sources={previewSources} title={title} />
+                    </Link>
                     {/* Overlays */}
-                    <span className="absolute left-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-success">
+                    <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-success">
                       +{(engagement / 2).toFixed(1)}
                     </span>
-                    <span className="absolute bottom-2 left-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
+                    <span className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
                       {ageLabel}
                     </span>
-                    <span className="absolute right-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
+                    <span className="pointer-events-none absolute right-2 top-2 rounded-md border border-border bg-card/90 backdrop-blur-sm px-2 py-0.5 text-micro text-muted-foreground">
                       #{index + 1}
                     </span>
+                    {playback ? <LibraryPlayButton source={playback} title={title} /> : null}
                   </div>
 
+                  <Link href={`/content/${item.id}`} prefetch={false} className="flex flex-1 flex-col">
                   {/* Info */}
                   <div className="flex flex-col gap-2 p-3">
                     <p className="truncate text-body-sm font-medium text-foreground">{title}</p>

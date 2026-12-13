@@ -36,7 +36,7 @@ const cspReportOnly = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "frame-src https://www.youtube-nocookie.com",
+  "frame-src https://www.youtube-nocookie.com https://www.tiktok.com/player/v1/",
   `connect-src ${uniqueConnectSources.join(" ")}`,
   "object-src 'none'",
   "base-uri 'self'",
