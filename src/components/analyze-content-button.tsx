@@ -6,6 +6,23 @@ import { useState, useTransition } from "react";
 import type { AnalysisStatus } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
+function getOutcomeMessage(outcome: string | undefined) {
+  switch (outcome) {
+    case "ready":
+      return "Análisis completado.";
+    case "fallback":
+      return "Análisis completado con datos limitados.";
+    case "reused":
+      return "El análisis ya estaba disponible.";
+    case "skipped":
+      return "El análisis ya está en proceso.";
+    case "failed":
+      return "El análisis volvió a fallar.";
+    default:
+      return "Análisis actualizado.";
+  }
+}
+
 export function AnalyzeContentButton({
   contentId,
   status,
@@ -43,11 +60,7 @@ export function AnalyzeContentButton({
           throw new Error(payload.error ?? "No se pudo analizar el contenido.");
         }
 
-        setMessage(
-          payload.analysis?.outcome === "failed"
-            ? "El analisis volvio a fallar."
-            : "Analisis completado.",
-        );
+        setMessage(getOutcomeMessage(payload.analysis?.outcome));
         router.refresh();
       } catch (error) {
         setMessage(error instanceof Error ? error.message : "No se pudo analizar.");
@@ -56,7 +69,7 @@ export function AnalyzeContentButton({
     });
   }
 
-  const RetryIcon = status === "failed" ? RotateCcw : BrainCircuit;
+  const RetryIcon = status === "failed" || status === "processing" ? RotateCcw : BrainCircuit;
 
   return (
     <div className={compact ? "flex flex-col gap-1.5" : "flex flex-wrap items-center gap-3"}>
@@ -76,7 +89,7 @@ export function AnalyzeContentButton({
         {isPending
           ? "Analizando..."
           : status === "failed" || status === "processing"
-            ? "Reintentar"
+            ? "Reintentar análisis"
             : "Analizar"}
       </Button>
       {message ? (

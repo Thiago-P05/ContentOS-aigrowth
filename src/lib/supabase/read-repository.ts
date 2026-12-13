@@ -2523,6 +2523,8 @@ async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promis
     thumbnailUrl: row.thumbnail_url,
     analysisStatus: row.analysis_status,
     analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
+    transcriptionStatus: row.transcription_status,
+    transcriptionUpdatedAt: row.transcription_updated_at ?? null,
     rawPayload: row.raw_payload ?? {},
     latestMetrics: metricsByContentId.get(row.id) ?? {},
     hasInsight: insightIds.has(row.id),

@@ -208,6 +208,8 @@ export interface ContentLibraryItem {
   thumbnailUrl: string | null;
   analysisStatus: AnalysisStatus;
   analysisProcessingStartedAt: string | null;
+  transcriptionStatus: TranscriptionStatus;
+  transcriptionUpdatedAt: string | null;
   rawPayload: Record<string, unknown>;
   latestMetrics: MetricMap;
   hasInsight: boolean;

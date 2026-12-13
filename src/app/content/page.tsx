@@ -12,6 +12,7 @@ import { ContentLibraryThumbnail } from "@/components/content-library-thumbnail"
 import { ContentLibraryFilters } from "@/components/content-library-filters";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
+import { TranscribeContentButton } from "@/components/transcribe-content-button";
 import {
   getLibraryItemComments as getItemComments,
   getLibraryItemEngagementRate as getItemEngagement,
@@ -20,8 +21,9 @@ import {
 } from "@/lib/content-library-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/format";
-import { getContentPreviewImageUrls } from "@/lib/content-media";
+import { getContentPreviewImageUrls, isVideoEligibleForTranscript } from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
+import { isTranscriptionProcessingStale } from "@/lib/reel-transcription";
 import {
   buildContentLibraryPageUrl,
   createContentLibraryFingerprint,
@@ -255,6 +257,12 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, item.hasInsight);
               const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
               const previewSources = getContentPreviewImageUrls({ ...item, permalink: null });
+              const canTranscribe = isVideoEligibleForTranscript(item);
+              const showAnalyzeAction =
+                item.analysisStatus === "pending" ||
+                item.analysisStatus === "failed" ||
+                isAnalysisProcessingStale(item);
+              const showTranscribeAction = canTranscribe && item.transcriptionStatus !== "ready";
 
               return (
                 <article
@@ -327,16 +335,25 @@ export default async function ContentPage({ searchParams }: PageProps) {
                     <p className="text-label text-muted-foreground">{formatDateOnly(item.publishedAt)}</p>
                   </div>
                   </Link>
-                  {item.analysisStatus === "pending" ||
-                  item.analysisStatus === "failed" ||
-                  isAnalysisProcessingStale(item) ? (
-                    <div className="border-t border-border p-3">
-                      <AnalyzeContentButton
-                        contentId={item.id}
-                        status={item.analysisStatus}
-                        compact
-                        canRetryProcessing={isAnalysisProcessingStale(item)}
-                      />
+                  {showAnalyzeAction || showTranscribeAction ? (
+                    <div className="flex flex-col gap-2 border-t border-border p-3">
+                      {showAnalyzeAction ? (
+                        <AnalyzeContentButton
+                          contentId={item.id}
+                          status={item.analysisStatus}
+                          compact
+                          canRetryProcessing={isAnalysisProcessingStale(item)}
+                        />
+                      ) : null}
+                      {showTranscribeAction ? (
+                        <TranscribeContentButton
+                          contentId={item.id}
+                          status={item.transcriptionStatus}
+                          eligible={canTranscribe}
+                          compact
+                          canRetryProcessing={isTranscriptionProcessingStale(item)}
+                        />
+                      ) : null}
                     </div>
                   ) : null}
                 </article>

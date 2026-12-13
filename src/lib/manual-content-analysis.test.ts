@@ -23,7 +23,10 @@ vi.mock("@/lib/supabase/repository", () => ({
   setAnalysisState: setAnalysisStateMock,
 }));
 
-import { runManualContentAnalysis } from "@/lib/manual-content-analysis";
+import {
+  runManualContentAnalysis,
+  runManualContentTranscription,
+} from "@/lib/manual-content-analysis";
 
 const item = {
   id: "content-1",
@@ -31,6 +34,8 @@ const item = {
   connectionId: "connection-1",
   externalId: "external-1",
   mediaUrl: "https://example.com/reel.mp4",
+  analysisStatus: "pending",
+  transcriptionStatus: "failed",
   rawPayload: { media_product_type: "REELS" },
 } as unknown as ContentItem;
 
@@ -53,46 +58,20 @@ describe("runManualContentAnalysis", () => {
     });
   });
 
-  it("fuerza retries y transcribe antes de analizar", async () => {
-    const order: string[] = [];
-    transcribeMock.mockImplementation(async () => {
-      order.push("transcription");
-      return { eligible: true, attempted: true, durationMs: 10, outcome: "ready" };
-    });
-    analyzeMock.mockImplementation(async () => {
-      order.push("analysis");
-      return { attempted: true, durationMs: 20, outcome: "ready" };
-    });
+  it("analiza sin invocar la transcripcion", async () => {
+    const result = await runManualContentAnalysis(item);
 
-    await runManualContentAnalysis(item);
-
-    expect(order).toEqual(["transcription", "analysis"]);
-    expect(transcribeMock).toHaveBeenCalledWith(item, { retryFailed: true, resolveConfig: configMock });
+    expect(result).toEqual({
+      claimed: true,
+      analysis: { attempted: true, durationMs: 20, outcome: "ready" },
+    });
     expect(claimMock).toHaveBeenCalledWith(item);
     expect(analyzeMock).toHaveBeenCalledWith(item, {
       retryFailed: true,
       claimToken: "2026-07-25T00:00:00.000Z",
       resolveConfig: configMock,
     });
-  });
-
-  it("keeps analysis working if transcription configuration fails", async () => {
-    transcribeMock.mockRejectedValueOnce(new Error("Workspace configuration unavailable"));
-    const result = await runManualContentAnalysis(item);
-    expect(result.claimed).toBe(true);
-    expect(analyzeMock).toHaveBeenCalledOnce();
-  });
-
-  it("continua con el analisis si la transcripcion lanza un error", async () => {
-    transcribeMock.mockRejectedValue(new Error("fallo de transcripcion"));
-
-    const result = await runManualContentAnalysis(item);
-
-    expect(result.claimed).toBe(true);
-    if (!result.claimed) throw new Error("Expected the manual claim to succeed.");
-    expect(result.transcription.outcome).toBe("failed");
-    expect(result.transcription.eligible).toBe(true);
-    expect(analyzeMock).toHaveBeenCalledOnce();
+    expect(transcribeMock).not.toHaveBeenCalled();
   });
 
   it("no inicia trabajo pago cuando otro proceso obtuvo el claim", async () => {
@@ -101,25 +80,59 @@ describe("runManualContentAnalysis", () => {
     const result = await runManualContentAnalysis(item);
 
     expect(result).toEqual({ claimed: false });
-    expect(transcribeMock).not.toHaveBeenCalled();
     expect(analyzeMock).not.toHaveBeenCalled();
+    expect(transcribeMock).not.toHaveBeenCalled();
   });
 
-  it("libera el analisis si otra ejecucion sigue transcribiendo", async () => {
-    transcribeMock.mockResolvedValue({
-      eligible: true,
-      attempted: false,
-      durationMs: 0,
-      outcome: "skipped",
-    });
+  it("libera el analisis y propaga el error cuando la ejecucion falla", async () => {
+    analyzeMock.mockRejectedValue(new Error("Workspace configuration unavailable"));
 
-    const result = await runManualContentAnalysis(item);
-
-    expect(result).toEqual({ claimed: false, reason: "transcription_processing" });
+    await expect(runManualContentAnalysis(item)).rejects.toThrow("Workspace configuration unavailable");
     expect(setAnalysisStateMock).toHaveBeenCalledWith(item.id, {
       analysisStatus: "pending",
       expectedProcessingStartedAt: "2026-07-25T00:00:00.000Z",
     });
+  });
+});
+
+describe("runManualContentTranscription", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    configMock.mockImplementation(async (agent: string) => ({ model: `model/${agent}` }));
+    transcribeMock.mockResolvedValue({
+      eligible: true,
+      attempted: true,
+      durationMs: 10,
+      outcome: "ready",
+    });
+  });
+
+  it("transcribe sin analizar ni exigir estado de analisis", async () => {
+    const alreadyAnalyzed = { ...item, analysisStatus: "ready" } as ContentItem;
+
+    const result = await runManualContentTranscription(alreadyAnalyzed);
+
+    expect(result).toEqual({ eligible: true, attempted: true, durationMs: 10, outcome: "ready" });
+    expect(transcribeMock).toHaveBeenCalledWith(alreadyAnalyzed, {
+      retryFailed: true,
+      resolveConfig: configMock,
+    });
+    expect(claimMock).not.toHaveBeenCalled();
+    expect(analyzeMock).not.toHaveBeenCalled();
+  });
+
+  it("propaga outcomes sin pagar dos veces", async () => {
+    transcribeMock.mockResolvedValue({
+      eligible: true,
+      attempted: false,
+      durationMs: 0,
+      outcome: "reused",
+    });
+
+    const result = await runManualContentTranscription(item);
+
+    expect(result.outcome).toBe("reused");
+    expect(transcribeMock).toHaveBeenCalledOnce();
     expect(analyzeMock).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { AIAnalysisCard } from "@/components/ai-analysis-card";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
+import { TranscribeContentButton } from "@/components/transcribe-content-button";
 import { ContentPreview } from "@/components/content-preview";
 import { ContentStatCard } from "@/components/content-stat-card";
 import { ReelTranscriptionCard } from "@/components/reel-transcription-card";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/content-detail-metrics";
 import { formatCompactNumber, formatDateTime } from "@/lib/format";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
+import { isTranscriptionProcessingStale } from "@/lib/reel-transcription";
 import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
@@ -228,6 +230,14 @@ export default async function ContentDetailPage({ params }: PageProps) {
             updatedAt={transcriptGeneratedAt}
             transcript={transcriptAsset?.content ?? null}
             error={detail.item.transcriptionError}
+            action={
+              <TranscribeContentButton
+                contentId={detail.item.id}
+                status={detail.item.transcriptionStatus}
+                eligible={isTranscriptionEligible}
+                canRetryProcessing={isTranscriptionProcessingStale(detail.item)}
+              />
+            }
           />
         </div>
       </section>

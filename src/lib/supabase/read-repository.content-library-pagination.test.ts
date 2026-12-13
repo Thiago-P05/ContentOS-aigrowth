@@ -159,6 +159,8 @@ function row(id: string, isReel = false): ContentLibraryRow {
     thumbnail_url: null,
     analysis_status: "pending",
     analysis_processing_started_at: null,
+    transcription_status: "pending",
+    transcription_updated_at: null,
     raw_payload: isReel ? { media_product_type: "REELS" } : { media_type: "IMAGE" },
   };
 }
