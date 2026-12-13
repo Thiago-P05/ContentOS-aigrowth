@@ -286,7 +286,7 @@ export async function updateContentItemFormat(contentItemId: string, contentForm
   return data ? toContentItem(data as unknown as ContentRow) : null;
 }
 
-export async function updateContentScript(scriptId: string, input: ScriptInput): Promise<ContentScript | null> {
+export async function updateContentScript(scriptId: string, input: ScriptInput & { expectedUpdatedAt?: string }): Promise<ContentScript | null> {
   const supabase = getSupabaseAdmin();
   const workflowColumnId = await resolveScriptWorkflowColumnId(input, false);
 
@@ -314,12 +314,10 @@ export async function updateContentScript(scriptId: string, input: ScriptInput):
   let row: ContentScriptRow | null = null;
 
   if (Object.keys(payload).length > 0) {
-    const { data, error } = await supabase
-      .from("content_scripts")
-      .update(payload)
-      .eq("id", scriptId)
-      .select("*")
-      .maybeSingle();
+    let update = supabase.from("content_scripts").update(payload).eq("id", scriptId);
+    // Check the revision in the UPDATE itself, not only during the route's initial read.
+    if (input.expectedUpdatedAt !== undefined) update = update.eq("updated_at", input.expectedUpdatedAt);
+    const { data, error } = await update.select("*").maybeSingle();
     throwScriptAssociationConflict(error ?? {});
     assertNoError(error);
     row = data ? (data as unknown as ContentScriptRow) : null;

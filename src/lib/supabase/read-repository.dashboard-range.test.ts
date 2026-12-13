@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildDashboardQueryEnvelope, getDashboardOverview } from "@/lib/supabase/read-repository";
+import {
+  buildDashboardQueryEnvelope,
+  getDashboardOverview,
+  getDashboardOverviewFresh,
+} from "@/lib/supabase/read-repository";
 import type { ContentRow, PlatformCommentRow, PlatformDailyInsightRow, SnapshotRow } from "@/lib/supabase/types";
 import type { ConnectionRow } from "@/lib/supabase/types";
 import type { DashboardOverview, DashboardRange, Platform } from "@/lib/types";
 
-const { getSupabaseAdminMock } = vi.hoisted(() => ({
+const { getSupabaseAdminMock, cacheMocks } = vi.hoisted(() => ({
   getSupabaseAdminMock: vi.fn(),
+  cacheMocks: {
+    getCachedJson: vi.fn(async () => null),
+    getDashboardCacheGeneration: vi.fn(async () => 0),
+    setCachedJson: vi.fn(async () => {}),
+  },
 }));
 
 vi.mock("@/lib/env", async () => {
@@ -28,9 +37,9 @@ vi.mock("@/lib/cache/read-cache", async () => {
   );
   return {
     ...actual,
-    getCachedJson: async () => null,
-    getDashboardCacheGeneration: async () => 0,
-    setCachedJson: async () => {},
+    getCachedJson: cacheMocks.getCachedJson,
+    getDashboardCacheGeneration: cacheMocks.getDashboardCacheGeneration,
+    setCachedJson: cacheMocks.setCachedJson,
   };
 });
 
@@ -514,6 +523,21 @@ describe("dashboard overview range queries", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("bypasses the cached snapshot for the post-sync read", async () => {
+    cacheMocks.getCachedJson.mockClear();
+    cacheMocks.getCachedJson.mockResolvedValueOnce({
+      performanceTotals: { views: -1 },
+    } as never);
+
+    const fresh = await getDashboardOverviewFresh("last30", "instagram", null, null);
+
+    expect(fresh.performanceTotals.views).toBe(250);
+    expect(cacheMocks.getCachedJson).not.toHaveBeenCalled();
+
+    const cached = await getDashboardOverview("last30", "instagram", null, null);
+    expect(cached.performanceTotals.views).toBe(-1);
   });
 
   it("keeps Instagram last30 output while sending envelope bounds", async () => {

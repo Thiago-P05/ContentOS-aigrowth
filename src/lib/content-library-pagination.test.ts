@@ -1,8 +1,10 @@
+import { libraryAccountLabel, resolveLibraryAccount } from "@/lib/content-library-account";
 import { describe, expect, it } from "vitest";
 import {
   CONTENT_LIBRARY_PAGE_SIZE,
   CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
   CONTENT_LIBRARY_SCAN_MAX_CHUNKS,
+  buildContentLibraryPageUrl,
   buildContentLibraryFilterUrl,
   createContentLibraryFingerprint,
   decodeContentLibraryCursor,
@@ -21,6 +23,20 @@ const filters: ContentLibraryPageUrlFilters = {
   connectionId: "connection-1",
   query: "summer launch",
 };
+
+it("maps account labels and legacy IDs only to available accounts", () => {
+  const accounts = [{ id: "internal-account" }];
+  const label = libraryAccountLabel(accounts[0].id);
+  expect(buildContentLibraryPageUrl({ ...filters, connectionId: label }, 48)).not.toContain("internal-account");
+  expect(resolveLibraryAccount(accounts, label)).toBe(accounts[0].id);
+  expect(resolveLibraryAccount(accounts, accounts[0].id)).toBe(accounts[0].id);
+  expect(resolveLibraryAccount([], label)).toBe("all");
+});
+
+it("links to the next batch without exposing a row cursor", () => {
+  const url = buildContentLibraryPageUrl({ ...filters, connectionId: "all" }, 48);
+  expect(url).toBe("/content?range=last30&section=reels&platform=instagram&q=summer+launch&offset=48");
+});
 
 function candidate(index: number, publishedAt = "2026-03-01T12:00:00.000Z"): ContentLibraryCursorCandidate {
   return {

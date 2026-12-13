@@ -156,7 +156,7 @@ export function decodeContentLibraryCursor(value: string, expectedFingerprint: s
 
 export function buildContentLibraryPageUrl(
   filters: ContentLibraryPageUrlFilters,
-  cursor?: string | null,
+  offset = 0,
 ) {
   const params = new URLSearchParams();
 
@@ -165,7 +165,7 @@ export function buildContentLibraryPageUrl(
   if (filters.platform !== "all") params.set("platform", filters.platform);
   if (filters.connectionId !== "all") params.set("connection", filters.connectionId);
   if (filters.query) params.set("q", filters.query);
-  if (cursor) params.set("cursor", cursor);
+  if (offset > 0) params.set("offset", String(offset));
 
   const search = params.toString();
   return search ? `/content?${search}` : "/content";

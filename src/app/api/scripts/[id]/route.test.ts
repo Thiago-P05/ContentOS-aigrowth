@@ -42,6 +42,19 @@ describe("script routes bypassing session proxy", () => {
     createScript.mockResolvedValue({ id });
   });
 
+  it("rejects stale drafts both before and during an editor write", async () => {
+    const patch = () => PATCH(new Request("https://content.test/api/scripts/" + id, {
+      method: "PATCH", headers: { "X-Script-Version": "v1" }, body: JSON.stringify({ title: "New" }),
+    }), { params: Promise.resolve({ id }) });
+    getScript.mockResolvedValueOnce({ id, updatedAt: "v2" });
+    expect((await patch()).status).toBe(409);
+    expect(updateScript).not.toHaveBeenCalled();
+    getScript.mockResolvedValueOnce({ id, updatedAt: "v1" });
+    updateScript.mockResolvedValueOnce(null);
+    expect((await patch()).status).toBe(409);
+    expect(updateScript).toHaveBeenCalledWith(id, { title: "New", expectedUpdatedAt: "v1" });
+  });
+
   it("marks detail success, missing record, and security failure private and no-store", async () => {
     const get = () => GET(new Request(`https://content.test/api/scripts/${id}`), { params: Promise.resolve({ id }) });
     const success = await get();

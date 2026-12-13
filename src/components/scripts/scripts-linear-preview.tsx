@@ -1,13 +1,13 @@
 "use client";
 
-import { CalendarDays, ChevronDown, CirclePlus, Columns3, Eye, EyeOff, LayoutList, Search, Send, Trash2, X } from "lucide-react";
+import { CalendarDays, ChevronDown, CirclePlus, Columns3, Eye, EyeOff, GripVertical, LayoutList, Search, Send, Trash2, X } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, startTransition, useDeferredValue, useRef, useState } from "react";
 import { format as formatCalendarDate } from "date-fns";
 import { es } from "date-fns/locale";
 import { PlatformIcon } from "@/components/platform-icon";
-import { contentItemIdsOwnedByOtherScripts, scriptContentItemIds } from "@/components/scripts/script-content-items";
-import { ScriptDrawer, type ScriptDrawerContentItem } from "@/components/scripts/script-drawer";
+import { ScriptDrawer } from "@/components/scripts/script-drawer";
 import { ScriptPublicationDialog } from "@/components/scripts/script-publication-dialog";
+import { useLiveScripts } from "@/components/scripts/use-live-scripts";
 import type { PendingPublicationAttempts } from "@/components/scripts/script-publication-session";
 import {
   SCRIPT_PLATFORM_FILTER_ALL,
@@ -193,12 +193,10 @@ function BulkActionMenu({
 export function ScriptsLinearPreview({
   initialScripts,
   connections,
-  contentItems,
   workflowColumns: initialWorkflowColumns,
 }: {
   initialScripts: ContentScript[];
   connections: PlatformConnection[];
-  contentItems: ScriptDrawerContentItem[];
   workflowColumns: ScriptWorkflowColumn[];
 }) {
   const [allScripts, setAllScripts] = useState(initialScripts);
@@ -224,6 +222,9 @@ export function ScriptsLinearPreview({
   const [lastBulkRequest, setLastBulkRequest] = useState<Record<string, unknown> | null>(null);
   const [isBulkDateOpen, setIsBulkDateOpen] = useState(false);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
+  const board = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{ pointer: number; x: number; y: number; active: boolean } | null>(null);
+  const suppressClick = useRef(false);
   const [draggingScriptId, setDraggingScriptId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [movingScriptIds, setMovingScriptIds] = useState<Set<string>>(() => new Set());
@@ -253,6 +254,8 @@ export function ScriptsLinearPreview({
   const [isHiddenColumnsOpen, setIsHiddenColumnsOpen] = useState(false);
   // Última versión de las columnas ocultas, para persistir sin depender de cierres desactualizados tras un `await`.
   const hiddenColumnIdsRef = useRef(hiddenColumnIds);
+  // Sincroniza con otras pestañas y con el MCP sin pisar un arrastre, un movimiento en vuelo, un bulk ni un borrado de estado.
+  useLiveScripts(allScripts, setAllScripts, Boolean(draggingScriptId || movingScriptIds.size || bulkState === "saving" || isDeletingColumn), editingScriptId);
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = deferredQuery.trim().toLocaleLowerCase("es");
   // Todos los selectores de estado usan solo las columnas activas y sus nombres configurados.
@@ -312,7 +315,7 @@ export function ScriptsLinearPreview({
     }
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { error?: string } | null;
-      throw new Error(payload?.error ?? fallbackMessage);
+      throw Object.assign(new Error(payload?.error ?? fallbackMessage), { status: response.status });
     }
     return response;
   };
@@ -329,6 +332,7 @@ export function ScriptsLinearPreview({
 
   const persistScript = async (script: ContentScript) => request<ContentScript>(`/api/scripts/${script.id}`, {
       method: "PATCH",
+      headers: { "X-Script-Version": script.updatedAt },
       body: JSON.stringify({
         title: script.title,
         document: script.document,
@@ -345,7 +349,7 @@ export function ScriptsLinearPreview({
     });
 
   const saveScript = async (script: ContentScript) => {
-    rememberScript(await persistScript(script));
+    return rememberScript(await persistScript(script));
   };
 
   const openScript = (scriptId: string) => {
@@ -371,7 +375,8 @@ export function ScriptsLinearPreview({
         body: JSON.stringify({ workflowColumnId: defaultColumn?.id ?? null }),
       });
       startTransition(() => {
-        setAllScripts((current) => [created, ...current]);
+        // El sondeo pudo agregar el mismo guion mientras el POST estaba en vuelo: nunca duplicar el id.
+        setAllScripts((current) => [created, ...current.filter((item) => item.id !== created.id)]);
         setEditingScriptId(created.id);
       });
     } catch {
@@ -439,34 +444,6 @@ export function ScriptsLinearPreview({
     });
   };
 
-  /**
-   * Cada pieza se asocia con un solo guion; un guion puede tener muchas.
-   * Al agregar se espera que la pieza no tenga guion (`null`) para no pisar
-   * cambios de otro cliente; al quitar se espera este mismo guion.
-   */
-  const changeContentAssociation = async (scriptId: string, contentItemId: string, linked: boolean) => {
-    const script = allScripts.find((item) => item.id === scriptId);
-    if (!script) throw new Error("No se encontró el guion.");
-    const currentIds = scriptContentItemIds(script);
-    if (linked === currentIds.includes(contentItemId)) return script;
-
-    const payload = await request<{ scripts: ContentScript[] }>(`/api/content/${contentItemId}/script-association`, {
-      method: "PUT",
-      body: JSON.stringify({
-        scriptId: linked ? scriptId : null,
-        expectedCurrentScriptId: linked ? null : scriptId,
-      }),
-    }, "No se pudo actualizar las piezas del guion.");
-    const changedScripts = new Map(payload.scripts.map((item) => [item.id, item]));
-    const saved = changedScripts.get(scriptId);
-    if (!saved) throw new Error("No se pudo actualizar las piezas del guion.");
-
-    startTransition(() => {
-      setAllScripts((current) => current.map((item) => changedScripts.get(item.id) ?? item));
-    });
-    return saved;
-  };
-
   const deleteSelectedScripts = async () => {
     const selectedVisibleIds = selectedScripts.map((script) => script.id);
     const ids = lastBulkRequest?.action === "delete" && bulkState === "error"
@@ -514,6 +491,20 @@ export function ScriptsLinearPreview({
       });
     }
   };
+
+  function columnAtPointer(event: ReactPointerEvent<HTMLButtonElement>) {
+    const column = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-workflow-state]");
+    const state = column?.dataset.workflowState;
+    return state ? { columnId: state === "none" ? null : state } : null;
+  }
+
+  function cancelGesture(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (gesture.current?.pointer !== event.pointerId) return;
+    gesture.current = null;
+    event.currentTarget.style.transform = "";
+    setDraggingScriptId(null);
+    setDropTarget(null);
+  }
 
   const commitHiddenColumnIds = (next: Set<string>) => {
     hiddenColumnIdsRef.current = next;
@@ -647,7 +638,7 @@ export function ScriptsLinearPreview({
         </div>
       </section>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={board} className="min-h-0 flex-1 overflow-auto">
         {view === "table" ? (
           <table className="table-fixed border-collapse text-left" style={{ minWidth: "100%", width: tableWidth }}>
             <colgroup><col className="w-11" />{(Object.keys(columnWidths) as TableColumn[]).map((column) => <col key={column} style={{ width: columnWidths[column] }} />)}</colgroup>
@@ -670,24 +661,6 @@ export function ScriptsLinearPreview({
                 key={group.id ?? "no-workflow-state"}
                 data-workflow-state={group.id ?? "none"}
                 data-drop-target={isDropTarget ? "true" : undefined}
-                onDragOver={(event) => {
-                  if (isDeletingColumn) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  if (draggingScriptId) setDropTarget((current) => (current !== null && current.columnId === group.id ? current : { columnId: group.id }));
-                }}
-                onDragLeave={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-                    setDropTarget((current) => (current !== null && current.columnId === group.id ? null : current));
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  const scriptId = event.dataTransfer.getData("text/plain") || draggingScriptId;
-                  setDraggingScriptId(null);
-                  setDropTarget(null);
-                  if (scriptId) void moveScriptToColumn(scriptId, group.id);
-                }}
                 className={`w-64 shrink-0 rounded-md transition-[background-color,box-shadow] duration-150 ${isDropTarget ? "bg-surface-elevated shadow-[inset_0_0_0_1px_var(--line-strong)]" : ""}`}
               >
                 <header className="flex h-8 items-center justify-between border-b border-line px-1">
@@ -718,26 +691,59 @@ export function ScriptsLinearPreview({
                       <button
                         key={script.id}
                         type="button"
-                        draggable={!isMoving && !isDeletingColumn}
-                        onDragStart={(event) => {
-                          if (isDeletingColumn) {
-                            event.preventDefault();
+                        draggable={false}
+                        onPointerDown={(event) => {
+                          if (!event.isPrimary || event.button !== 0 || isMoving || isDeletingColumn) return;
+                          if (event.pointerType === "touch" && !(event.target as Element).closest("[data-drag-handle]")) {
+                            suppressClick.current = false;
                             return;
                           }
-                          event.dataTransfer.effectAllowed = "move";
-                          event.dataTransfer.setData("text/plain", script.id);
-                          setMoveError(null);
-                          setDraggingScriptId(script.id);
+                          suppressClick.current = false;
+                          gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+                          event.currentTarget.setPointerCapture(event.pointerId);
                         }}
-                        onDragEnd={() => {
-                          setDraggingScriptId(null);
-                          setDropTarget(null);
+                        onPointerMove={(event) => {
+                          const start = gesture.current;
+                          if (!start || start.pointer !== event.pointerId) return;
+                          const dx = event.clientX - start.x;
+                          const dy = event.clientY - start.y;
+                          if (!start.active) {
+                            if (Math.hypot(dx, dy) < 5) return;
+                            start.active = true;
+                            suppressClick.current = true;
+                            setMoveError(null);
+                            setDraggingScriptId(script.id);
+                          }
+                          const viewport = board.current;
+                          if (viewport) {
+                            const bounds = viewport.getBoundingClientRect();
+                            const scroll = event.clientX < bounds.left + 42 ? -24 : event.clientX > bounds.right - 42 ? 24 : 0;
+                            if (scroll) {
+                              const before = viewport.scrollLeft;
+                              viewport.scrollLeft += scroll;
+                              start.x -= viewport.scrollLeft - before;
+                            }
+                          }
+                          event.currentTarget.style.transform = `translate(${dx}px, ${dy}px)`;
+                          const target = columnAtPointer(event);
+                          setDropTarget(current => current?.columnId === target?.columnId ? current : target);
                         }}
-                        onClick={() => openScript(script.id)}
+                        onPointerUp={(event) => {
+                          if (gesture.current?.pointer !== event.pointerId) return;
+                          const target = gesture.current.active ? columnAtPointer(event) : null;
+                          cancelGesture(event);
+                          if (target) void moveScriptToColumn(script.id, target.columnId);
+                        }}
+                        onLostPointerCapture={cancelGesture}
+                        onPointerCancel={cancelGesture}
+                        onClick={(event) => {
+                          if (!event.detail || !suppressClick.current) openScript(script.id);
+                        }}
                         aria-busy={isMoving}
                         title="Arrastrar para cambiar de estado"
-                        className={`w-full rounded-md border border-line bg-background p-3 text-left transition-[background-color,border-color,opacity] duration-150 hover:border-line-strong hover:bg-surface ${isDragging ? "cursor-grabbing opacity-50" : isMoving ? "cursor-wait opacity-60" : "cursor-grab"}`}
+                        className={`w-full select-none rounded-md border border-line bg-background p-3 text-left transition-[background-color,border-color,opacity] duration-150 hover:border-line-strong hover:bg-surface ${isDragging ? "pointer-events-none relative z-10 cursor-grabbing opacity-70" : isMoving ? "cursor-wait opacity-60" : "cursor-grab"}`}
                       >
+                        <span data-drag-handle aria-hidden="true" className="float-right -mr-2 -mt-2 hidden size-10 touch-none items-center justify-center text-muted-foreground [@media(any-pointer:coarse)]:flex"><GripVertical className="size-4" /></span>
                         <p className="line-clamp-2 text-sm font-medium leading-5 text-foreground">{script.title || "Sin título"}</p>
                         <p className="mt-2 truncate text-xs text-muted-foreground">{script.format ?? "Sin formato"}</p>
                         <div className="mt-3 flex items-center justify-between gap-2"><span className="flex items-center gap-1">{script.targetPlatforms.map((platform) => <PlatformIcon key={platform} platform={platform} className="size-3.5 text-muted-foreground" />)}</span><span className="whitespace-nowrap text-[11px] text-muted-foreground">{formatDate(script.scheduledAt)}</span></div>
@@ -777,7 +783,7 @@ export function ScriptsLinearPreview({
           </>
         ) : <><span><span className="font-medium text-foreground">{scripts.length}</span> guiones en vista</span><span className="ml-auto hidden sm:inline">Arrastrá los bordes de los encabezados para ajustar columnas</span></>}
       </footer>
-      {editingScript ? <ScriptDrawer script={editingScript} connections={connections} contentItems={contentItems} workflowColumns={workflowColumns} associatedContentItemIds={contentItemIdsOwnedByOtherScripts(allScripts, editingScriptId)} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onChangeContentAssociation={changeContentAssociation} onDelete={deleteScript} /> : null}
+      {editingScript ? <ScriptDrawer script={editingScript} connections={connections} workflowColumns={workflowColumns} allowImageUploads={false} onClose={() => setEditingScriptId(null)} onSave={saveScript} onDelete={deleteScript} /> : null}
       {publishingScript ? <ScriptPublicationDialog key={publishingScript.id} script={publishingScript} connections={connections} pendingAttempts={pendingPublicationAttempts} onClose={() => setPublishingScriptId(null)} onCloseAutoFocus={(event) => { event.preventDefault(); publishOpenerRef.current?.focus(); }} /> : null}
       {isBulkDeleteDialogOpen ? <div className="fixed inset-0 z-[70] flex items-center justify-center bg-foreground/20 px-5 backdrop-blur-sm"><section role="alertdialog" aria-modal="true" aria-labelledby="bulk-delete-title" aria-describedby="bulk-delete-description" className="w-full max-w-sm rounded-xl border border-line bg-background p-6 shadow-2xl"><p className="ds-label text-destructive">Acción irreversible</p><h2 id="bulk-delete-title" className="mt-2 text-xl font-semibold tracking-[-0.03em] text-foreground">¿Eliminar {selectedScripts.length} guiones?</h2><p id="bulk-delete-description" className="mt-2 text-sm leading-6 text-muted-foreground">Los guiones seleccionados y sus datos se eliminarán de forma permanente.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setIsBulkDeleteDialogOpen(false)} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md border border-line px-3 text-sm font-medium text-secondary-foreground transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50">Cancelar</button><button type="button" onClick={() => void deleteSelectedScripts()} disabled={bulkState === "saving"} className="inline-flex h-8 items-center rounded-md bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-[background-color,transform] duration-150 hover:bg-destructive/80 active:scale-[0.96] disabled:opacity-50">{bulkState === "saving" ? "Eliminando..." : "Eliminar"}</button></div></section></div> : null}
     </div>

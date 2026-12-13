@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchContentScriptRows, fetchContentScriptSummaryRows } from "@/lib/supabase/queries";
+import { fetchScriptVersions, fetchContentScriptRows, fetchContentScriptSummaryRows } from "@/lib/supabase/queries";
 
 const { admin } = vi.hoisted(() => ({ admin: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: admin }));
@@ -47,6 +47,11 @@ describe("content script list pagination", () => {
         },
       },
     }));
+  });
+
+  it("checks all versions without downloading documents or publication links", async () => {
+    expect(await fetchScriptVersions()).toEqual(rows.map(row => ({ id: row.id, updatedAt: row.updated_at })));
+    expect(requests.every(url => url.searchParams.get("select") === "id,updated_at")).toBe(true);
   });
 
   it("returns every full script when the server cap is below the requested page", async () => {

@@ -104,6 +104,14 @@ function attachContentItemIds<T extends { id: string }>(rows: T[], links: Conten
   }));
 }
 
+export async function fetchScriptVersions() {
+  const db = getSupabaseAdmin();
+  const rows = await fetchAllRows<Pick<ContentScriptRow, "id" | "updated_at">>((from, to) =>
+    db.from("content_scripts").select("id,updated_at").order("id", { ascending: true }).range(from, to),
+  );
+  return rows.map(({ id, updated_at }) => ({ id, updatedAt: updated_at }));
+}
+
 export async function fetchContentScriptRows(filters?: ContentScriptRowsFilters) {
   const supabase = getSupabaseAdmin();
   const [rows, links] = await Promise.all([

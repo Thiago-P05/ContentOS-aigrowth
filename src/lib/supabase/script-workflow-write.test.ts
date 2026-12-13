@@ -52,6 +52,15 @@ function setup(resolvedColumn: string | null = column, deleted = true) {
 describe("script workflow writes", () => {
   beforeEach(() => { vi.resetAllMocks(); bump.mockResolvedValue(undefined); });
 
+  it("conditions editor writes on the saved revision and never persists the condition", async () => {
+    const { query } = setup();
+    query.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    expect(await updateContentScript(row.id, { title: "New", expectedUpdatedAt: "v1" })).toBeNull();
+    expect(query.eq).toHaveBeenCalledWith("updated_at", "v1");
+    expect(query.update).toHaveBeenCalledWith({ title: "New" });
+    expect(bump).not.toHaveBeenCalled();
+  });
+
   it("preserves omitted assignment and writes explicit null even with a legacy status", async () => {
     const { query, lookup, linkQuery } = setup();
     await updateContentScript(row.id, { title: "New" });
