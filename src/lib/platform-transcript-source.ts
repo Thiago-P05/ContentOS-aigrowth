@@ -1,5 +1,7 @@
 import type { ContentItem } from "./types";
 
+export const MAX_TRANSCRIPTION_MEDIA_BYTES = 20 * 1024 * 1024;
+
 type Video = Pick<ContentItem, "platform" | "permalink" | "externalId" | "rawPayload">;
 export class PlatformMediaUnavailable extends Error {
   constructor() {
@@ -7,7 +9,7 @@ export class PlatformMediaUnavailable extends Error {
   }
 }
 
-type Source = { mediaUrl: string } | { text: string; language: string | null };
+type Source = { mediaUrl: string; alternatives?: string[] } | { text: string; language: string | null };
 type Data = Record<string, unknown>;
 
 function object(value: unknown): Data {
@@ -109,7 +111,10 @@ async function youtube(id: string, signal: AbortSignal): Promise<Source | null> 
   }
   const streams = object(player.streamingData);
   const formats = [streams.adaptiveFormats, streams.formats].flatMap(list => Array.isArray(list) ? list : []);
+  // Prefer audio-only. A high-bitrate stream may exceed the budget even when
+  // the same video offers a smaller compatible audio track.
   for (const format of formats) {
+    if (Number(format?.contentLength) > MAX_TRANSCRIPTION_MEDIA_BYTES) continue;
     if (!/^audio\/(mp4|webm)\b/.test(format?.mimeType) && !(format?.audioQuality && /^video\/mp4\b/.test(format.mimeType))) continue;
     const mediaUrl = platformMediaUrl("youtube", format.url);
     if (mediaUrl) return { mediaUrl };
@@ -129,28 +134,41 @@ async function tiktok(item: Video, signal: AbortSignal): Promise<Source | null> 
   const post = object(object(detail.itemInfo).itemStruct);
   if (post.id !== id || post.privateItem || post.imagePost) return null;
   const video = object(post.video);
-  const tracks = video.subtitleInfos;
-  if (Array.isArray(tracks)) {
-    const originals = tracks.filter(t => !t?.IsTranslation && !/translat/i.test(String(t?.Source)));
-    const track = originals.find(t => /^asr$|^original$/i.test(String(t?.Source)))
-      ?? originals.find(t => /^(es|spa)(-|$)/i.test(String(t?.LanguageCodeName))) ?? originals[0];
-    const url = trustedUrl(track?.Url, tiktokHosts);
-    if (url) {
-      try {
-        const vtt = await readPublic(url, signal, 2_000_000);
-        const text = vtt.replace(/\r/g, "").split(/\n{2,}/).map(block => {
-          const lines = block.split("\n");
-          const cue = lines.findIndex(line => /^\s*(?:\d+:)?\d{2}:\d{2}[.,]\d{3}\s+-->/.test(line));
-          return cue < 0 ? "" : lines.slice(cue + 1).join(" ").replace(/<[^>]*>/g, "");
-        }).join(" ").replace(/\s+/g, " ").trim();
-        if (text) return { text, language: typeof track.LanguageCodeName === "string" ? track.LanguageCodeName.replace(/^spa\b/i, "es").replace(/^eng\b/i, "en") : null };
-      } catch {
-        // Try the public video when the track expired.
-      }
+  const tracks = [video.subtitleInfos, object(video.claInfo).captionInfos]
+    .flatMap(value => Array.isArray(value) ? value : [])
+    .filter(t => t && !t.IsTranslation && !t.isTranslation && !/translat/i.test(String(t.Source ?? t.source)));
+  const rank = (track: Data) => /^asr$|^original$/i.test(String(track.Source ?? track.source)) ? 0
+    : /^(es|spa)(-|$)/i.test(String(track.LanguageCodeName ?? track.language)) ? 1 : 2;
+  const tried = new Set<string>();
+  for (const track of tracks.sort((a, b) => rank(a) - rank(b))) {
+    const url = trustedUrl(track.Url ?? track.url ?? track.captionUrl, tiktokHosts);
+    if (!url || tried.has(url.href)) continue;
+    if (tried.size >= 2) break;
+    tried.add(url.href);
+    try {
+      const vtt = await readPublic(url, signal, 2_000_000);
+      const text = vtt.replace(/\r/g, "").split(/\n{2,}/).map(block => {
+        const lines = block.split("\n");
+        const cue = lines.findIndex(line => /^\s*(?:\d+:)?\d{2}:\d{2}[.,]\d{3}\s+-->/.test(line));
+        return cue < 0 ? "" : lines.slice(cue + 1).join(" ").replace(/<[^>]*>/g, "");
+      }).join(" ").replace(/\s+/g, " ").trim();
+      const language = track.LanguageCodeName ?? track.language;
+      if (text) return { text, language: typeof language === "string" ? language.replace(/^spa\b/i, "es").replace(/^eng\b/i, "en") : null };
+    } catch {
+      // Expired tracks must not prevent trying a valid file.
     }
   }
-  const mediaUrl = platformMediaUrl("tiktok", video.playAddr) ?? platformMediaUrl("tiktok", video.downloadAddr);
-  return mediaUrl ? { mediaUrl } : null;
+  const candidates: unknown[] = [video.playAddr, video.downloadAddr];
+  const variants = Array.isArray(video.bitrateInfo) ? video.bitrateInfo.slice(0, 8) : [];
+  for (const addr of [video.PlayAddrStruct, ...variants.map(v => v?.PlayAddr)]) {
+    const { DataSize, UrlList } = object(addr);
+    if (Number(DataSize) > MAX_TRANSCRIPTION_MEDIA_BYTES || !Array.isArray(UrlList)) continue;
+    candidates.push(...UrlList.slice(0, 4));
+  }
+  const [mediaUrl, ...alternatives] = [...new Set(candidates.map(url => platformMediaUrl("tiktok", url))
+    .filter((url): url is string => Boolean(url)))].slice(0, 3);
+  if (!mediaUrl) return null;
+  return alternatives.length ? { mediaUrl, alternatives } : { mediaUrl };
 }
 
 export async function resolvePlatformTranscriptSource(item: Video): Promise<Source | null> {

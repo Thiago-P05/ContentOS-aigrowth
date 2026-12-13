@@ -2,6 +2,7 @@ import { ConnectionBriefForm } from "@/components/connection-brief-form";
 ﻿import { StatusBadge } from "@/components/status-badge";
 import {
   isOAuthConfiguredForPlatform,
+  YOUTUBE_CAPTIONS_SCOPE,
 } from "@/lib/oauth";
 import { getPlatformOAuthMissingKeys } from "@/lib/env";
 import { formatAccountName, formatDateTime, formatRelative } from "@/lib/format";
@@ -78,6 +79,12 @@ function PlatformCard({
               ? `Conecta todas las cuentas de ${getPlatformLabel(platform)} que quieras usar en el dashboard.`
               : "Esta plataforma usa una sola conexion activa por ahora; una reconexion reemplaza la anterior."}
           </p>
+          {platform === "youtube" && oauthReady ? (
+            <p className="mt-2 max-w-xl text-body-sm text-muted-foreground">
+              Para descargar subtítulos, Google pide un permiso que también permite editar y borrar videos.
+              ContentOS lo usa solo para consultar y descargar subtítulos.
+            </p>
+          ) : null}
           <PublishingPermissionNote platform={platform} oauthReady={oauthReady} />
 
           {!oauthReady ? (
@@ -188,6 +195,12 @@ function PlatformCard({
                     </div>
                   </div>
 
+                  {platform === "youtube" && oauthReady && connection.status === "active" &&
+                    !connection.scopes?.includes(YOUTUBE_CAPTIONS_SCOPE) ? (
+                      <a className="text-body-sm underline" href="/api/oauth/youtube/start">
+                        Reconectar este canal para acceder a los subtítulos
+                      </a>
+                    ) : null}
                   <PublishingPermissionStatus connection={connection} oauthReady={oauthReady} />
 
                   <ConnectionBriefForm

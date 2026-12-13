@@ -120,11 +120,22 @@ function grantedScopes(value: unknown): string[] | null {
   return null;
 }
 
-function getYouTubeScopes() {
-  return [
-    "https://www.googleapis.com/auth/youtube.readonly",
-    "https://www.googleapis.com/auth/yt-analytics.readonly",
-  ];
+const YOUTUBE_READ_SCOPES = [
+  "https://www.googleapis.com/auth/youtube.readonly",
+  "https://www.googleapis.com/auth/yt-analytics.readonly",
+] as const;
+
+/**
+ * Required by the captions resource. Only requested by the legacy /account
+ * reconnect; workspace OAuth apps (options.credentials) keep their existing
+ * read-only grant.
+ */
+export const YOUTUBE_CAPTIONS_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
+
+function getYouTubeScopes(options?: { captions?: boolean }) {
+  return options?.captions
+    ? [...YOUTUBE_READ_SCOPES, YOUTUBE_CAPTIONS_SCOPE]
+    : [...YOUTUBE_READ_SCOPES];
 }
 
 export function isOAuthConfiguredForPlatform(platform: Platform) {
@@ -218,7 +229,7 @@ export function buildOAuthAuthorizationUrl(
       url.searchParams.set("client_id", options?.credentials?.clientId ?? requireEnvValue("YOUTUBE_CLIENT_ID"));
       url.searchParams.set("redirect_uri", getOAuthCallbackUrl(platform, baseUrl));
       url.searchParams.set("response_type", "code");
-      url.searchParams.set("scope", getYouTubeScopes().join(" "));
+      url.searchParams.set("scope", getYouTubeScopes({ captions: !options?.credentials }).join(" "));
       url.searchParams.set("state", state);
       url.searchParams.set("access_type", "offline");
       url.searchParams.set("include_granted_scopes", "true");
@@ -480,7 +491,9 @@ async function exchangeYouTubeCode(
     refreshToken,
     tokenExpiresAt: expiresAtFromSeconds(asNumber(tokenPayload.expires_in)),
     refreshTokenExpiresAt: null,
-    scopes: asString(tokenPayload.scope)?.split(" ").filter(Boolean) ?? getYouTubeScopes(),
+    // Never infer captions access when Google omits the granted scope list:
+    // the connection must prove youtube.force-ssl before captions are requested.
+    scopes: asString(tokenPayload.scope)?.split(" ").filter(Boolean) ?? [...YOUTUBE_READ_SCOPES],
     accountExternalId,
     accountUsername: asString(snippet?.customUrl),
     displayName: asString(snippet?.title) ?? "Canal de YouTube",
@@ -531,6 +544,7 @@ function assertRefreshPreservesPublishingGrant(
 
 export async function refreshPlatformConnectionTokens(
   connection: Pick<PlatformConnectionCredentials, "platform" | "scopes" | "accessToken" | "refreshToken" | "tokenExpiresAt" | "refreshTokenExpiresAt">,
+  signal?: AbortSignal,
 ): Promise<Pick<OAuthConnectionResult, "accessToken" | "refreshToken" | "tokenExpiresAt" | "refreshTokenExpiresAt"> | null> {
   switch (connection.platform) {
     case "instagram": {
@@ -625,6 +639,8 @@ export async function refreshPlatformConnectionTokens(
       });
       const payload = await fetchJson("https://oauth2.googleapis.com/token", {
         method: "POST",
+        signal,
+        redirect: "error",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
         },

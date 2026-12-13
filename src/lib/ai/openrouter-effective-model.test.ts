@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentItem } from "@/lib/types";
 
+const captions = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/clients/youtube-captions", () => ({ getYouTubeCaptions: captions }));
 const mocks = vi.hoisted(() => ({ claim: vi.fn(), assets: vi.fn(), state: vi.fn(), upsert: vi.fn(), transcribe: vi.fn(), config: vi.fn() }));
 vi.mock("@/lib/supabase/repository", () => ({
   claimContentTranscriptionProcessing: mocks.claim,
@@ -30,6 +32,46 @@ describe("effective transcription model", () => {
     mocks.transcribe.mockResolvedValue("transcript");
   });
   afterEach(() => vi.unstubAllGlobals());
+  const channelVideo = { ...item, platform: "youtube" as const, connectionId: "channel",
+    externalId: "cE1WIO-R5RY", permalink: "https://www.youtube.com/watch?v=cE1WIO-R5RY" };
+  it("prefers official captions even when a playable file exists", async () => {
+    captions.mockResolvedValue({ text: "Texto oficial", language: "es" });
+    const http = vi.fn();
+    vi.stubGlobal("fetch", http);
+    expect((await maybeTranscribeReel(channelVideo, { retryFailed: true })).outcome).toBe("ready");
+    expect(captions).toHaveBeenCalledWith(channelVideo);
+    expect(mocks.upsert).toHaveBeenCalledWith("item", "transcript", "Texto oficial", "es", expect.objectContaining({ provider: "youtube" }));
+    expect(mocks.config).not.toHaveBeenCalled();
+    expect(http).not.toHaveBeenCalled();
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+  });
+  it("uses the configured speech model once if the API returns blank text", async () => {
+    captions.mockResolvedValue({ text: "  ", language: "es" });
+    expect((await maybeTranscribeReel(channelVideo, { retryFailed: true })).outcome).toBe("ready");
+    expect(captions.mock.invocationCallOrder[0]).toBeLessThan(mocks.transcribe.mock.invocationCallOrder[0]);
+    expect(mocks.transcribe).toHaveBeenCalledWith(channelVideo.mediaUrl, expect.anything(), true);
+    expect(mocks.transcribe).toHaveBeenCalledOnce();
+  });
+  it("finds the audio stream when Google has no captions and no stored file", async () => {
+    captions.mockResolvedValue(null);
+    const url = "https://media.googlevideo.com/videoplayback?token=secret";
+    const player = { playabilityStatus: { status: "OK" }, videoDetails: { videoId: channelVideo.externalId },
+      streamingData: { adaptiveFormats: [{ mimeType: "audio/mp4", url }] } };
+    const http = vi.fn().mockResolvedValue(new Response("<script>var ytInitialPlayerResponse = " + JSON.stringify(player) + ";</script>"));
+    vi.stubGlobal("fetch", http);
+    expect((await maybeTranscribeReel({ ...channelVideo, mediaUrl: null }, { retryFailed: true })).outcome).toBe("ready");
+    expect(captions.mock.invocationCallOrder[0]).toBeLessThan(http.mock.invocationCallOrder[0]);
+    expect(mocks.transcribe).toHaveBeenCalledWith(url, expect.anything(), true);
+    expect(mocks.transcribe).toHaveBeenCalledOnce();
+    expect(JSON.stringify(mocks.upsert.mock.calls)).not.toContain("token=secret");
+  });
+  it("avoids Google quota and speech charges for sync and existing text", async () => {
+    await maybeTranscribeReel(channelVideo);
+    mocks.assets.mockResolvedValue([{ sourceType: "transcript", content: "texto" }]);
+    expect((await maybeTranscribeReel(channelVideo, { retryFailed: true })).outcome).toBe("reused");
+    expect(captions).not.toHaveBeenCalled();
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+  });
   it("does not add paid sync work and reuses saved text even without a direct media URL", async () => {
     const video = { ...item, platform: "youtube" as const, externalId: "M7lc1UVf-VE", permalink: "https://www.youtube.com/watch?v=M7lc1UVf-VE", mediaUrl: null };
     const http = vi.fn();

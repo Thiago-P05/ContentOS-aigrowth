@@ -58,9 +58,11 @@ export async function POST(request: Request, { params }: RouteProps) {
     };
 
     if (result.sourceUnavailable) {
-      const platform = detail.item.platform === "youtube" ? "YouTube" : "TikTok";
+      const error = detail.item.platform === "youtube"
+        ? "No se pudieron obtener subtítulos ni audio de YouTube. Si todavía no habilitaste los subtítulos, reconectá el canal en Cuentas. No se envió nada a OpenRouter."
+        : "No se pudo obtener audio ni subtítulos de TikTok. No se envió nada a OpenRouter.";
       return NextResponse.json({
-        error: `No se pudo obtener audio ni subtítulos de ${platform}. No se envió nada a OpenRouter.`,
+        error,
         transcription,
       }, { status: 422 });
     }

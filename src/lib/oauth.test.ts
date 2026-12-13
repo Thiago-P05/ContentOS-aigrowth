@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildOAuthAuthorizationUrl, exchangeOAuthCode, PublishingPermissionError } from "./oauth";
+import {
+  buildOAuthAuthorizationUrl,
+  exchangeOAuthCode,
+  PublishingPermissionError,
+  refreshPlatformConnectionTokens,
+  YOUTUBE_CAPTIONS_SCOPE,
+} from "./oauth";
 
 const igBase = ["instagram_business_basic", "instagram_business_manage_insights"];
 const ttBase = ["user.info.basic", "user.info.profile", "user.info.stats", "video.list"];
@@ -14,7 +20,14 @@ describe("provider OAuth grants", () => {
   beforeEach(() => {
     request.mockReset();
     vi.stubGlobal("fetch", request);
-    for (const name of ["INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"]) {
+    for (const name of [
+      "INSTAGRAM_CLIENT_ID",
+      "INSTAGRAM_CLIENT_SECRET",
+      "TIKTOK_CLIENT_KEY",
+      "TIKTOK_CLIENT_SECRET",
+      "YOUTUBE_CLIENT_ID",
+      "YOUTUBE_CLIENT_SECRET",
+    ]) {
       vi.stubEnv(name, "app-credential");
     }
   });
@@ -86,5 +99,95 @@ describe("provider OAuth grants", () => {
     reply(token);
     reply({ data: { user: { open_id: "creator-123" } } });
     await expect(exchangeOAuthCode("tiktok", "code", app, { codeVerifier: "verifier" })).resolves.toMatchObject({ scopes: ttBase });
+  });
+
+  it("requests youtube.force-ssl only for the legacy /account reconnect", () => {
+    const readScopes = [
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ];
+    const legacy = new URL(buildOAuthAuthorizationUrl("youtube", "state", app));
+    const workspace = new URL(buildOAuthAuthorizationUrl("youtube", "state", app, {
+      credentials: { clientId: "workspace-client", clientSecret: "workspace-secret" },
+    }));
+
+    expect(legacy.searchParams.get("scope")?.split(" ")).toEqual([
+      ...readScopes,
+      YOUTUBE_CAPTIONS_SCOPE,
+    ]);
+    expect(legacy.searchParams.get("access_type")).toBe("offline");
+    expect(legacy.searchParams.get("include_granted_scopes")).toBe("true");
+    expect(legacy.searchParams.get("prompt")).toBe("select_account consent");
+    expect(workspace.searchParams.get("scope")?.split(" ")).toEqual(readScopes);
+    expect(workspace.searchParams.get("client_id")).toBe("workspace-client");
+  });
+
+  it("never assumes youtube.force-ssl when Google omits the exchanged scope", async () => {
+    const readScopes = [
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ];
+    reply({ access_token: "youtube-access", refresh_token: "youtube-refresh", expires_in: 3600 });
+    reply({ items: [{ id: "UC123", snippet: { title: "Canal" } }] });
+
+    await expect(exchangeOAuthCode("youtube", "code", app)).resolves.toMatchObject({
+      scopes: readScopes,
+      accountExternalId: "UC123",
+    });
+  });
+
+  it("keeps workspace YouTube exchanges read-only even if Google omits scope", async () => {
+    const readScopes = [
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ];
+    reply({ access_token: "youtube-access", refresh_token: "youtube-refresh", expires_in: 3600 });
+    reply({ items: [{ id: "UC123", snippet: { title: "Canal" } }] });
+
+    await expect(exchangeOAuthCode("youtube", "code", app, {
+      credentials: { clientId: "workspace-client", clientSecret: "workspace-secret" },
+    })).resolves.toMatchObject({ scopes: readScopes, accountExternalId: "UC123" });
+  });
+
+  it("keeps youtube.force-ssl only when Google reports it as granted", async () => {
+    const readScopes = [
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ];
+    const scopes = [...readScopes, YOUTUBE_CAPTIONS_SCOPE];
+    reply({
+      access_token: "youtube-access",
+      refresh_token: "youtube-refresh",
+      expires_in: 3600,
+      scope: scopes.join(" "),
+    });
+    reply({ items: [{ id: "UC123", snippet: { title: "Canal" } }] });
+
+    await expect(exchangeOAuthCode("youtube", "code", app)).resolves.toMatchObject({ scopes });
+  });
+
+  it("refreshes YouTube tokens without changing or assuming the stored scopes", async () => {
+    reply({ access_token: "fresh-access", expires_in: 3600 });
+
+    const signal = AbortSignal.timeout(15_000);
+    await expect(refreshPlatformConnectionTokens({
+      platform: "youtube",
+      scopes: [
+        "https://www.googleapis.com/auth/youtube.readonly",
+        "https://www.googleapis.com/auth/yt-analytics.readonly",
+        YOUTUBE_CAPTIONS_SCOPE,
+      ],
+      accessToken: "old-access",
+      refreshToken: "refresh-token",
+      tokenExpiresAt: new Date(0).toISOString(),
+      refreshTokenExpiresAt: null,
+    }, signal)).resolves.toMatchObject({
+      accessToken: "fresh-access",
+      refreshToken: "refresh-token",
+    });
+    const [url, init] = request.mock.calls[0]!;
+    expect(String(url)).toBe("https://oauth2.googleapis.com/token");
+    expect(init?.signal).toBe(signal);
+    expect(String(init?.body)).toContain("grant_type=refresh_token");
   });
 });
