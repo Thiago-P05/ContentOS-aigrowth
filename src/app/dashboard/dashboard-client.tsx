@@ -1,15 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { SegmentedSelector } from "@/components/segmented-selector";
+import { DashboardFilterSelector } from "@/components/dashboard-filter-selector";
 import { DashboardSectionCards } from "@/components/dashboard-section-cards";
 import { SyncButton } from "@/components/sync-button";
 import { SetupChecklist } from "@/components/setup-checklist";
-import { PLATFORM_OPTIONS } from "@/lib/platforms";
+import { loadDashboardView } from "./actions";
+import { buildDashboardCards } from "@/lib/dashboard-cards";
+import { buildDashboardHref } from "@/lib/dashboard-links";
+import {
+  createDashboardOverviewCache,
+  type DashboardOverviewCache,
+  type DashboardOverviewRequest,
+} from "@/lib/dashboard-overview-cache";
+import {
+  DASHBOARD_SYNC_REFRESH_PARAM,
+  stripDashboardSyncRefreshParam,
+} from "@/lib/dashboard-refresh";
+import type { DashboardView } from "@/lib/dashboard-view";
 import { formatAccountName } from "@/lib/format";
-import { stripDashboardSyncRefreshParam } from "@/lib/dashboard-refresh";
-import type { DashboardTrendMetricKey, Platform, DashboardOverview, DashboardRange } from "@/lib/types";
+import { getPlatformLabel, PLATFORM_OPTIONS } from "@/lib/platforms";
+import type { DashboardRange, DashboardTrendMetricKey, Platform } from "@/lib/types";
 
 function ChartSkeleton({ className }: { className: string }) {
   return (
@@ -82,21 +94,12 @@ const ContentDataTable = dynamic(
   },
 );
 
-type StatCard = {
-  key: DashboardTrendMetricKey;
-  label: string;
-  value: string;
-  hint?: string;
-  comparison: { value: number; label?: string } | null;
-};
-
 type Props = {
-  overview: DashboardOverview;
-  cards: StatCard[];
+  view: DashboardView;
   activePlatform: Platform;
   selectedRange: DashboardRange;
-  activeAnchor: string | null;
-  currentDataAnchor: string | null;
+  requestedAnchor: string | null;
+  requestedConnectionId: string | null;
 };
 
 const PERIOD_OPTIONS: { label: string; value: DashboardRange }[] = [
@@ -105,35 +108,30 @@ const PERIOD_OPTIONS: { label: string; value: DashboardRange }[] = [
   { label: "90 Dias", value: "last90" },
 ];
 
-function buildDashboardHref({
-  range,
-  platform,
-  connectionId,
-}: {
-  range: string;
-  platform: string;
-  connectionId?: string | null;
-}) {
-  const params = new URLSearchParams();
-  if (range !== "all") params.set("range", range);
-  params.set("platform", platform);
-  if (platform !== "all" && connectionId) {
-    params.set("connection", connectionId);
-  }
-  const query = params.toString();
-  return query ? `/dashboard?${query}` : "/dashboard";
-}
-
 export function DashboardClient({
-  overview,
-  cards,
-  activePlatform,
+  view,
+  activePlatform: initialPlatform,
   selectedRange,
-  activeAnchor: _activeAnchor,
-  currentDataAnchor: _currentDataAnchor,
+  requestedAnchor,
+  requestedConnectionId,
 }: Props) {
-  const defaultMetric: DashboardTrendMetricKey = cards[0]?.key ?? "views";
-  const [selectedMetric, setSelectedMetric] = useState<DashboardTrendMetricKey>(defaultMetric);
+  // Stable for the lifetime of this dashboard; useState runs its initializer
+  // once and keeps the cache out of render-time ref access.
+  const [cache] = useState<DashboardOverviewCache>(() =>
+    createDashboardOverviewCache(loadDashboardView),
+  );
+
+  const [currentView, setCurrentView] = useState<DashboardView>(view);
+  const [activePlatform, setActivePlatform] = useState<Platform>(initialPlatform);
+  const [selectedMetric, setSelectedMetric] = useState<DashboardTrendMetricKey>(
+    () => buildDashboardCards(view, initialPlatform)[0]?.key ?? "views",
+  );
+  const [pendingPlatform, setPendingPlatform] = useState<Platform | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+
+  const activePlatformRef = useRef<Platform>(initialPlatform);
+  const requestIdRef = useRef(0);
+  const platformAtLastServerViewRef = useRef<Platform>(initialPlatform);
 
   // The sync refresh navigates with an internal marker so Next cannot reuse
   // the already-streamed payload (vercel/next.js#99028). Remove it from the
@@ -143,38 +141,187 @@ export function DashboardClient({
     const cleanHref = stripDashboardSyncRefreshParam(window.location.href);
     if (cleanHref === window.location.href) return;
     window.history.replaceState(window.history.state, "", cleanHref);
-  }, [overview]);
+  }, [view]);
 
-  const hasSetupIssues = overview.missingEnv.length > 0 || overview.setupIssues.length > 0;
+  // A server render (sync, range, account, first load) is authoritative: it
+  // resets local state and re-seeds the client cache for its exact request.
+  // The first mount already starts from the server props, so it only seeds the
+  // cache; clearing/invalidating on mount would swallow an immediate click.
+  const hasAppliedServerViewRef = useRef(false);
+  useEffect(() => {
+    const serverRequest: DashboardOverviewRequest = {
+      range: selectedRange,
+      platform: initialPlatform,
+      connectionId: requestedConnectionId,
+      anchor: requestedAnchor,
+    };
 
-  const platformOptions = [
-    ...PLATFORM_OPTIONS.filter((o) => o.value !== "all").map((o) => ({ label: o.label, value: o.value })),
-  ];
+    if (!hasAppliedServerViewRef.current) {
+      hasAppliedServerViewRef.current = true;
+      cache.prime(serverRequest, view);
+      return;
+    }
 
-  // Account options for the active platform — only shown when multiple connections exist
-  const platformConnections = overview.availableConnections.filter(
-    (c) => c.platform === activePlatform,
+    cache.clear();
+    cache.prime(serverRequest, view);
+
+    const platformChanged =
+      platformAtLastServerViewRef.current !== initialPlatform;
+    platformAtLastServerViewRef.current = initialPlatform;
+
+    requestIdRef.current += 1;
+    activePlatformRef.current = initialPlatform;
+    setCurrentView(view);
+    setActivePlatform(initialPlatform);
+    setPendingPlatform(null);
+    setSwitchError(null);
+
+    if (platformChanged) {
+      setSelectedMetric(
+        buildDashboardCards(view, initialPlatform)[0]?.key ?? "views",
+      );
+    }
+  }, [
+    cache,
+    initialPlatform,
+    requestedAnchor,
+    requestedConnectionId,
+    selectedRange,
+    view,
+  ]);
+
+  function requestForPlatform(platform: Platform): DashboardOverviewRequest {
+    // Switching platform keeps the range and resets the account filter, the
+    // same URL contract the server navigation used before.
+    return { range: selectedRange, platform, connectionId: null, anchor: null };
+  }
+
+  function commitPlatform(platform: Platform, nextView: DashboardView) {
+    const changed = activePlatformRef.current !== platform;
+    activePlatformRef.current = platform;
+    platformAtLastServerViewRef.current = platform;
+    setActivePlatform(platform);
+    setCurrentView(nextView);
+    setPendingPlatform(null);
+    setSwitchError(null);
+
+    if (changed) {
+      setSelectedMetric(
+        buildDashboardCards(nextView, platform)[0]?.key ?? "views",
+      );
+    }
+
+    if (typeof window !== "undefined") {
+      // A post-sync navigation owns the address bar until its fresh payload
+      // commits; don't overwrite the marker with a switch that is about to be
+      // replaced by the server render.
+      const params = new URLSearchParams(window.location.search);
+      if (!params.has(DASHBOARD_SYNC_REFRESH_PARAM)) {
+        const href = buildDashboardHref({
+          range: selectedRange,
+          platform,
+          connectionId: null,
+        });
+        window.history.replaceState(window.history.state, "", href);
+      }
+    }
+  }
+
+  function selectPlatform(platform: Platform) {
+    if (platform === activePlatformRef.current) {
+      // Clicking the current platform cancels a pending switch back to it.
+      requestIdRef.current += 1;
+      setPendingPlatform(null);
+      return;
+    }
+
+    const request = requestForPlatform(platform);
+    const cached = cache.peek(request);
+
+    if (cached) {
+      requestIdRef.current += 1;
+      commitPlatform(platform, cached);
+      return;
+    }
+
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+    setPendingPlatform(platform);
+    setSwitchError(null);
+
+    void cache
+      .load(request)
+      .then((nextView) => {
+        if (requestIdRef.current !== requestId) {
+          return;
+        }
+        commitPlatform(platform, nextView);
+      })
+      .catch(() => {
+        if (requestIdRef.current !== requestId) {
+          return;
+        }
+        setPendingPlatform(null);
+        setSwitchError(
+          `No se pudo cargar ${getPlatformLabel(platform)}. Reintenta.`,
+        );
+      });
+  }
+
+  function prefetchPlatform(platform: Platform) {
+    if (platform === activePlatformRef.current) {
+      return;
+    }
+
+    const request = requestForPlatform(platform);
+    if (cache.peek(request)) {
+      return;
+    }
+
+    // Intent only (hover/focus): at most the two non-active platforms can be
+    // warmed, never an automatic sweep of every platform on mount.
+    void cache.load(request).catch(() => {});
+  }
+
+  const cards = buildDashboardCards(currentView, activePlatform);
+  const hasSetupIssues =
+    currentView.missingEnv.length > 0 || currentView.setupIssues.length > 0;
+
+  const platformOptions = PLATFORM_OPTIONS.filter(
+    (option) => option.value !== "all",
+  ).map((option) => ({ label: option.label, value: option.value }));
+
+  // Account options for the active platform — only shown when multiple exist.
+  const platformConnections = currentView.availableConnections.filter(
+    (connection) => connection.platform === activePlatform,
   );
   const accountOptions: { label: string; value: string }[] =
     platformConnections.length > 1
       ? [
           { label: "Todas", value: "all" },
-          ...platformConnections.map((c) => ({
-            label: formatAccountName(c.accountUsername ?? c.displayName, c.accountExternalId),
-            value: c.id,
+          ...platformConnections.map((connection) => ({
+            label: formatAccountName(
+              connection.accountUsername ?? connection.displayName,
+              connection.accountExternalId,
+            ),
+            value: connection.id,
           })),
         ]
       : [];
 
-  const activeConnectionId = overview.selectedConnectionId ?? "all";
+  const activeConnectionId = currentView.selectedConnectionId ?? "all";
 
   return (
-    <div className="flex w-full flex-col gap-0">
+    <div
+      className="flex w-full flex-col gap-0"
+      aria-busy={pendingPlatform !== null}
+      data-dashboard-platform={activePlatform}
+    >
       {hasSetupIssues ? (
         <div className="mb-4">
           <SetupChecklist
-            missingEnv={overview.missingEnv}
-            setupIssues={overview.setupIssues}
+            missingEnv={currentView.missingEnv}
+            setupIssues={currentView.setupIssues}
           />
         </div>
       ) : null}
@@ -182,20 +329,23 @@ export function DashboardClient({
       {/* ── Filter bar ── */}
       <div className="mb-6 flex items-center justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Platform selector */}
-          <SegmentedSelector
+          <DashboardFilterSelector
             options={platformOptions}
-            active={
-              overview.selectedPlatform === "all" ? activePlatform : overview.selectedPlatform
-            }
+            active={activePlatform}
+            pendingValue={pendingPlatform}
             buildHref={(value) =>
-              buildDashboardHref({ range: selectedRange, platform: value, connectionId: null })
+              buildDashboardHref({
+                range: selectedRange,
+                platform: value as Platform,
+                connectionId: null,
+              })
             }
+            onIntent={(value) => prefetchPlatform(value as Platform)}
+            onSelect={(value) => selectPlatform(value as Platform)}
           />
 
-          {/* Account selector — only when multiple connections */}
           {accountOptions.length > 0 ? (
-            <SegmentedSelector
+            <DashboardFilterSelector
               options={accountOptions}
               active={activeConnectionId}
               buildHref={(value) =>
@@ -208,26 +358,30 @@ export function DashboardClient({
             />
           ) : null}
 
-          {/* Period selector — 30 / 60 / 90 dias */}
-          <SegmentedSelector
+          <DashboardFilterSelector
             options={PERIOD_OPTIONS}
             active={selectedRange}
             buildHref={(value) =>
               buildDashboardHref({
-                range: value,
+                range: value as DashboardRange,
                 platform: activePlatform,
                 connectionId: activeConnectionId,
               })
             }
           />
+
+          {switchError ? (
+            <p role="status" className="text-body-sm text-danger">
+              {switchError}
+            </p>
+          ) : null}
         </div>
 
-        {/* Right: Sync */}
         <div className="flex shrink-0 items-center [&_button]:shadow-float">
           <SyncButton
-            enabled={overview.configured}
+            enabled={currentView.configured}
             platform={activePlatform}
-            connectionId={overview.selectedConnectionId}
+            connectionId={currentView.selectedConnectionId}
             mode="dashboard"
             label="Sync"
           />
@@ -237,44 +391,42 @@ export function DashboardClient({
       {/* ── Stitched slab: stat cards, chart, secondary charts and table share
              their edges, so the radius belongs to the outer silhouette. ── */}
       <div className="overflow-hidden rounded-lg border border-border bg-card shadow-float">
-        {/* 8 stat cards, interactive */}
         <DashboardSectionCards
           cards={cards}
           selectedMetric={selectedMetric}
           onMetricChange={setSelectedMetric}
         />
 
-        {/* Area chart */}
         <MetricAreaChart
           metric={selectedMetric}
-          points={overview.performanceSeries}
+          points={currentView.performanceSeries}
           platform={activePlatform}
         />
 
-        {/* Secondary charts row */}
         <div className="grid grid-cols-1 border-t border-border md:grid-cols-4">
           <PlatformSplitChart
-            performanceTotals={overview.performanceTotals}
+            performanceTotals={currentView.performanceTotals}
             platform={activePlatform}
-            platformBreakdown={overview.platformBreakdown}
+            platformBreakdown={currentView.platformBreakdown}
           />
           <FollowersSparklineCard
-            follows={overview.performanceTotals.follows}
-            previousFollows={overview.previousPeriodTotals.follows}
-            series={overview.performanceSeries}
+            follows={currentView.performanceTotals.follows}
+            previousFollows={currentView.previousPeriodTotals.follows}
+            series={currentView.performanceSeries}
           />
           <AccountViewsChart
-            performanceTotals={overview.performanceTotals}
+            performanceTotals={currentView.performanceTotals}
             platform={activePlatform}
-            availableConnections={overview.availableConnections}
-            selectedConnectionId={overview.selectedConnectionId}
-            connectionViewTotals={overview.connectionViewTotals}
+            availableConnections={currentView.availableConnections}
+            selectedConnectionId={currentView.selectedConnectionId}
+            connectionViewTotals={currentView.connectionViewTotals}
           />
-          <ContentFormatPerformanceChart performance={overview.contentFormatPerformance} />
+          <ContentFormatPerformanceChart
+            performance={currentView.contentFormatPerformance}
+          />
         </div>
 
-        {/* Posts table */}
-        <ContentDataTable items={overview.topContent} />
+        <ContentDataTable items={currentView.topContent} />
       </div>
     </div>
   );
