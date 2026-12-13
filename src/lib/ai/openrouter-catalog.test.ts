@@ -19,6 +19,12 @@ describe("OpenRouter catalog", () => {
       transcription: [{ id: good.id, name: good.name }, { id: transcription.id, name: transcription.name }],
     });
   });
+  it("adds supported speech-only models exclusively to transcription", async () => {
+    const whisper = { id: "openai/whisper-large-v3-turbo", name: "Whisper Large V3 Turbo" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ data: [] }))
+      .mockResolvedValueOnce(Response.json({ data: [whisper, { id: "unknown", name: "Unknown" }] })));
+    expect(await getOpenRouterCatalog()).toEqual({ analysis: [], transcription: [whisper] });
+  });
   it("fetches the fixed public endpoint without credentials and rejects invalid responses", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [] })));
     vi.stubGlobal("fetch", fetchMock);
