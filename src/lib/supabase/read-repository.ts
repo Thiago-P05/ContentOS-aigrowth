@@ -70,6 +70,7 @@ import {
   fetchConnectionRows,
   fetchContentRowById,
   fetchContentLibraryInsightIds,
+  fetchContentLibraryTranscriptIds,
   fetchContentLibraryRows,
   fetchContentItemCount,
   fetchContentItemOptionRows,
@@ -2503,13 +2504,15 @@ async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promis
   }
 
   const contentItemIds = itemRows.map((row) => row.id);
-  const [snapshotRows, insightRows] = await Promise.all([
+  const [snapshotRows, insightRows, transcriptRows] = await Promise.all([
     fetchLatestContentLibrarySnapshotRows(contentItemIds),
     fetchContentLibraryInsightIds(contentItemIds),
+    fetchContentLibraryTranscriptIds(itemRows.filter(row => row.transcription_status !== "ready").map(row => row.id)),
   ]);
   const metricsByContentId = new Map(
     snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
   );
+  const transcriptIds = new Set(transcriptRows.map(row => row.content_item_id));
   const insightIds = new Set(insightRows.map((row) => row.content_item_id));
 
   return itemRows.map((row) => ({
@@ -2519,11 +2522,12 @@ async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promis
     publishedAt: row.published_at,
     title: row.title,
     caption: row.caption,
+    permalink: row.permalink,
     mediaUrl: row.media_url,
     thumbnailUrl: row.thumbnail_url,
     analysisStatus: row.analysis_status,
     analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
-    transcriptionStatus: row.transcription_status,
+    transcriptionStatus: transcriptIds.has(row.id) ? "ready" : row.transcription_status,
     transcriptionUpdatedAt: row.transcription_updated_at ?? null,
     rawPayload: row.raw_payload ?? {},
     latestMetrics: metricsByContentId.get(row.id) ?? {},

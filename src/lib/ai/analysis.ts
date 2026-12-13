@@ -1,3 +1,4 @@
+import { PlatformMediaUnavailable } from "../platform-transcript-source";
 import { isWhisperModel } from "./openrouter-catalog";
 import { extractSpeechAudio, transcribeWhisper, transcriptionFailure } from "./whisper";
 import OpenAI from "openai";
@@ -261,11 +262,16 @@ function remainingTime(deadline: number, maximum: number) {
   return Math.min(remaining, maximum);
 }
 
-async function downloadBoundedMedia(mediaUrl: string, allowAudio = false, deadline = Infinity) {
-  const response = await fetch(mediaUrl, { cache: "no-store", signal: AbortSignal.timeout(remainingTime(deadline, 60_000)) })
-    .catch(() => { throw new Error("No se pudo descargar el video para transcribir."); });
+async function downloadBoundedMedia(mediaUrl: string, allowAudio = false, deadline = Infinity, noRedirect = false) {
+  const response = await fetch(mediaUrl, { cache: "no-store", redirect: noRedirect ? "error" : "follow", signal: AbortSignal.timeout(remainingTime(deadline, 60_000)) })
+    .catch(() => {
+      if (noRedirect) throw new PlatformMediaUnavailable();
+      throw new Error("No se pudo descargar el video para transcribir.");
+    });
+  if (noRedirect && !response.ok) throw new PlatformMediaUnavailable();
   if (!response.ok) throw new Error(`No se pudo descargar el video (HTTP ${response.status}).`);
   const mimeType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (noRedirect && !isAudioMime(mimeType) && !isVideoMime(mimeType)) throw new PlatformMediaUnavailable();
   if (!SUPPORTED_VIDEO_MIME.has(mimeType) && !(allowAudio &&
       (isAudioMime(mimeType) || mimeType === "video/quicktime" || mimeType === "application/octet-stream"))) {
     throw new Error("Formato de video no soportado.");
@@ -365,14 +371,27 @@ async function buildOpenRouterMediaPart(
   throw new Error(`Tipo de media no soportado para OpenRouter: ${mimeType}`);
 }
 
-export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRouterAgentConfig) {
+async function inlinePlatformMedia(mediaUrl: string, deadline: number): Promise<EncodedOpenRouterAsset> {
+  const { bytes, mimeType } = await downloadBoundedMedia(mediaUrl, true, deadline, true);
+  const data = bytes.toString("base64");
+  const label = "Media principal";
+  if (isAudioMime(mimeType)) {
+    const format = mimeType === "audio/webm" ? "webm" : getAudioFormat(mimeType);
+    return { label, mimeType, contentType: "input_audio", part: { type: "input_audio", input_audio: { data, format } } };
+  }
+  if (!isVideoMime(mimeType)) throw new Error("La plataforma no entregó un video compatible.");
+  return { label, mimeType, contentType: "video_url",
+    part: { type: "video_url", video_url: { url: `data:${mimeType};base64,${data}` } } };
+}
+
+export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRouterAgentConfig, platformSource = false) {
   // Share the budget between attempts, leaving time for auth, persistence and response.
   const deadline = Date.now() + 260_000;
   const model = config?.model ?? env.OPENROUTER_TRANSCRIPTION_MODEL;
   if (isWhisperModel(model)) {
     const key = config?.apiKey || env.OPENROUTER_API_KEY_TRANSCRIPTION || env.OPENROUTER_API_KEY;
     if (!key) throw new Error("OpenRouter no esta configurado para transcripcion.");
-    const { bytes, mimeType } = await downloadBoundedMedia(mediaUrl, true, deadline);
+    const { bytes, mimeType } = await downloadBoundedMedia(mediaUrl, true, deadline, platformSource);
     const audio = await extractSpeechAudio(bytes, mimeType);
     return transcribeWhisper({ ...config, model }, key, audio, remainingTime(deadline, 240_000));
   }
@@ -380,11 +399,11 @@ export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRoute
   const media = await withLangfuseSpan(
     {
       name: "content.transcription.prepare_media",
-      input: { mediaUrl },
+      input: platformSource ? { source: "platform" } : { mediaUrl },
       metadata: { provider: "openrouter" },
       output: (asset) => ({ mimeType: asset.mimeType, contentType: asset.contentType }),
     },
-    () => buildOpenRouterMediaPart(mediaUrl, "Media principal", config?.explicitModel),
+    () => platformSource ? inlinePlatformMedia(mediaUrl, deadline) : buildOpenRouterMediaPart(mediaUrl, "Media principal", config?.explicitModel),
   );
   const instruction = "Transcribi este audio o video en su idioma original. Devolve solo el texto plano, sin resumen ni comentarios.";
   const response = await withLangfuseGeneration(
@@ -418,7 +437,7 @@ export async function transcribeRemoteMedia(mediaUrl: string, config?: OpenRoute
           && /video_url|invalid_url|\burl\b|download|fetch|base64|remote media/i.test(
             String(failure?.code ?? "") + " " + String(failure?.message ?? ""),
           );
-        if (!rejectedUrl || media.contentType !== "video_url" || config?.explicitModel) {
+        if (platformSource || !rejectedUrl || media.contentType !== "video_url" || config?.explicitModel) {
           throw transcriptionFailure(failure?.status);
         }
         const url = await downloadExplicitVideo(mediaUrl, deadline);

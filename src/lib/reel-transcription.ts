@@ -1,3 +1,4 @@
+import { PlatformMediaUnavailable, resolvePlatformTranscriptSource } from "./platform-transcript-source";
 import { transcribeRemoteMedia } from "@/lib/ai/analysis";
 import { getContentKind, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
 import { resolveLegacyOpenRouterConfig, type OpenRouterAgentConfig, type OpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
@@ -16,6 +17,7 @@ export type ReelTranscriptionResult = {
   durationMs: number;
   outcome: "not_applicable" | "reused" | "ready" | "failed" | "skipped";
   error?: string | null;
+  sourceUnavailable?: boolean;
 };
 
 export type ReelTranscriptionStats = {
@@ -158,7 +160,7 @@ export async function maybeTranscribeReel(
         externalId: persisted.externalId,
         platform: persisted.platform,
         mediaType: getContentKind(persisted.platform, persisted.rawPayload),
-        mediaUrl: persisted.mediaUrl,
+        mediaUrl: persisted.platform === "instagram" ? persisted.mediaUrl : null,
       },
       metadata: {
         agentType: "content_transcription",
@@ -192,6 +194,10 @@ async function runReelTranscription(
     return { eligible: false, attempted: false, durationMs: 0, outcome: "not_applicable" };
   }
 
+  // Do not add new requests to automatic sync for links without a file.
+  if (!options.retryFailed && (!persisted.mediaUrl || persisted.platform === "youtube")) {
+    return { eligible: false, attempted: false, durationMs: 0, outcome: "not_applicable" };
+  }
   const textAssets = await getContentTextAssets(persisted.id);
   const transcriptAsset = getTranscriptTextAsset(textAssets);
   const reusableTranscript = getReusableTranscriptState(persisted, transcriptAsset);
@@ -216,7 +222,13 @@ async function runReelTranscription(
     return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
   }
 
-  const config = options.config ?? await (options.resolveConfig ?? resolveLegacyOpenRouterConfig)("transcription");
+  const source = persisted.mediaUrl ? { mediaUrl: persisted.mediaUrl } : await resolvePlatformTranscriptSource(persisted);
+  if (!source) {
+    return { eligible: true, attempted: false, durationMs: 0, outcome: "failed", sourceUnavailable: true };
+  }
+  const config = "text" in source
+    ? { model: persisted.platform === "youtube" ? "Subtítulos de YouTube" : "Subtítulos de TikTok" }
+    : options.config ?? await (options.resolveConfig ?? resolveLegacyOpenRouterConfig)("transcription");
   const claimToken = await claimContentTranscriptionProcessing(persisted.id, {
     status: persisted.transcriptionStatus,
     updatedAt: persisted.transcriptionUpdatedAt,
@@ -229,7 +241,11 @@ async function runReelTranscription(
   const startedAt = Date.now();
 
   try {
-    const transcript = await transcribeRemoteMedia(persisted.mediaUrl!, config);
+    const transcript = "text" in source
+      ? source.text
+      : persisted.platform === "instagram"
+        ? await transcribeRemoteMedia(source.mediaUrl, config)
+        : await transcribeRemoteMedia(source.mediaUrl, config, true);
     const normalizedTranscript = transcript.trim();
 
     if (!normalizedTranscript) {
@@ -237,11 +253,11 @@ async function runReelTranscription(
     }
 
     const completedAt = new Date().toISOString();
-    const saveTranscript = () => upsertTextAsset(persisted.id, "transcript", normalizedTranscript, "es", {
-      provider: "openrouter",
+    const saveTranscript = () => upsertTextAsset(persisted.id, "transcript", normalizedTranscript, "text" in source ? source.language : "es", {
+      provider: "text" in source ? persisted.platform : "openrouter",
       agent: "transcription_agent",
       model: config.model,
-      mediaUrl: persisted.mediaUrl,
+      mediaUrl: persisted.platform === "instagram" ? persisted.mediaUrl : null,
       generatedAt: completedAt,
     });
     // The unique (content_item_id, source_type) makes the write idempotent.
@@ -283,7 +299,7 @@ async function runReelTranscription(
       transcriptionUpdatedAt: failedAt,
       expectedProcessingUpdatedAt: claimToken,
     });
-    console.warn(`No se pudo transcribir reel instagram:${persisted.externalId}: ${message}`);
+    console.warn(`No se pudo transcribir video ${persisted.platform}:${persisted.externalId}: ${message}`);
 
     return {
       eligible: true,
@@ -291,6 +307,7 @@ async function runReelTranscription(
       durationMs: Date.now() - startedAt,
       outcome: "failed",
       error: message,
+      ...(error instanceof PlatformMediaUnavailable ? { sourceUnavailable: true } : {}),
     };
   }
 }

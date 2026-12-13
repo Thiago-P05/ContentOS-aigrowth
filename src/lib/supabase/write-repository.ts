@@ -779,7 +779,8 @@ export async function upsertContentItem(item: NormalizedContentInput) {
     duration_seconds: item.durationSeconds,
     permalink: item.permalink,
     thumbnail_url: item.thumbnailUrl,
-    media_url: item.mediaUrl,
+    // A metadata-only sync must not wipe a previously stored direct media URL.
+    ...(item.mediaUrl || item.platform === "instagram" ? { media_url: item.mediaUrl } : {}),
     status: "published",
     raw_payload: item.rawPayload,
   } as never;

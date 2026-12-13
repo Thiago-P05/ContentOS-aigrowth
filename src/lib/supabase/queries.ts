@@ -262,6 +262,7 @@ export type ContentLibraryRow = Pick<
   | "published_at"
   | "title"
   | "caption"
+  | "permalink"
   | "media_url"
   | "thumbnail_url"
   | "analysis_status"
@@ -443,7 +444,7 @@ export async function fetchContentLibraryRows(filters?: ContentLibraryRowsFilter
   let query = supabase
     .from("content_items")
     .select(
-      "id,platform,connection_id,published_at,title,caption,media_url,thumbnail_url,analysis_status,analysis_processing_started_at,transcription_status,transcription_updated_at,raw_payload",
+      "id,platform,connection_id,published_at,title,caption,permalink,media_url,thumbnail_url,analysis_status,analysis_processing_started_at,transcription_status,transcription_updated_at,raw_payload",
     );
 
   if (filters?.platform && filters.platform !== "all") {
@@ -540,6 +541,17 @@ export async function fetchLatestContentLibrarySnapshotRows(contentItemIds: stri
     }
   }
   return latest;
+}
+
+export async function fetchContentLibraryTranscriptIds(contentItemIds: string[]) {
+  if (!contentItemIds.length) return [];
+  const { data, error } = await getSupabaseAdmin()
+    .from("content_text_assets")
+    .select("content_item_id")
+    .eq("source_type", "transcript")
+    .in("content_item_id", contentItemIds);
+  assertNoError(error);
+  return (data ?? []) as Array<{ content_item_id: string }>;
 }
 
 export async function fetchContentLibraryInsightIds(contentItemIds: string[]) {

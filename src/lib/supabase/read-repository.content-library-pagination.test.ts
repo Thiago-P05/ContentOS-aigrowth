@@ -84,6 +84,7 @@ function compareRows(left: ContentLibraryRow, right: ContentLibraryRow, order: M
 }
 
 function resolveQuery(call: MockQueryCall): MockResponse {
+  if (call.table === "content_text_assets") return { data: [{ content_item_id: "saved" }], error: null };
   if (!isContentItemsCall(call)) {
     return { data: [], error: null };
   }
@@ -155,6 +156,7 @@ function row(id: string, isReel = false): ContentLibraryRow {
     published_at: "2026-03-01T12:00:00.000Z",
     title: id,
     caption: null,
+    permalink: null,
     media_url: null,
     thumbnail_url: null,
     analysis_status: "pending",
@@ -204,6 +206,13 @@ describe("content library pagination repository", () => {
     state.calls = [];
     getSupabaseAdminMock.mockReset();
     getSupabaseAdminMock.mockReturnValue({ from: createMockQuery });
+  });
+
+  it("shows a saved transcript when the last status update was missed", async () => {
+    state.contentRows = [row("saved"), row("other")];
+    const result = await listPage();
+    expect(result.items.find(item => item.id === "saved")?.transcriptionStatus).toBe("ready");
+    expect(result.items.find(item => item.id === "other")?.transcriptionStatus).toBe("pending");
   });
 
   it("resumes with a numeric offset across timestamp ties", async () => {

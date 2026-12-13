@@ -57,6 +57,13 @@ export async function POST(request: Request, { params }: RouteProps) {
       outcome: result.outcome,
     };
 
+    if (result.sourceUnavailable) {
+      const platform = detail.item.platform === "youtube" ? "YouTube" : "TikTok";
+      return NextResponse.json({
+        error: `No se pudo obtener audio ni subtítulos de ${platform}. No se envió nada a OpenRouter.`,
+        transcription,
+      }, { status: 422 });
+    }
     if (result.outcome === "failed") {
       return NextResponse.json(
         { error: "No se pudo transcribir el contenido.", transcription },
