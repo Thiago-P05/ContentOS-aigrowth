@@ -28,6 +28,18 @@ describe("OpenRouter workspace transport", () => {
     vi.stubEnv("OPENROUTER_API_KEY_ANALYSIS", "installation");
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  it("never submits blocked public media or HTML to the model", async () => {
+    const http = vi.fn().mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(new Response("<html>login</html>", { headers: { "content-type": "text/html" } }));
+    vi.stubGlobal("fetch", http);
+    for (const model of ["openai/whisper-large-v3-turbo", "chat"]) {
+      await expect(transcribeRemoteMedia("https://example.com/file", { model, apiKey: "speech" }, true))
+        .rejects.toThrow("No se envió nada");
+    }
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(http.mock.calls[0][1].redirect).toBe("error");
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
   it("sends explicit-model video once as base64 to official endpoint with workspace key", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { headers: { "content-type": "video/mp4" } }))
       .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "video/mp4" } }));

@@ -113,22 +113,13 @@ export function isInstagramReelEligibleForTranscript(
 }
 
 export function isVideoEligibleForTranscript(
-  item: Pick<ContentItem, "platform" | "mediaUrl" | "rawPayload">,
+  item: Pick<ContentItem, "platform" | "mediaUrl" | "rawPayload"> & Partial<Pick<ContentItem, "permalink">>,
 ) {
-  if (!item.mediaUrl) {
-    return false;
-  }
-
-  if (item.platform === "tiktok") {
-    return true;
-  }
-
-  if (item.platform !== "instagram") {
-    return false;
-  }
-
   const kind = getContentKind(item.platform, item.rawPayload);
-  return kind === "Reel" || kind === "Video";
+  if (kind !== "Reel" && kind !== "Video") return false;
+  if (item.mediaUrl) return true;
+  if (item.platform === "instagram") return false;
+  return Boolean(item.permalink || item.rawPayload.id || item.rawPayload.share_url || item.rawPayload.embed_link);
 }
 
 export function isContentEligibleForAIBackfill(
