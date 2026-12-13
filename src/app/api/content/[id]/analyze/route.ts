@@ -43,25 +43,31 @@ export async function POST(request: Request, { params }: RouteProps) {
 
     const result = await runManualContentAnalysis(detail.item);
     if (!result.claimed) {
-      throw new SecurityError(
-        409,
-        result.reason === "transcription_processing"
-          ? "La transcripcion de este contenido sigue en proceso. Intenta nuevamente en unos minutos."
-          : "Este contenido ya se esta analizando.",
+      throw new SecurityError(409, "Este contenido ya se está analizando.");
+    }
+
+    // The response never echoes provider errors; the persisted state and the
+    // analysis card surface the detailed (sanitized) error instead.
+    const analysis = {
+      attempted: result.analysis.attempted,
+      outcome: result.analysis.outcome,
+    };
+
+    if (result.analysis.outcome === "failed") {
+      return NextResponse.json(
+        { error: "No se pudo analizar el contenido.", analysis },
+        { status: 502 },
       );
     }
 
-    return NextResponse.json({
-      transcription: {
-        eligible: result.transcription.eligible,
-        attempted: result.transcription.attempted,
-        outcome: result.transcription.outcome,
-      },
-      analysis: {
-        attempted: result.analysis.attempted,
-        outcome: result.analysis.outcome,
-      },
-    });
+    if (result.analysis.outcome === "skipped") {
+      return NextResponse.json(
+        { error: "El análisis ya está en proceso.", analysis },
+        { status: 409 },
+      );
+    }
+
+    return NextResponse.json({ analysis });
   } catch (error) {
     logRouteError("api-manual-content-analysis", error);
     return NextResponse.json(

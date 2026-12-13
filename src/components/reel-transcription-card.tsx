@@ -1,5 +1,6 @@
 ﻿import { formatDateTime } from "@/lib/format";
 import type { TranscriptionStatus } from "@/lib/types";
+import type { ReactNode } from "react";
 
 type Props = {
   eligible: boolean;
@@ -8,6 +9,7 @@ type Props = {
   updatedAt: string | null;
   transcript: string | null;
   error: string | null;
+  action?: ReactNode;
 };
 
 function splitTranscript(text: string): string[] {
@@ -51,7 +53,7 @@ function getStatusLabel(status: TranscriptionStatus) {
   }
 }
 
-export function ReelTranscriptionCard({ eligible, status, model, updatedAt, transcript, error }: Props) {
+export function ReelTranscriptionCard({ eligible, status, model, updatedAt, transcript, error, action }: Props) {
   if (!eligible) {
     return null;
   }
@@ -66,12 +68,15 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
       </div>
 
       <div className="glass-panel rounded-md px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-          <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-foreground">
-            {getStatusLabel(status)}
-          </span>
-          {model ? <span>Modelo: {model}</span> : null}
-          {updatedAt ? <span>Actualizada: {formatDateTime(updatedAt)}</span> : null}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+            <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-foreground">
+              {getStatusLabel(status)}
+            </span>
+            {model ? <span>Modelo: {model}</span> : null}
+            {updatedAt ? <span>Actualizada: {formatDateTime(updatedAt)}</span> : null}
+          </div>
+          {action}
         </div>
 
         {status === "ready" && transcript ? (
@@ -80,7 +85,7 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
 
         {status === "pending" ? (
           <p className="mt-4 text-body text-muted-foreground">
-            El reel quedo marcado para transcripcion y se procesara en la sync automatica.
+            El reel quedó marcado para transcripción. Iniciala cuando quieras o espera la próxima sincronización.
           </p>
         ) : null}
 

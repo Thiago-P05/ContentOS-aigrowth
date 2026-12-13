@@ -1,0 +1,85 @@
+import {
+  enforceApiRouteSecurity,
+  getErrorStatus,
+  getPublicErrorMessage,
+  logRouteError,
+} from "@/lib/request-security";
+import { isVideoEligibleForTranscript } from "@/lib/content-media";
+import { runManualContentTranscription } from "@/lib/manual-content-analysis";
+import { SecurityError } from "@/lib/security-error";
+import { getContentDetail } from "@/lib/supabase/repository";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+type RouteProps = {
+  params: Promise<{
+    id: string;
+  }>;
+};
+
+export async function POST(request: Request, { params }: RouteProps) {
+  try {
+    await enforceApiRouteSecurity(request, {
+      bucket: "manual-content-transcription",
+      rateLimit: { limit: 6, windowSeconds: 300 },
+    });
+
+    const { id } = await params;
+    if (!z.uuid().safeParse(id).success) {
+      throw new SecurityError(400, "Contenido inválido.");
+    }
+
+    const detail = await getContentDetail(id);
+    if (!detail) {
+      throw new SecurityError(404, "Contenido no encontrado.");
+    }
+
+    // Transcription only depends on the media being transcribable. The analysis
+    // model and analysis status are never read or required here.
+    if (!isVideoEligibleForTranscript(detail.item)) {
+      throw new SecurityError(409, "Este contenido no es un video transcribible.");
+    }
+
+    const result = await runManualContentTranscription(detail.item);
+    if (result.outcome === "not_applicable") {
+      throw new SecurityError(409, "Este contenido no es un video transcribible.");
+    }
+
+    // The response never echoes provider errors; the persisted state and the
+    // transcription card surface the detailed (sanitized) error instead.
+    const transcription = {
+      eligible: result.eligible,
+      attempted: result.attempted,
+      outcome: result.outcome,
+    };
+
+    if (result.outcome === "failed") {
+      return NextResponse.json(
+        { error: "No se pudo transcribir el contenido.", transcription },
+        { status: 502 },
+      );
+    }
+
+    if (result.outcome === "skipped") {
+      return NextResponse.json(
+        {
+          error: "La transcripción ya está en proceso. Intenta nuevamente en unos minutos.",
+          transcription,
+        },
+        { status: 409 },
+      );
+    }
+
+    return NextResponse.json({ transcription });
+  } catch (error) {
+    logRouteError("api-manual-content-transcription", error);
+    return NextResponse.json(
+      { error: getPublicErrorMessage(error, "No se pudo transcribir el contenido.") },
+      { status: getErrorStatus(error) },
+    );
+  }
+}

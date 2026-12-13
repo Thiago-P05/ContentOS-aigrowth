@@ -7,49 +7,25 @@ import {
   maybeTranscribeReel,
   type ReelTranscriptionResult,
 } from "@/lib/reel-transcription";
-import { isVideoEligibleForTranscript } from "@/lib/content-media";
 import type { ContentItem } from "@/lib/types";
 import { setAnalysisState } from "@/lib/supabase/repository";
 import { createLegacyOpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 
-function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Unknown error";
-}
-
+/**
+ * Manual analysis is analysis-only: it never invokes the transcription agent.
+ * If a transcript already exists it is reused by the analysis input selection;
+ * otherwise the analysis falls back to the available metadata.
+ */
 export async function runManualContentAnalysis(item: ContentItem): Promise<{
   claimed: true;
-  transcription: ReelTranscriptionResult;
   analysis: ContentAnalysisResult;
 } | {
   claimed: false;
-  reason?: "transcription_processing";
 }> {
   const resolveConfig = createLegacyOpenRouterConfigResolver();
   const claimToken = await claimContentAnalysisItem(item);
   if (!claimToken) {
     return { claimed: false };
-  }
-
-  let transcription: ReelTranscriptionResult;
-
-  try {
-    transcription = await maybeTranscribeReel(item, { retryFailed: true, resolveConfig });
-  } catch (error) {
-    transcription = {
-      eligible: isVideoEligibleForTranscript(item),
-      attempted: false,
-      durationMs: 0,
-      outcome: "failed",
-      error: getErrorMessage(error),
-    };
-  }
-
-  if (transcription.outcome === "skipped") {
-    await setAnalysisState(item.id, {
-      analysisStatus: item.analysisStatus === "failed" ? "failed" : "pending",
-      expectedProcessingStartedAt: claimToken,
-    });
-    return { claimed: false, reason: "transcription_processing" };
   }
 
   try {
@@ -58,7 +34,7 @@ export async function runManualContentAnalysis(item: ContentItem): Promise<{
       claimToken,
       resolveConfig,
     });
-    return { claimed: true, transcription, analysis };
+    return { claimed: true, analysis };
   } catch (error) {
     await setAnalysisState(item.id, {
       analysisStatus: item.analysisStatus === "failed" ? "failed" : "pending",
@@ -66,4 +42,16 @@ export async function runManualContentAnalysis(item: ContentItem): Promise<{
     });
     throw error;
   }
+}
+
+/**
+ * Manual transcription is transcription-only: it never analyzes the content and
+ * never reads the analysis model or analysis status. The existing
+ * maybeTranscribeReel claim keeps concurrent requests from duplicating paid work.
+ */
+export async function runManualContentTranscription(
+  item: ContentItem,
+): Promise<ReelTranscriptionResult> {
+  const resolveConfig = createLegacyOpenRouterConfigResolver();
+  return maybeTranscribeReel(item, { retryFailed: true, resolveConfig });
 }
