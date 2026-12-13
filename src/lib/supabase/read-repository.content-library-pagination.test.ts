@@ -154,6 +154,7 @@ function row(id: string, isReel = false): ContentLibraryRow {
     platform: "instagram",
     connection_id: "connection-1",
     published_at: "2026-03-01T12:00:00.000Z",
+    external_id: id,
     title: id,
     caption: null,
     permalink: null,

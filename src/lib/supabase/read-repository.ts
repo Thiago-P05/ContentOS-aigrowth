@@ -2517,6 +2517,7 @@ async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promis
 
   return itemRows.map((row) => ({
     id: row.id,
+    externalId: row.external_id,
     platform: row.platform,
     connectionId: row.connection_id,
     publishedAt: row.published_at,
