@@ -25,7 +25,6 @@ import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import {
   buildContentLibraryPageUrl,
   createContentLibraryFingerprint,
-  decodeContentLibraryCursor,
   getCanonicalContentLibrarySortRedirect,
   type ContentLibraryRange,
   type ContentLibrarySection,
@@ -33,7 +32,7 @@ import {
 import { createServerTimer } from "@/lib/perf/server-timing";
 import { getRangeStart } from "@/lib/dashboard-range";
 import { normalizePlatformFilter } from "@/lib/platforms";
-import { resolvePreferredConnectionId } from "@/lib/preferred-connection";
+import { libraryAccountLabel, resolveLibraryAccount } from "@/lib/content-library-account";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { listPlatformConnections } from "@/lib/supabase/repository";
 import { listContentLibraryPage } from "@/lib/supabase/read-repository";
@@ -50,6 +49,7 @@ type PageProps = {
     sort?: string;
     range?: string;
     cursor?: string;
+    offset?: string;
   }>;
 };
 
@@ -138,17 +138,14 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const platformConnections = allConnections.filter(
     (connection) => selectedPlatform === "all" || connection.platform === selectedPlatform,
   );
-  const selectedConnectionId =
-    params.connection === "all" || !params.connection
-      ? "all"
-      : resolvePreferredConnectionId(platformConnections, params.connection ?? null);
-  const activeConnectionId = selectedConnectionId === "all" ? "all" : selectedConnectionId;
+  const activeConnectionId = resolveLibraryAccount(platformConnections, params.connection);
+  const accountLabel = activeConnectionId === "all" ? "all" : libraryAccountLabel(activeConnectionId);
 
   const pageFilters = {
     range: selectedRange,
     section: selectedSection,
     platform: selectedPlatform,
-    connectionId: activeConnectionId,
+    connectionId: accountLabel,
     query,
   };
   const sortRedirect = getCanonicalContentLibrarySortRedirect(params.sort, pageFilters);
@@ -157,8 +154,12 @@ export default async function ContentPage({ searchParams }: PageProps) {
   }
 
   const fingerprint = createContentLibraryFingerprint(pageFilters);
-  const cursor = params.cursor ? decodeContentLibraryCursor(params.cursor, fingerprint) : null;
-  if (params.cursor !== undefined && !cursor) {
+  const offset = Number(params.offset ?? 0);
+  if (
+    params.cursor !== undefined ||
+    (params.connection && params.connection !== accountLabel) ||
+    !Number.isSafeInteger(offset) || offset < 0 || offset > 2_147_483_000
+  ) {
     redirect(buildContentLibraryPageUrl(pageFilters));
   }
 
@@ -171,7 +172,8 @@ export default async function ContentPage({ searchParams }: PageProps) {
         query,
         publishedAfter: getLibraryPublishedAfter(selectedRange),
         section: selectedSection,
-        cursor,
+        cursor: null,
+        offset,
         cursorFingerprint: fingerprint,
       }),
     (result) => ({ count: result.items.length, hasNextPage: Boolean(result.nextCursor) }),
@@ -189,7 +191,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
   const hasSetupIssues = missingEnv.length > 0 || setupIssues.length > 0;
 
   const visibleReels = page.items;
-  const nextHref = page.nextCursor ? buildContentLibraryPageUrl(pageFilters, page.nextCursor) : null;
+  const nextHref = page.nextOffset ? buildContentLibraryPageUrl(pageFilters, page.nextOffset) : null;
 
   timer.finish({
     platform: selectedPlatform,
@@ -210,8 +212,8 @@ export default async function ContentPage({ searchParams }: PageProps) {
             range={selectedRange}
             section={selectedSection}
             platform={selectedPlatform}
-            connectionId={activeConnectionId}
-            connections={allConnections.map((connection) => ({ id: connection.id, label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.accountExternalId), platform: connection.platform }))}
+            connectionId={accountLabel}
+            connections={allConnections.map((connection) => ({ id: libraryAccountLabel(connection.id), label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.accountExternalId), platform: connection.platform }))}
             query={query}
           />
         </div>

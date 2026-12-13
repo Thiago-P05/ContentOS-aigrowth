@@ -183,13 +183,14 @@ function getCursor(value: string | null): ContentLibraryCursor {
   return cursor!;
 }
 
-function listPage(options?: { section?: "all" | "reels"; cursor?: ContentLibraryCursor | null }) {
+function listPage(options?: { offset?: number; section?: "all" | "reels"; cursor?: ContentLibraryCursor | null }) {
   return listContentLibraryPage({
     platform: "instagram",
     connectionId: "all",
     query: "",
     publishedAfter: undefined,
     section: options?.section ?? "all",
+    offset: options?.offset,
     cursor: options?.cursor ?? null,
     cursorFingerprint: fingerprint,
   });
@@ -201,6 +202,16 @@ describe("content library pagination repository", () => {
     state.calls = [];
     getSupabaseAdminMock.mockReset();
     getSupabaseAdminMock.mockReturnValue({ from: createMockQuery });
+  });
+
+  it("resumes with a numeric offset across timestamp ties", async () => {
+    state.contentRows = rows(CONTENT_LIBRARY_PAGE_SIZE + 2);
+    const first = await listPage();
+    expect(first.nextOffset).toBe(CONTENT_LIBRARY_PAGE_SIZE);
+    const second = await listPage({ offset: first.nextOffset });
+    expect(second.items).toHaveLength(2);
+    expect(new Set([...first.items, ...second.items].map(item => item.id)).size).toBe(state.contentRows.length);
+    expect(second.nextOffset).toBeUndefined();
   });
 
   it("uses the real tuple query to return the 49th-row cursor without duplicate or skipped ties", async () => {
@@ -281,6 +292,7 @@ describe("content library pagination repository", () => {
     const cursor = getCursor(page.nextCursor);
 
     expect(page.items).toEqual([]);
+    expect(page.nextOffset).toBe(candidateCount);
     expect(cursor.id).toBe("content-001");
     expect(contentItemsCalls()).toHaveLength(CONTENT_LIBRARY_SCAN_MAX_CHUNKS);
   });

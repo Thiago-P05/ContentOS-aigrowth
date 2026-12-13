@@ -7,7 +7,10 @@ import {
   getDashboardMetricDefinition,
 } from "@/lib/dashboard-metrics";
 import { requireAllowedPageUser } from "@/lib/server-auth";
-import { getDashboardOverview } from "@/lib/supabase/repository";
+import {
+  getDashboardOverview,
+  getDashboardOverviewFresh,
+} from "@/lib/supabase/repository";
 import type { DashboardTrendMetricKey, Platform } from "@/lib/types";
 import { DashboardClient } from "./dashboard-client";
 
@@ -19,6 +22,7 @@ type PageProps = {
     platform?: string;
     connection?: string;
     anchor?: string;
+    _sync?: string;
   }>;
 };
 
@@ -67,12 +71,21 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       : "instagram";
   const selectedAnchor = normalizeDashboardAnchor(params.anchor);
 
-  const overview = await getDashboardOverview(
-    selectedRange,
-    selectedPlatform,
-    params.connection ?? null,
-    selectedAnchor,
-  );
+  // A post-sync navigation carries this marker: read past the Redis snapshot
+  // so the dashboard never shows pre-sync data even if the cache bump failed.
+  const overview = await (typeof params._sync === "string"
+    ? getDashboardOverviewFresh(
+        selectedRange,
+        selectedPlatform,
+        params.connection ?? null,
+        selectedAnchor,
+      )
+    : getDashboardOverview(
+        selectedRange,
+        selectedPlatform,
+        params.connection ?? null,
+        selectedAnchor,
+      ));
 
   const activeAnchor = overview.selectedAnchor ?? selectedAnchor;
   const currentDataAnchor = overview.latestDataAnchor ?? activeAnchor;

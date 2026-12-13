@@ -10,6 +10,7 @@ export {
   getContentTextAssets,
   getContentTextAssetsByItemIds,
   getDashboardOverview,
+  getDashboardOverviewFresh,
   getPlatformConnectionBrief,
   getPlatformConnectionCredentials,
   getRecentSyncRuns,

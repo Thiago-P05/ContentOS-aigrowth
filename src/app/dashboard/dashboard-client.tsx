@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { SegmentedSelector } from "@/components/segmented-selector";
 import { DashboardSectionCards } from "@/components/dashboard-section-cards";
@@ -8,6 +8,7 @@ import { SyncButton } from "@/components/sync-button";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { PLATFORM_OPTIONS } from "@/lib/platforms";
 import { formatAccountName } from "@/lib/format";
+import { stripDashboardSyncRefreshParam } from "@/lib/dashboard-refresh";
 import type { DashboardTrendMetricKey, Platform, DashboardOverview, DashboardRange } from "@/lib/types";
 
 function ChartSkeleton({ className }: { className: string }) {
@@ -133,6 +134,16 @@ export function DashboardClient({
 }: Props) {
   const defaultMetric: DashboardTrendMetricKey = cards[0]?.key ?? "views";
   const [selectedMetric, setSelectedMetric] = useState<DashboardTrendMetricKey>(defaultMetric);
+
+  // The sync refresh navigates with an internal marker so Next cannot reuse
+  // the already-streamed payload (vercel/next.js#99028). Remove it from the
+  // address bar only after the fresh overview has been committed.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const cleanHref = stripDashboardSyncRefreshParam(window.location.href);
+    if (cleanHref === window.location.href) return;
+    window.history.replaceState(window.history.state, "", cleanHref);
+  }, [overview]);
 
   const hasSetupIssues = overview.missingEnv.length > 0 || overview.setupIssues.length > 0;
 

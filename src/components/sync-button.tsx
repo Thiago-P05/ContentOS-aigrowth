@@ -3,6 +3,7 @@
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { refreshDashboardAfterSync } from "@/lib/dashboard-refresh";
 import type { PlatformFilter } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
@@ -65,7 +66,10 @@ export function SyncButton({
           setStatus("done");
           setMessage(payload.message ?? "Sincronizacion completada.");
         }
-        router.refresh();
+        refreshDashboardAfterSync(
+          router,
+          typeof window === "undefined" ? null : window.location.href,
+        );
       } catch (error) {
         setStatus("error");
         setMessage(error instanceof Error ? error.message : "No se pudo sincronizar.");

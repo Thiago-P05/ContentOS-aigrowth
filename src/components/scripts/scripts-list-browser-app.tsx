@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScriptsLinearPreview } from "./scripts-linear-preview";
-import type { ContentLibraryItem, ContentScript, PlatformConnection, ScriptWorkflowColumn } from "@/lib/types";
+import type { ContentScript, PlatformConnection, ScriptWorkflowColumn } from "@/lib/types";
 
 // Datos locales de la fixture del listado de guiones; no hay servidor de aplicación ni credenciales.
 // El estado es serializable: el harness lo guarda en memoria (el "backend" efímero), lo renderiza en el servidor y lo hidrata en Chromium.
@@ -13,7 +13,6 @@ export type FixtureState = {
   columns: ScriptWorkflowColumn[];
   scripts: ContentScript[];
   connections: PlatformConnection[];
-  contentItems: ContentLibraryItem[];
 };
 
 function column(id: string, name: string, position: number, legacyStatus: ScriptWorkflowColumn["legacyStatus"], isDefault = false): ScriptWorkflowColumn {
@@ -61,7 +60,6 @@ function defaultState(): FixtureState {
       column("done", "Publicado", 2, "uploaded"),
     ],
     connections,
-    contentItems: [],
     // Orden por "Actualizados" (más reciente primero): ig-reel, multi, tt-solo, yt, loose.
     scripts: [
       script("ig-reel", "Reel de lanzamiento", "ready", "Reel", ["instagram"], ["ig-1"], "2026-11-20T10:00:00.000Z"),
@@ -106,20 +104,6 @@ function workflowState(): FixtureState {
     ],
     connections,
     scripts,
-    contentItems: [
-      {
-        id: "post-1", platform: "instagram", connectionId: "ig-1", publishedAt: "2026-11-10T10:00:00.000Z", title: "Pieza publicada de prueba", caption: null,
-        mediaUrl: null, thumbnailUrl: null, analysisStatus: "ready", analysisProcessingStartedAt: null, rawPayload: {}, latestMetrics: {}, hasInsight: false,
-      },
-      {
-        id: "post-2", platform: "tiktok", connectionId: "tt-1", publishedAt: "2026-11-12T10:00:00.000Z", title: "Pieza libre", caption: null,
-        mediaUrl: null, thumbnailUrl: null, analysisStatus: "ready", analysisProcessingStartedAt: null, rawPayload: {}, latestMetrics: {}, hasInsight: false,
-      },
-      {
-        id: "post-3", platform: "youtube", connectionId: "yt-1", publishedAt: "2026-11-14T10:00:00.000Z", title: "Pieza de otro guion", caption: null,
-        mediaUrl: null, thumbnailUrl: null, analysisStatus: "ready", analysisProcessingStartedAt: null, rawPayload: {}, latestMetrics: {}, hasInsight: false,
-      },
-    ],
   };
 }
 
@@ -129,7 +113,6 @@ function emptyState(): FixtureState {
     scenario: "empty",
     columns: [],
     connections,
-    contentItems: [],
     scripts: [
       script("free-a", "Guion libre A", null, "Reel", [], [], "2026-11-20T10:00:00.000Z"),
       script("free-b", "Guion libre B", null, "Texto", [], [], "2026-11-19T10:00:00.000Z"),
@@ -153,7 +136,7 @@ export function FixtureApp({ state }: { state: FixtureState }) {
       {/* Mismo padding que el shell de la app: el componente lo compensa con márgenes negativos. */}
       <main className="px-4 py-5 sm:px-6 sm:py-6 xl:px-8 xl:py-8">
         {showScripts
-          ? <ScriptsLinearPreview initialScripts={state.scripts} connections={state.connections} contentItems={state.contentItems} workflowColumns={state.columns} />
+          ? <ScriptsLinearPreview initialScripts={state.scripts} connections={state.connections} workflowColumns={state.columns} />
           : <p>Dashboard</p>}
       </main>
     </>

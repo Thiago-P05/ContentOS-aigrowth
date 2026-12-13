@@ -7,6 +7,7 @@ import {
 } from "@/lib/request-security";
 import type { PlatformFilter } from "@/lib/types";
 import { normalizePlatform } from "@/lib/platforms";
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -44,6 +45,8 @@ export async function POST(request: Request) {
       payload.mode === "dashboard"
         ? await runDashboardSync(filters)
         : await runFullSync(filters);
+    // Invalidate any cached dashboard entry and prefetched client payload.
+    revalidatePath("/dashboard");
     const syncLabel =
       payload.mode === "dashboard" ? "Refresh de dashboard completado" : "Sincronizacion completada";
 

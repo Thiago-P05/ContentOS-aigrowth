@@ -68,6 +68,14 @@ export async function PATCH(request: Request, { params }: RouteProps) {
     const scriptId = await getValidatedId(params);
     const current = await getContentScript(scriptId);
     if (!current) throw new SecurityError(404, "Guion no encontrado.");
+    const expectedUpdatedAt = request.headers.get("X-Script-Version");
+    const conflict = "El guion cambió en otra sesión. Copiá tus cambios antes de descartarlos.";
+    if (expectedUpdatedAt !== null && expectedUpdatedAt !== current.updatedAt) {
+      throw new SecurityError(409, conflict);
+    }
+    if (expectedUpdatedAt !== null && parsed.data.sourceContentItemId !== undefined) {
+      throw new SecurityError(400, "Los vínculos se editan por separado.");
+    }
     const selectedConnections = await validateTargetConnections(parsed.data.targetConnectionIds, current.targetConnectionIds);
     const activeIds = new Set(selectedConnections.map((connection) => connection.id));
     // Historical IDs have no platform mapping here, so preserve the saved platforms
@@ -75,10 +83,12 @@ export async function PATCH(request: Request, { params }: RouteProps) {
     const retainsInactive = parsed.data.targetConnectionIds?.some((id) => !activeIds.has(id)) ?? false;
     const script = await updateContentScript(scriptId, {
       ...parsed.data,
+      ...(expectedUpdatedAt !== null ? { expectedUpdatedAt } : {}),
       ...(parsed.data.targetConnectionIds !== undefined
         ? { targetPlatforms: [...new Set([...(parsed.data.targetPlatforms ?? []), ...(retainsInactive ? current.targetPlatforms : []), ...selectedConnections.map((connection) => connection.platform)])] }
         : {}),
     });
+    if (!script && expectedUpdatedAt !== null) throw new SecurityError(409, conflict);
     if (!script) throw new SecurityError(404, "Guion no encontrado.");
     return NextResponse.json(script);
   } catch (error) {

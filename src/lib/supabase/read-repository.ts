@@ -1139,7 +1139,7 @@ type ContentCatalogFilters = {
   publishedAfter?: string;
 };
 
-type ContentLibraryPageFilters = Omit<ContentCatalogFilters, "limit" | "offset"> & {
+type ContentLibraryPageFilters = Omit<ContentCatalogFilters, "limit"> & {
   section: ContentLibrarySection;
   cursor: ContentLibraryCursor | null;
   cursorFingerprint: string;
@@ -1148,6 +1148,7 @@ type ContentLibraryPageFilters = Omit<ContentCatalogFilters, "limit" | "offset">
 type ContentLibraryPage = {
   items: ContentLibraryItem[];
   nextCursor: string | null;
+  nextOffset?: number;
 };
 
 type ContentLibraryCandidate = ContentLibraryCursorCandidate & {
@@ -2218,6 +2219,7 @@ async function getDashboardOverviewCached(
   platform: PlatformFilter = "all",
   connectionId?: string | null,
   anchor?: string | null,
+  bypassCache = false,
 ): Promise<DashboardOverview> {
   const gen = await getDashboardCacheGeneration();
   const cacheKey = buildDashboardOverviewCacheKey({
@@ -2228,9 +2230,11 @@ async function getDashboardOverviewCached(
     anchor,
   });
 
-  const hit = await getCachedJson<DashboardOverview>(cacheKey);
-  if (hit) {
-    return hit;
+  if (!bypassCache) {
+    const hit = await getCachedJson<DashboardOverview>(cacheKey);
+    if (hit) {
+      return hit;
+    }
   }
 
   const overview = await getDashboardOverviewUncached(
@@ -2245,6 +2249,19 @@ async function getDashboardOverviewCached(
 }
 
 export const getDashboardOverview = cache(getDashboardOverviewCached);
+
+/**
+ * Post-sync read: skips the Redis snapshot but still refreshes it. This keeps
+ * the dashboard correct even when the generation bump could not reach Redis.
+ */
+export const getDashboardOverviewFresh = cache(
+  (
+    range: DashboardRange = "all",
+    platform: PlatformFilter = "all",
+    connectionId?: string | null,
+    anchor?: string | null,
+  ) => getDashboardOverviewCached(range, platform, connectionId, anchor, true),
+);
 
 function buildCompetitionAnalysisDetail(
   runId: string,
@@ -2571,6 +2588,7 @@ async function listContentLibraryPageUncached(
       const rows = await fetchContentLibraryRows({
         ...baseFilters,
         after,
+        offset: filters.offset,
         limit: CONTENT_LIBRARY_PAGE_SIZE + 1,
       });
       const pageRows = rows.slice(0, CONTENT_LIBRARY_PAGE_SIZE);
@@ -2581,6 +2599,7 @@ async function listContentLibraryPageUncached(
 
       return {
         items: await hydrateContentLibraryItems(pageRows),
+        nextOffset: nextCandidate ? (filters.offset ?? 0) + pageRows.length : undefined,
         nextCursor: createContentLibraryPageCursor(nextCandidate, filters.cursorFingerprint),
       };
     }
@@ -2592,6 +2611,7 @@ async function listContentLibraryPageUncached(
       const rows = await fetchContentLibraryRows({
         ...baseFilters,
         after: chunkAfter,
+        offset: chunk === 0 ? filters.offset : undefined,
         limit: CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
       });
       candidates.push(...rows.map(toContentLibraryCandidate));
@@ -2612,6 +2632,10 @@ async function listContentLibraryPageUncached(
       if (!page.shouldContinueScanning) {
         return {
           items: await hydrateContentLibraryItems(page.items.map((candidate) => candidate.row)),
+          // Filtered pages consume non-matching rows as well, but not the lookahead.
+          nextOffset: page.nextCandidate
+            ? (filters.offset ?? 0) + candidates.indexOf(page.nextCandidate) + 1
+            : undefined,
           nextCursor: createContentLibraryPageCursor(page.nextCandidate, filters.cursorFingerprint),
         };
       }

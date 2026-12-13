@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createContentScript, getActivePlatformConnections, listContentScripts } from "@/lib/supabase/repository";
+import { fetchScriptVersions } from "@/lib/supabase/queries";
 import { scriptInputSchema } from "@/lib/scripts-schema";
 import {
   enforceApiRouteSecurity,
@@ -30,19 +31,22 @@ async function validateTargets(input: z.infer<typeof scriptInputSchema>) {
   };
 }
 
-export async function GET(request: NextRequest) {
+export async function GET(request: Request) {
   try {
     await enforceApiRouteSecurity(request, {
       bucket: "scripts-list",
       rateLimit: { limit: 120, windowSeconds: 60 },
       requireOrigin: false,
     });
-    return NextResponse.json(await listContentScripts());
+    const versionsOnly = new URL(request.url).searchParams.get("versions") === "1";
+    return NextResponse.json(versionsOnly ? await fetchScriptVersions() : await listContentScripts(), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     logRouteError("api-scripts-list", error);
     return NextResponse.json(
       { error: getPublicErrorMessage(error, "No se pudieron listar los guiones.") },
-      { status: getErrorStatus(error) },
+      { status: getErrorStatus(error), headers: { "Cache-Control": "private, no-store" } },
     );
   }
 }
