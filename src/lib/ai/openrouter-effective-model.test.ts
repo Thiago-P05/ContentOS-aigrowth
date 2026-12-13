@@ -37,6 +37,25 @@ describe("effective transcription model", () => {
     expect(mocks.state).toHaveBeenCalledWith("item", expect.objectContaining({ transcriptionModel: "vendor/chosen" }));
     expect(JSON.stringify(mocks.upsert.mock.calls)).not.toContain("secret");
   });
+  it("retries an interrupted storage write without repeating the paid request", async () => {
+    mocks.upsert.mockRejectedValueOnce(new Error("database private")).mockResolvedValueOnce(undefined);
+    expect((await maybeTranscribeReel(item)).outcome).toBe("ready");
+    expect(mocks.upsert).toHaveBeenCalledTimes(2);
+    expect(mocks.transcribe).toHaveBeenCalledOnce();
+  });
+  it("sanitizes permanent write errors and warns about cost", async () => {
+    mocks.upsert.mockRejectedValue(new Error("database private"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const result = await maybeTranscribeReel(item);
+      expect(result.outcome).toBe("failed");
+      expect(result.error).toContain("créditos");
+      expect(JSON.stringify(mocks.state.mock.calls)).not.toContain("database private");
+      expect(mocks.transcribe).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
+  });
   it("does not claim or persist a failed attempt if configuration fails", async () => {
     mocks.config.mockRejectedValue(new Error("Workspace configuration unavailable"));
     await expect(maybeTranscribeReel(item)).rejects.toThrow("Workspace configuration unavailable");

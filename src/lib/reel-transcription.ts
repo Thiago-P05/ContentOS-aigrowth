@@ -237,20 +237,35 @@ async function runReelTranscription(
     }
 
     const completedAt = new Date().toISOString();
-    await upsertTextAsset(persisted.id, "transcript", normalizedTranscript, "es", {
+    const saveTranscript = () => upsertTextAsset(persisted.id, "transcript", normalizedTranscript, "es", {
       provider: "openrouter",
       agent: "transcription_agent",
       model: config.model,
       mediaUrl: persisted.mediaUrl,
       generatedAt: completedAt,
     });
-    await setTranscriptionState(persisted.id, {
-      transcriptionStatus: "ready",
-      transcriptionModel: config.model,
-      transcriptionError: null,
-      transcriptionUpdatedAt: completedAt,
-      expectedProcessingUpdatedAt: claimToken,
-    });
+    // The unique (content_item_id, source_type) makes the write idempotent.
+    // Retry storage only, never the paid generation.
+    try {
+      await saveTranscript();
+    } catch {
+      try {
+        await saveTranscript();
+      } catch {
+        throw new Error("Se recibió la transcripción pero no se pudo guardar. Reintentar podría consumir créditos.");
+      }
+    }
+    try {
+      await setTranscriptionState(persisted.id, {
+        transcriptionStatus: "ready",
+        transcriptionModel: config.model,
+        transcriptionError: null,
+        transcriptionUpdatedAt: completedAt,
+        expectedProcessingUpdatedAt: claimToken,
+      });
+    } catch {
+      throw new Error("La transcripción se guardó pero no se pudo actualizar su estado.");
+    }
 
     return {
       eligible: true,
