@@ -14,10 +14,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCompactNumber, formatDateOnly, formatPercent } from "@/lib/format";
-import { getContentKind } from "@/lib/content-media";
 import { PLATFORM_TEXT_CLASSES } from "@/lib/platforms";
 import { metricValue } from "@/lib/utils";
-import type { ContentListItem, Platform } from "@/lib/types";
+import type { DashboardContentRow } from "@/lib/dashboard-view";
+import type { Platform } from "@/lib/types";
 
 type SortKey = "views" | "engagement" | "comments";
 
@@ -29,30 +29,26 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 
 const TOP_N = 8;
 
-function getKind(item: ContentListItem) {
-  return getContentKind(item.platform, item.rawPayload);
-}
-
-function getViews(item: ContentListItem): number {
+function getViews(item: DashboardContentRow): number {
   return metricValue(item.latestMetrics, "views", "viewCount", "reach") ?? 0;
 }
 
-function getComments(item: ContentListItem): number | null {
+function getComments(item: DashboardContentRow): number | null {
   return metricValue(item.latestMetrics, "comments") ?? null;
 }
 
-function getInteractions(item: ContentListItem): number | null {
+function getInteractions(item: DashboardContentRow): number | null {
   return metricValue(item.latestMetrics, "contentInteractions", "totalInteractions", "likes");
 }
 
-function getEngagementRate(item: ContentListItem): number | null {
+function getEngagementRate(item: DashboardContentRow): number | null {
   const views = getViews(item);
   const interactions = getInteractions(item);
   if (!views || interactions == null) return null;
   return (interactions / views) * 100;
 }
 
-function sortItems(items: ContentListItem[], sort: SortKey): ContentListItem[] {
+function sortItems(items: DashboardContentRow[], sort: SortKey): DashboardContentRow[] {
   return [...items].sort((a, b) => {
     if (sort === "views") return getViews(b) - getViews(a);
     if (sort === "comments") return (getComments(b) ?? -1) - (getComments(a) ?? -1);
@@ -98,7 +94,7 @@ function EngagementCell({ rate }: { rate: number | null }) {
   );
 }
 
-export function ContentDataTable({ items }: { items: ContentListItem[] }) {
+export function ContentDataTable({ items }: { items: DashboardContentRow[] }) {
   const [sort, setSort] = useState<SortKey>("views");
   const [search, setSearch] = useState("");
 
@@ -188,7 +184,7 @@ export function ContentDataTable({ items }: { items: ContentListItem[] }) {
               const interactions = getInteractions(item);
               const comments = getComments(item);
               const engRate = getEngagementRate(item);
-              const kind = getKind(item);
+              const kind = item.kind;
               const caption =
                 item.caption ?? item.title ?? item.description ?? "Sin título";
               const displayCaption =
