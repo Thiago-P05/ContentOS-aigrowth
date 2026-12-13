@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ContentPage from "./page";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import { TranscribeContentButton } from "@/components/transcribe-content-button";
+import { TranscriptReadyBadge } from "@/components/reel-transcription-card";
+import { Badge } from "@/components/ui/badge";
 import type { ContentLibraryItem } from "@/lib/types";
 
 const { listConnections, listPage, redirect } = vi.hoisted(() => ({
@@ -34,6 +36,30 @@ function collect(
   if (node.type === type) out.push(node);
   collect(node.props.children as ReactNode, type, out);
   return out;
+}
+
+function collectElements(
+  node: ReactNode,
+  predicate: (element: ReactElement<Record<string, unknown>>) => boolean,
+  out: Array<ReactElement<Record<string, unknown>>> = [],
+) {
+  if (Array.isArray(node)) {
+    for (const child of node) collectElements(child, predicate, out);
+    return out;
+  }
+  if (!isValidElement<Record<string, unknown>>(node)) return out;
+  if (predicate(node)) out.push(node);
+  collectElements(node.props.children as ReactNode, predicate, out);
+  return out;
+}
+
+function textOf(node: ReactNode): string {
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (isValidElement<Record<string, unknown>>(node)) {
+    return textOf(node.props.children as ReactNode);
+  }
+  return "";
 }
 
 function libraryItem(
@@ -123,5 +149,60 @@ describe("content library manual actions", () => {
     for (const action of transcribeActions) {
       expect(action.props).not.toHaveProperty("analysisStatus");
     }
+  });
+
+  it("mantiene los botones lado a lado en la tarjeta y no los apila", async () => {
+    listPage.mockResolvedValue({
+      items: [
+        libraryItem("content-a", {
+          analysisStatus: "failed",
+          transcriptionStatus: "failed",
+        }),
+      ],
+      nextCursor: null,
+    });
+
+    const tree = await ContentPage({ searchParams: Promise.resolve({}) });
+    const actionRows = collectElements(
+      tree,
+      (element) =>
+        typeof element.props.className === "string" &&
+        element.props.className.includes("border-t border-border p-3"),
+    );
+
+    expect(actionRows).toHaveLength(1);
+    expect(actionRows[0].props.className).toContain("flex-row");
+    expect(actionRows[0].props.className).not.toContain("flex-col");
+    expect(collect(actionRows[0], AnalyzeContentButton)).toHaveLength(1);
+    expect(collect(actionRows[0], TranscribeContentButton)).toHaveLength(1);
+  });
+
+  it("muestra Transcripto junto a Analizado cuando la transcripcion esta lista", async () => {
+    listPage.mockResolvedValue({
+      items: [
+        libraryItem("content-ready", {
+          analysisStatus: "ready",
+          transcriptionStatus: "ready",
+        }),
+      ],
+      nextCursor: null,
+    });
+
+    const tree = await ContentPage({ searchParams: Promise.resolve({}) });
+    const badges = collect(tree, Badge);
+    const transcriptBadges = collect(tree, TranscriptReadyBadge);
+
+    expect(badges.map(textOf)).toEqual(["Analizado"]);
+    expect(transcriptBadges).toHaveLength(1);
+    const statusRows = collectElements(tree, (element) => {
+      const children = element.props.children;
+      if (!Array.isArray(children)) return false;
+      return (
+        children.some((child) => isValidElement(child) && child.type === Badge) &&
+        children.some((child) => isValidElement(child) && child.type === TranscriptReadyBadge)
+      );
+    });
+    expect(statusRows).toHaveLength(1);
+    expect(collect(tree, TranscribeContentButton)).toHaveLength(0);
   });
 });

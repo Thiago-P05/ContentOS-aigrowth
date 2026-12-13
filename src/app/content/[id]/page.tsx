@@ -17,6 +17,7 @@ import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isVide
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getContentPageDetail, listContentScriptAssociationOptions } from "@/lib/supabase/repository";
+import type { TranscriptionStatus } from "@/lib/types";
 import { getYouTubeEmbedUrl } from "@/lib/youtube-embed";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -59,7 +60,19 @@ export default async function ContentDetailPage({ params }: PageProps) {
   const displayTitle =
     detail.item.title ?? detail.item.caption?.slice(0, 100) ?? "Contenido sin titulo";
   const transcriptAsset = getTranscriptTextAsset(detail.textAssets);
+  const hasTranscriptAsset = Boolean(transcriptAsset?.content.trim());
   const isTranscriptionEligible = isVideoEligibleForTranscript(detail.item);
+  // A persisted transcript is real content: it wins over a stale status left by an
+  // interrupted sync, so the detail never offers to pay for a second transcription.
+  const effectiveTranscriptionStatus: TranscriptionStatus = hasTranscriptAsset
+    ? "ready"
+    : detail.item.transcriptionStatus;
+  const showAnalyzeAction =
+    detail.item.analysisStatus === "pending" ||
+    detail.item.analysisStatus === "failed" ||
+    isAnalysisProcessingStale(detail.item);
+  const showTranscribeAction =
+    isTranscriptionEligible && effectiveTranscriptionStatus !== "ready";
   const isYouTube = detail.item.platform === "youtube";
   const youTubeEmbedUrl = isYouTube ? getYouTubeEmbedUrl(detail.item.externalId) : null;
   const transcriptModel =
@@ -100,19 +113,42 @@ export default async function ContentDetailPage({ params }: PageProps) {
             </div>
           </div>
 
-          {detail.item.permalink ? (
-            <a
-              href={detail.item.permalink}
-              target="_blank"
-              rel="noreferrer"
-              className="shrink-0 rounded-sm border border-line px-4 py-2 text-body text-muted-foreground transition hover:border-line-strong hover:text-foreground"
-            >
-              <span className="inline-flex items-center gap-2">
-                Ver original
-                <ExternalLink className="size-3.5" />
-              </span>
-            </a>
-          ) : null}
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start xl:flex-col xl:items-end">
+            {showAnalyzeAction || showTranscribeAction ? (
+              <div className="flex w-full flex-row items-start gap-2 sm:w-auto">
+                {showAnalyzeAction ? (
+                  <AnalyzeContentButton
+                    contentId={detail.item.id}
+                    status={detail.item.analysisStatus}
+                    compact
+                    canRetryProcessing={isAnalysisProcessingStale(detail.item)}
+                  />
+                ) : null}
+                {showTranscribeAction ? (
+                  <TranscribeContentButton
+                    contentId={detail.item.id}
+                    status={effectiveTranscriptionStatus}
+                    eligible={isTranscriptionEligible}
+                    compact
+                    canRetryProcessing={isTranscriptionProcessingStale(detail.item)}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            {detail.item.permalink ? (
+              <a
+                href={detail.item.permalink}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 rounded-sm border border-line px-4 py-2 text-body text-muted-foreground transition hover:border-line-strong hover:text-foreground"
+              >
+                <span className="inline-flex items-center gap-2">
+                  Ver original
+                  <ExternalLink className="size-3.5" />
+                </span>
+              </a>
+            ) : null}
+          </div>
         </div>
       </section>
 
@@ -215,29 +251,15 @@ export default async function ContentDetailPage({ params }: PageProps) {
             status={detail.item.analysisStatus}
             updatedAt={detail.insight?.updatedAt ?? detail.item.updatedAt}
             error={analysisError}
-            action={
-              <AnalyzeContentButton
-                contentId={detail.item.id}
-                status={detail.item.analysisStatus}
-                canRetryProcessing={isAnalysisProcessingStale(detail.item)}
-              />
-            }
+            transcriptionStatus={effectiveTranscriptionStatus}
           />
           <ReelTranscriptionCard
-            eligible={isTranscriptionEligible}
-            status={detail.item.transcriptionStatus}
+            eligible={isTranscriptionEligible || hasTranscriptAsset}
+            status={effectiveTranscriptionStatus}
             model={transcriptModel}
             updatedAt={transcriptGeneratedAt}
             transcript={transcriptAsset?.content ?? null}
             error={detail.item.transcriptionError}
-            action={
-              <TranscribeContentButton
-                contentId={detail.item.id}
-                status={detail.item.transcriptionStatus}
-                eligible={isTranscriptionEligible}
-                canRetryProcessing={isTranscriptionProcessingStale(detail.item)}
-              />
-            }
           />
         </div>
       </section>

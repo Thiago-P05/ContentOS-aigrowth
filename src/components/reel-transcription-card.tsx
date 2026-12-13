@@ -1,6 +1,9 @@
-﻿import { formatDateTime } from "@/lib/format";
+﻿import { Captions } from "lucide-react";
+import { formatDateTime } from "@/lib/format";
 import type { TranscriptionStatus } from "@/lib/types";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 type Props = {
   eligible: boolean;
@@ -11,6 +14,21 @@ type Props = {
   error: string | null;
   action?: ReactNode;
 };
+
+export function TranscriptReadyBadge({ className }: { className?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+        className,
+      )}
+    >
+      <Captions />
+      Transcripto
+    </Badge>
+  );
+}
 
 function splitTranscript(text: string): string[] {
   // 1. Try double-newline paragraph breaks
@@ -45,7 +63,7 @@ function TranscriptBody({ text }: { text: string }) {
 
 function getStatusLabel(status: TranscriptionStatus) {
   switch (status) {
-    case "ready": return "Lista";
+    case "ready": return "Transcripto";
     case "processing": return "Procesando";
     case "pending": return "Pendiente";
     case "failed": return "Fallida";
@@ -69,11 +87,15 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
 
       <div className="glass-panel rounded-md px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-            <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-foreground">
-              {getStatusLabel(status)}
-            </span>
-            {model ? <span>Modelo: {model}</span> : null}
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption text-muted-foreground">
+            {status === "ready" ? (
+              <TranscriptReadyBadge />
+            ) : (
+              <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-foreground">
+                {getStatusLabel(status)}
+              </span>
+            )}
+            {model ? <span className="break-words">Modelo: {model}</span> : null}
             {updatedAt ? <span>Actualizada: {formatDateTime(updatedAt)}</span> : null}
           </div>
           {action}
@@ -96,7 +118,7 @@ export function ReelTranscriptionCard({ eligible, status, model, updatedAt, tran
         ) : null}
 
         {status === "failed" ? (
-          <p className="mt-4 text-body text-danger">
+          <p className="mt-4 break-words text-body text-danger">
             {error ?? "No se pudo generar la transcripcion de este reel."}
           </p>
         ) : null}
