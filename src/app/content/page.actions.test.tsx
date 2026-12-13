@@ -177,6 +177,22 @@ describe("content library manual actions", () => {
     expect(collect(actionRows[0], TranscribeContentButton)).toHaveLength(1);
   });
 
+  it("muestra Pendiente y Transcripto juntos si solo falta analizar", async () => {
+    listPage.mockResolvedValue({
+      items: [libraryItem("only-transcribed", {
+        analysisStatus: "pending",
+        hasInsight: false,
+        transcriptionStatus: "ready",
+      })],
+      nextCursor: null,
+    });
+    const tree = await ContentPage({ searchParams: Promise.resolve({}) });
+    expect(collect(tree, Badge).map(textOf)).toEqual(["Pendiente"]);
+    expect(collect(tree, TranscriptReadyBadge)).toHaveLength(1);
+    expect(collect(tree, AnalyzeContentButton)).toHaveLength(1);
+    expect(collect(tree, TranscribeContentButton)).toHaveLength(0);
+  });
+
   it("muestra Transcripto junto a Analizado cuando la transcripcion esta lista", async () => {
     listPage.mockResolvedValue({
       items: [
