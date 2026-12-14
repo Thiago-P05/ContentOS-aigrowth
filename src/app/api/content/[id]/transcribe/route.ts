@@ -4,6 +4,7 @@ import {
   getPublicErrorMessage,
   logRouteError,
 } from "@/lib/request-security";
+import { readTabAudio } from "@/lib/tab-audio";
 import { isVideoEligibleForTranscript } from "@/lib/content-media";
 import { runManualContentTranscription } from "@/lib/manual-content-analysis";
 import { SecurityError } from "@/lib/security-error";
@@ -59,7 +60,9 @@ export async function POST(request: Request, { params }: RouteProps) {
       throw new SecurityError(409, "Este contenido no es un video transcribible.");
     }
 
-    const result = await runManualContentTranscription(detail.item);
+    const result = request.headers.has("content-type")
+      ? await runManualContentTranscription(detail.item, await readTabAudio(request, detail.item.platform))
+      : await runManualContentTranscription(detail.item);
     if (result.outcome === "not_applicable") {
       throw new SecurityError(409, "Este contenido no es un video transcribible.");
     }

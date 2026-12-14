@@ -34,6 +34,27 @@ describe("effective transcription model", () => {
   afterEach(() => vi.unstubAllGlobals());
   const channelVideo = { ...item, platform: "youtube" as const, connectionId: "channel",
     externalId: "cE1WIO-R5RY", permalink: "https://www.youtube.com/watch?v=cE1WIO-R5RY" };
+  it("sends tab audio only after claiming, never repeats Google or stores audio", async () => {
+    const http = vi.fn().mockResolvedValue(Response.json({ text: "Texto de pestaña" }));
+    vi.stubGlobal("fetch", http);
+    const options = { retryFailed: true, tabAudio: Buffer.from("private-sample") };
+    mocks.assets.mockResolvedValueOnce([{ sourceType: "transcript", content: "existing" }]);
+    expect((await maybeTranscribeReel(channelVideo, options)).outcome).toBe("reused");
+    mocks.claim.mockResolvedValueOnce(null);
+    expect((await maybeTranscribeReel(channelVideo, options)).outcome).toBe("skipped");
+    expect(http).not.toHaveBeenCalled();
+    expect((await maybeTranscribeReel(channelVideo, options)).outcome).toBe("ready");
+    expect(captions).not.toHaveBeenCalled();
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+    expect(http).toHaveBeenCalledTimes(1);
+    const { body, headers } = http.mock.calls[0][1];
+    expect(headers.Authorization).toBe("Bearer secret");
+    expect(JSON.parse(body)).toEqual({ model: "openai/whisper-large-v3-turbo",
+      input_audio: { format: "webm", data: options.tabAudio.toString("base64") } });
+    expect(mocks.upsert).toHaveBeenCalledWith("item", "transcript", "Texto de pestaña", "es", expect.anything());
+    expect(JSON.stringify(mocks.upsert.mock.calls)).not.toContain(options.tabAudio.toString("base64"));
+  });
+
   it("prefers official captions even when a playable file exists", async () => {
     captions.mockResolvedValue({ text: "Texto oficial", language: "es" });
     const http = vi.fn();

@@ -51,7 +51,8 @@ export async function runManualContentAnalysis(item: ContentItem): Promise<{
  */
 export async function runManualContentTranscription(
   item: ContentItem,
+  tabAudio?: Buffer,
 ): Promise<ReelTranscriptionResult> {
   const resolveConfig = createLegacyOpenRouterConfigResolver();
-  return maybeTranscribeReel(item, { retryFailed: true, resolveConfig });
+  return maybeTranscribeReel(item, { retryFailed: true, resolveConfig, ...(tabAudio ? { tabAudio } : {}) });
 }

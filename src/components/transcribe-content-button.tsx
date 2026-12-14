@@ -4,6 +4,7 @@ import { Captions, LoaderCircle, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import type { TranscriptionStatus } from "@/lib/types";
+import { YouTubeTabCapture } from "./youtube-tab-capture";
 import { Button } from "@/components/ui/button";
 
 const TRANSCRIPTION_ERROR_STORAGE_PREFIX = "contentos:transcription-error:";
@@ -167,16 +168,20 @@ export function TranscribeContentButton({
   contentId,
   status,
   eligible,
+  youtubeId,
   compact = false,
   canRetryProcessing = false,
 }: {
   contentId: string;
   status: TranscriptionStatus;
   eligible: boolean;
+  youtubeId?: string;
   compact?: boolean;
   canRetryProcessing?: boolean;
 }) {
   const router = useRouter();
+  const [captureId, setCaptureId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [localMessage, setLocalMessage] = useState<{ contentId: string; message: string } | null>(
     null,
   );
@@ -203,38 +208,38 @@ export function TranscribeContentButton({
     return null;
   }
 
+  async function submit(audio?: Blob) {
+    if (audio) setUploading(true);
+    try {
+      const response = await fetch(`/api/content/${contentId}/transcribe`, audio
+        ? { method: "POST", headers: { "Content-Type": "audio/webm" }, body: audio }
+        : { method: "POST" });
+      const payload = await readTranscriptionPayload(response);
+      if (!response.ok) {
+        if (!audio && response.status === 422 && youtubeId) setCaptureId(contentId);
+        throw new PublicTranscriptionError(getTranscriptionErrorMessage(payload, response.status));
+      }
+      const outcome = payload?.transcription?.outcome;
+      setLocalMessage({ contentId, message: getOutcomeMessage(typeof outcome === "string" ? outcome : undefined) });
+      clearTranscriptionError(contentId);
+      setCaptureId(null);
+      router.refresh();
+      return true;
+    } catch (error) {
+      const safeMessage = error instanceof PublicTranscriptionError ? error.message : SAFE_TRANSCRIPTION_ERROR;
+      setLocalMessage({ contentId, message: safeMessage });
+      writeTranscriptionError(contentId, safeMessage);
+      if (!audio) router.refresh();
+      return false;
+    } finally {
+      if (audio) setUploading(false);
+    }
+  }
+
   function transcribe() {
     setLocalMessage(null);
     clearTranscriptionError(contentId);
-
-    startTransition(async () => {
-      try {
-        const response = await fetch(`/api/content/${contentId}/transcribe`, { method: "POST" });
-        const payload = await readTranscriptionPayload(response);
-
-        if (!response.ok) {
-          throw new PublicTranscriptionError(
-            getTranscriptionErrorMessage(payload, response.status),
-          );
-        }
-
-        const outcome =
-          typeof payload?.transcription?.outcome === "string"
-            ? payload.transcription.outcome
-            : undefined;
-        setLocalMessage({ contentId, message: getOutcomeMessage(outcome) });
-        clearTranscriptionError(contentId);
-        router.refresh();
-      } catch (error) {
-        const safeMessage =
-          error instanceof PublicTranscriptionError
-            ? error.message
-            : SAFE_TRANSCRIPTION_ERROR;
-        setLocalMessage({ contentId, message: safeMessage });
-        writeTranscriptionError(contentId, safeMessage);
-        router.refresh();
-      }
-    });
+    startTransition(async () => { await submit(); });
   }
 
   const TranscribeIcon = status === "failed" || status === "processing" ? RotateCcw : Captions;
@@ -245,7 +250,7 @@ export function TranscribeContentButton({
         type="button"
         variant="secondary"
         size={compact ? "sm" : "default"}
-        disabled={isPending || isProcessing}
+        disabled={isPending || isProcessing || uploading}
         onClick={transcribe}
         className={
           compact
@@ -264,6 +269,9 @@ export function TranscribeContentButton({
             ? "Reintentar transcripción"
             : "Transcribir"}
       </Button>
+      {youtubeId && !isProcessing && (captureId === contentId || storedMessage?.startsWith("YouTube")) ? (
+        <YouTubeTabCapture key={contentId} videoId={youtubeId} onSubmit={submit} disabled={isPending || uploading} />
+      ) : null}
       {message ? (
         <p
           className={
