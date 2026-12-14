@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardOverview } from "@/lib/types";
 
 const mocks = vi.hoisted(() => ({
-  requireAllowedUser: vi.fn(async () => ({ id: "user-1" })),
+  requireAllowedPageUser: vi.fn(async () => ({ id: "user-1" })),
   getDashboardOverview: vi.fn(),
 }));
 
 vi.mock("@/lib/server-auth", () => ({
-  requireAllowedUser: mocks.requireAllowedUser,
+  requireAllowedPageUser: mocks.requireAllowedPageUser,
 }));
 
 vi.mock("@/lib/supabase/repository", () => ({
@@ -83,15 +83,21 @@ function makeOverview(): DashboardOverview {
 
 describe("dashboard server action", () => {
   beforeEach(() => {
-    mocks.requireAllowedUser.mockClear();
+    mocks.requireAllowedPageUser.mockClear();
     mocks.getDashboardOverview.mockReset();
     mocks.getDashboardOverview.mockResolvedValue(makeOverview());
+  });
+
+  it("never reads legacy metrics if the page guard rejects the active workspace", async () => {
+    mocks.requireAllowedPageUser.mockRejectedValueOnce(new Error("workspace redirect"));
+    await expect(loadDashboardView({ platform: "tiktok" })).rejects.toThrow("workspace redirect");
+    expect(mocks.getDashboardOverview).not.toHaveBeenCalled();
   });
 
   it("authenticates before reading data", async () => {
     await loadDashboardView({ range: "last30", platform: "instagram" });
 
-    expect(mocks.requireAllowedUser).toHaveBeenCalledTimes(1);
+    expect(mocks.requireAllowedPageUser).toHaveBeenCalledTimes(1);
     expect(mocks.getDashboardOverview).toHaveBeenCalledTimes(1);
   });
 

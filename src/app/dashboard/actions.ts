@@ -3,7 +3,7 @@
 import { normalizeDashboardAnchor, normalizeDashboardRange } from "@/lib/dashboard-range";
 import { toDashboardView, type DashboardView } from "@/lib/dashboard-view";
 import { normalizePlatform } from "@/lib/platforms";
-import { requireAllowedUser } from "@/lib/server-auth";
+import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getDashboardOverview } from "@/lib/supabase/repository";
 import type { DashboardRange, Platform } from "@/lib/types";
 
@@ -31,7 +31,7 @@ function normalizeConnectionId(value: string | null | undefined) {
 export async function loadDashboardView(
   request: DashboardViewRequest,
 ): Promise<DashboardView> {
-  await requireAllowedUser();
+  await requireAllowedPageUser();
 
   const range: DashboardRange = normalizeDashboardRange(request?.range);
   const platform: Platform = normalizePlatform(request?.platform) ?? "instagram";
