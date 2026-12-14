@@ -1259,7 +1259,7 @@ export async function getContentDetail(contentItemId: string): Promise<ContentDe
     }
 
     return {
-      item: toContentItem(itemRow),
+      item: { ...toContentItem(itemRow), ...(textRows.some(row => row.source_type === "transcript" && row.content.trim()) ? { transcriptionStatus: "ready" as const } : {}) },
       snapshots: snapshotRows.map(toMetricSnapshot),
       textAssets: textRows.map(toTextAsset),
       insight: insightRow ? toAIInsight(insightRow) : null,
@@ -1291,7 +1291,7 @@ export async function getContentPageDetail(contentItemId: string): Promise<Conte
     }
 
     return {
-      item: toContentItem(itemRow),
+      item: { ...toContentItem(itemRow), ...(transcriptRow?.content.trim() ? { transcriptionStatus: "ready" as const } : {}) },
       snapshots: latestSnapshotRow ? [toMetricSnapshot(latestSnapshotRow)] : [],
       textAssets: transcriptRow ? [toTextAsset(transcriptRow)] : [],
       insight: insightRow ? toAIInsight(insightRow) : null,
@@ -2507,12 +2507,12 @@ async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promis
   const [snapshotRows, insightRows, transcriptRows] = await Promise.all([
     fetchLatestContentLibrarySnapshotRows(contentItemIds),
     fetchContentLibraryInsightIds(contentItemIds),
-    fetchContentLibraryTranscriptIds(itemRows.filter(row => row.transcription_status !== "ready").map(row => row.id)),
+    fetchContentLibraryTranscriptIds(contentItemIds),
   ]);
   const metricsByContentId = new Map(
     snapshotRows.map((row) => [row.content_item_id, row.metrics ?? {}] as const),
   );
-  const transcriptIds = new Set(transcriptRows.map(row => row.content_item_id));
+  const transcriptIds = new Map(transcriptRows.map(row => [row.content_item_id, row.linked_from_platform]));
   const insightIds = new Set(insightRows.map((row) => row.content_item_id));
 
   return itemRows.map((row) => ({
@@ -2528,6 +2528,7 @@ async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promis
     thumbnailUrl: row.thumbnail_url,
     analysisStatus: row.analysis_status,
     analysisProcessingStartedAt: row.analysis_processing_started_at ?? null,
+    linkedFromPlatform: transcriptIds.get(row.id) ?? null,
     transcriptionStatus: transcriptIds.has(row.id) ? "ready" : row.transcription_status,
     transcriptionUpdatedAt: row.transcription_updated_at ?? null,
     rawPayload: row.raw_payload ?? {},

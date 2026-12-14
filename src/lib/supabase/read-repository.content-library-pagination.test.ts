@@ -84,7 +84,7 @@ function compareRows(left: ContentLibraryRow, right: ContentLibraryRow, order: M
 }
 
 function resolveQuery(call: MockQueryCall): MockResponse {
-  if (call.table === "content_text_assets") return { data: [{ content_item_id: "saved" }], error: null };
+  if (call.table === "effective_content_text_assets") return { data: [{ content_item_id: "saved", linked_from_platform: "instagram" }], error: null };
   if (!isContentItemsCall(call)) {
     return { data: [], error: null };
   }
@@ -213,6 +213,7 @@ describe("content library pagination repository", () => {
     state.contentRows = [row("saved"), row("other")];
     const result = await listPage();
     expect(result.items.find(item => item.id === "saved")?.transcriptionStatus).toBe("ready");
+    expect(result.items.find(item => item.id === "saved")?.linkedFromPlatform).toBe("instagram");
     expect(result.items.find(item => item.id === "other")?.transcriptionStatus).toBe("pending");
   });
 

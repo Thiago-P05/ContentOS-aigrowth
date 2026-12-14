@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpAuthContext } from "@/lib/mcp/auth";
 import { prospectsTools, type ProspectsAction } from "@/lib/mcp/prospects-contract";
 
+const proposalRpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: () => ({ rpc: proposalRpc }) }));
+
 const mocks = vi.hoisted(() => ({
   writeMcpAuditEvent: vi.fn(), getMcpScript: vi.fn(), listMcpScriptWorkflowColumns: vi.fn(),
   listMcpConnections: vi.fn(), listMcpScripts: vi.fn(), createMcpScript: vi.fn(), updateMcpScript: vi.fn(),
@@ -23,7 +26,7 @@ const url = "https://prospects.example.com/api/integrations/contentos/tools";
 const key = "a".repeat(64);
 const auth: McpAuthContext = { userId: source, clientId: "origin-client", token: "must-never-leave-contentos", expiresAt: undefined };
 const success = { isError: false, content: [{ type: "text", text: JSON.stringify({ result: { id: lead }, replayed: false }) }] };
-const originalNames = ["list_connections", "list_scripts", "create_script", "update_script", "get_business_brief", "search_content", "get_content_detail", "get_content_transcript", "get_content_thumbnail", "get_performance_overview", "get_script_context", "get_script", "list_script_workflow_columns"];
+const originalNames = ["list_connections", "list_scripts", "create_script", "update_script", "get_business_brief", "search_content", "get_content_detail", "get_content_transcript", "get_content_thumbnail", "get_performance_overview", "get_script_context", "get_script", "list_script_workflow_columns", "find_related_content", "get_content_comparison", "get_video_frames", "link_transcript", "unlink_transcript", "list_transcript_links"];
 const fetchMock = vi.fn<typeof fetch>();
 
 async function rpc(method: string, params: Record<string, unknown>, actor = auth) {
@@ -63,7 +66,34 @@ describe("composed ContentOS MCP", () => {
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-  it("registers exactly the original eleven plus seven namespaced tools over the real SDK transport", async () => {
+  it("only proposes links with four observations; the MCP cannot decide or spoof attribution", async () => {
+    proposalRpc.mockResolvedValue({ data: operationId, error: null });
+    const input = { sourceId: source, targetId: lead, duration: "84 y 85 s", publicationDate: "mismo día",
+      text: "OPENCODE", visual: "miniaturas similares", approve: true, clientId: "forged", userId: lead };
+    const response = await rpc("tools/call", { name: "link_transcript", arguments: input });
+    expect(response.result.isError).not.toBe(true);
+    expect(response.result.content[0].text).toContain("pending");
+    expect(proposalRpc).toHaveBeenCalledWith("propose_transcript_link", {
+      p_owner_id: source, p_client_id: auth.clientId, p_source_id: source, p_target_id: lead,
+      p_action: "link", p_reason: expect.stringContaining("Visual: miniaturas similares"),
+    });
+    await rpc("tools/call", { name: "decide_transcript_link", arguments: { requestId: operationId, approve: true } });
+    await rpc("tools/call", { name: "link_transcript", arguments: { ...input, visual: "" } });
+    await rpc("tools/call", { name: "link_transcript", arguments: { ...input, targetId: source } });
+    expect(proposalRpc).toHaveBeenCalledTimes(1);
+    expect(mocks.writeMcpAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ toolName: "link_transcript", status: "success" }));
+  });
+
+  it("never unlinks directly over MCP", async () => {
+    proposalRpc.mockResolvedValue({ data: operationId, error: null });
+    const response = await rpc("tools/call", { name: "unlink_transcript",
+      arguments: { sourceId: source, targetId: lead, reason: "audio editado" } });
+    expect(response.result.content[0].text).toContain("pending");
+    expect(proposalRpc).toHaveBeenCalledWith("propose_transcript_link", expect.objectContaining({ p_action: "unlink" }));
+    expect(proposalRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers ContentOS plus namespaced tools over the real SDK transport", async () => {
     const payload = await rpc("tools/list", {});
     expect(payload.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
       ...originalNames, ...Object.keys(prospectsTools).map((name) => `prospectsos_${name}`),
@@ -105,7 +135,7 @@ describe("composed ContentOS MCP", () => {
 
   it("does not expose delegated tools to an unmapped authenticated ContentOS user", async () => {
     const actor = { ...auth, userId: lead };
-    expect((await rpc("tools/list", {}, actor)).result.tools).toHaveLength(13);
+    expect((await rpc("tools/list", {}, actor)).result.tools).toHaveLength(originalNames.length);
     expect((await callProspectsTool(actor, "get_dashboard_overview", {})).isError).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });

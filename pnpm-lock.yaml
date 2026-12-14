@@ -16,6 +16,9 @@ importers:
 
   .:
     dependencies:
+      '@gfld/compositor-ffmpeg-h264':
+        specifier: 1.0.0-rc1
+        version: 1.0.0-rc1
       '@langfuse/otel':
         specifier: ^5.2.0
         version: 5.4.1(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/exporter-trace-otlp-http@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.9.0(@opentelemetry/api@1.9.1))
@@ -540,6 +543,9 @@ packages:
 
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
+
+  '@gfld/compositor-ffmpeg-h264@1.0.0-rc1':
+    resolution: {integrity: sha512-juipudORWObM7G0FXCGDW64i1O3oQ6t4gzcxg+DEfVihPywiYgijyjNNLLpW0PToNwy6iatNxG6nIj7HZunwcA==}
 
   '@grpc/grpc-js@1.14.5':
     resolution: {integrity: sha512-7VZM+SVdEcUUqSQeNI3zM8Qs/BhQKZndPo2h5VkYkAM8Iz0wJIa8mKV5ekQGqG8UUsnkQ0NMxIxwkIHYvj0qOw==}
@@ -5598,6 +5604,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.11': {}
+
+  '@gfld/compositor-ffmpeg-h264@1.0.0-rc1': {}
 
   '@grpc/grpc-js@1.14.5':
     dependencies:

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getContentTextAssetsByItemIds, getContentDetail, getDashboardOverview, getPlatformConnectionBrief, listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
+import { fetchContentLibraryTranscriptIds } from "@/lib/supabase/queries";
 import { metricValue } from "@/lib/utils";
 import type { AIInsight, ContentListItem, DashboardRange, Platform, PlatformFilter, TextAsset } from "@/lib/types";
 
@@ -145,7 +146,14 @@ export async function searchMcpContent(input: {
     ? catalog.slice().sort((left, right) => (safeMetrics(right).views ?? 0) - (safeMetrics(left).views ?? 0))
     : catalog;
 
-  return sorted.slice(0, input.limit).map((item) => toSafeContent(item));
+  const items = sorted.slice(0, input.limit);
+  const rows = await fetchContentLibraryTranscriptIds(items.map(item => item.id));
+  const transcripts = new Map(rows.map(row => [row.content_item_id, row.linked_from_platform]));
+  return items.map(item => ({
+    ...toSafeContent(item),
+    transcriptionStatus: transcripts.has(item.id) ? "ready" : item.transcriptionStatus,
+    linkedFromPlatform: transcripts.get(item.id) ?? null,
+  }));
 }
 
 export async function getMcpContentDetail(contentId: string) {
@@ -203,6 +211,7 @@ export async function getMcpTranscript(input: { contentId: string; offset: numbe
   return {
     contentId: input.contentId,
     status: detail.item.transcriptionStatus,
+    linkedFromId: detail.textAssets.find(asset => asset.sourceType === "transcript")?.rawPayload?.linkedFromId ?? null,
     transcript: excerpt,
     nextOffset,
   };

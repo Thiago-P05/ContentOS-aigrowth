@@ -22,6 +22,8 @@ const getAllowedUser = cache(async () => {
     const supabase = await createServerSupabaseClient();
     const { data, error } = await supabase.auth.getClaims();
     const claims = data?.claims as { sub?: unknown; email?: unknown } | null;
+    // Delegated OAuth clients may propose changes, never act as a browser session.
+    if (claims && "client_id" in claims) return null;
     const user =
       typeof claims?.sub === "string"
         ? {

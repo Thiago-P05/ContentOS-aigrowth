@@ -30,6 +30,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("legacy page workspace guard", () => {
+  it("rejects delegated MCP credentials even for the owner", async () => {
+    m.claims.mockResolvedValue({ data: { claims: { sub: owner, client_id: "agent" } }, error: null });
+    await expect(requireAllowedPageUser()).rejects.toThrow("redirect:/login");
+    await expect(requireAllowedUser()).rejects.toMatchObject({ status: 401 });
+  });
   it.each([undefined, legacy, legacy.toUpperCase(), "invalid"])("does not query workspace for cookie %s", async (value) => {
     m.cookies.mockResolvedValue({ get: () => value ? { value } : undefined });
     await expect(requireAllowedPageUser()).resolves.toMatchObject({ id: owner });

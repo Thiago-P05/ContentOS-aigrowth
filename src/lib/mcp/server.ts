@@ -16,6 +16,7 @@ import {
 } from "@/lib/mcp/content";
 import { createMcpScript, getMcpScript, listMcpScripts, listMcpScriptWorkflowColumns, updateMcpScript } from "@/lib/mcp/scripts";
 import { SCRIPT_STATUSES } from "@/lib/scripts";
+import { listTranscriptLinks, proposeTranscriptLink } from "@/lib/transcript-links";
 import { CONTENTOS_VERSION } from "@/lib/version";
 import { registerProspectsTools } from "@/lib/mcp/prospects";
 
@@ -92,7 +93,7 @@ async function runThumbnailTool(auth: McpAuthContext, contentId: string) {
         { type: "image" as const, data: thumbnail.data, mimeType: thumbnail.mimeType },
         {
           type: "text" as const,
-          text: JSON.stringify({ contentId: thumbnail.contentId, sourceUrl: thumbnail.sourceUrl }),
+          text: JSON.stringify({ contentId: thumbnail.contentId }),
         },
       ],
     };
@@ -327,11 +328,73 @@ export function createContentMcpServer(auth: McpAuthContext, codeMode = false) {
     () => runTool(auth, "list_script_workflow_columns", undefined, () => listMcpScriptWorkflowColumns(), (value) => value.length),
   );
 
+  register("find_related_content", {
+    title: "Buscar publicaciones equivalentes",
+    description: "Busca candidatos de otras plataformas. No confirmes equivalencia solo por fecha y duración.",
+    inputSchema: { contentId: z.string().uuid(), limit: z.number().int().min(1).max(20).default(8) },
+    annotations: { readOnlyHint: true },
+  }, input => runTool(auth, "find_related_content", undefined, async () =>
+    (await import("./comparison")).findRelatedContent(input)));
+
+  register("get_content_comparison", {
+    title: "Comparar publicaciones",
+    description: "Compara fecha, duración y textos. Para la cuarta señal, inspecciona get_content_thumbnail o get_video_frames por ID y contrasta el audio con get_content_transcript. No adivines si falta evidencia.",
+    inputSchema: { contentIds: z.array(z.string().uuid()).min(2).max(6) },
+    annotations: { readOnlyHint: true },
+  }, input => runTool(auth, "get_content_comparison", undefined, async () =>
+    (await import("./comparison")).getContentComparison(input)));
+
+  register("get_video_frames", {
+    title: "Ver fotogramas",
+    description: "Devuelve fotogramas reales si el archivo es accesible. Si falla, usa get_content_thumbnail; una portada no prueba igualdad del audio.",
+    inputSchema: { contentId: z.string().uuid() },
+    annotations: { readOnlyHint: true },
+  }, async ({ contentId }) => {
+    const started = Date.now();
+    let success = false;
+    try {
+      const frames = await (await import("./video-frames")).getVideoFrames(contentId);
+      success = frames.length > 0;
+      return success ? { content: frames } : toolError();
+    } catch {
+      return toolError();
+    } finally {
+      await writeMcpAuditEvent({ userId: auth.userId, clientId: auth.clientId, toolName: "get_video_frames",
+        durationMs: Date.now() - started, status: success ? "success" : "error" });
+    }
+  });
+
+  const pair = { sourceId: z.string().uuid(), targetId: z.string().uuid() };
+  const evidence = z.string().trim().min(1).max(160);
+  const proposal = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+  register("link_transcript", {
+    title: "Proponer vínculo de transcripción",
+    description: "Solo propone. sourceId tiene el texto original; targetId lo reutilizaría. Documenta las cuatro señales, explicita dudas y no inventes evidencia. Requiere aprobación manual en Biblioteca → Vínculos.",
+    inputSchema: { ...pair, duration: evidence, publicationDate: evidence, text: evidence, visual: evidence },
+    annotations: proposal,
+  }, input => runTool(auth, "link_transcript", undefined, () => proposeTranscriptLink(auth, {
+    sourceId: input.sourceId, targetId: input.targetId, action: "link",
+    reason: ["Duración: " + input.duration, "Fecha: " + input.publicationDate,
+      "Texto: " + input.text, "Visual: " + input.visual].join("\n"),
+  })));
+  register("unlink_transcript", {
+    title: "Proponer desvinculación",
+    description: "Solo solicita desvincular un destino. Requiere aprobación en ContentOS y no borra el original.",
+    inputSchema: { ...pair, reason: z.string().trim().min(1).max(500) },
+    annotations: proposal,
+  }, input => runTool(auth, "unlink_transcript", undefined, () => proposeTranscriptLink(auth, { ...input, action: "unlink" })));
+  register("list_transcript_links", {
+    title: "Consultar vínculos y propuestas",
+    description: "Lista por separado los vínculos activos y las propuestas pendientes de aprobación del propietario.",
+    inputSchema: { limit: z.number().int().min(1).max(50).default(25), offset: z.number().int().min(0).max(100000).default(0) },
+    annotations: { readOnlyHint: true },
+  }, input => runTool(auth, "list_transcript_links", undefined, () => listTranscriptLinks(auth.userId, input.limit, input.offset)));
+
   if (!codeMode) {
     registerProspectsTools(server, auth);
   } else {
     // Image and delegated operations are intentionally excluded from composition.
-    const allowed = operations.filter((op) => op.name !== "get_content_thumbnail");
+    const allowed = operations.filter((op) => op.name !== "get_content_thumbnail" && op.name !== "get_video_frames");
     server.registerTool("search", {
       description: "Catálogo filtrado de operaciones y esquemas; inspirado en Code Mode, sin ejecución de código.",
       inputSchema: z.object({ query: z.string().trim().max(100).optional() }).strict(),

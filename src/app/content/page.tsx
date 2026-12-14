@@ -9,8 +9,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { LibraryPlayButton } from "@/components/inline-player";
-import { TikTokLink } from "@/components/tiktok-link";
-import { getPlayback, getTikTokLink } from "@/lib/video-player";
+import { PublicationLink } from "@/components/publication-link";
+import { getPlayback, getPublicationLink } from "@/lib/video-player";
 import { ContentLibraryThumbnail } from "@/components/content-library-thumbnail";
 import { ContentLibraryFilters } from "@/components/content-library-filters";
 import { SetupChecklist } from "@/components/setup-checklist";
@@ -212,7 +212,12 @@ export default async function ContentPage({ searchParams }: PageProps) {
   return (
     <div className="space-y-3 py-1">
       <section className="ds-animate-in">
-        <p className="text-body-sm text-muted-foreground">Analisis profundo del contenido sincronizado.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-body-sm text-muted-foreground">Análisis del contenido sincronizado.</p>
+          <Link href="/content/links" prefetch={false} className="text-sm font-medium text-sky-700 hover:underline dark:text-sky-300">
+            Vínculos de transcripción
+          </Link>
+        </div>
         <div className="mt-3">
           <ContentLibraryFilters
             range={selectedRange}
@@ -262,7 +267,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
               const previewSources = getContentPreviewImageUrls({ ...item, permalink: null });
               const playback = getPlayback(item, true);
-              const tikTokLink = getTikTokLink(item);
+              const publicationLink = getPublicationLink(item);
               const canTranscribe = isVideoEligibleForTranscript(item);
               const showAnalyzeAction =
                 item.analysisStatus === "pending" ||
@@ -310,6 +315,9 @@ export default async function ContentPage({ searchParams }: PageProps) {
                         {analysisLabel}
                       </Badge>
                       {item.transcriptionStatus === "ready" ? <TranscriptReadyBadge /> : null}
+                      {item.linkedFromPlatform ? (
+                        <span className="text-xs text-muted-foreground">Vinculado desde {item.linkedFromPlatform}</span>
+                      ) : null}
                     </div>
 
                     {/* Metrics — 3 stat cards in a row */}
@@ -346,7 +354,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                     <p className="text-label text-muted-foreground">{formatDateOnly(item.publishedAt)}</p>
                   </div>
                   </Link>
-                  {tikTokLink ? <TikTokLink key={tikTokLink} url={tikTokLink} /> : null}
+                  {publicationLink ? <PublicationLink key={publicationLink.url} {...publicationLink} /> : null}
                   {showAnalyzeAction || showTranscribeAction ? (
                     <div className="flex flex-row items-start gap-2 border-t border-border p-3">
                       {showAnalyzeAction ? (

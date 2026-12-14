@@ -19,6 +19,7 @@
     "reanalyze:april": "tsx scripts/reanalyze-april.ts"
   },
   "dependencies": {
+    "@gfld/compositor-ffmpeg-h264": "1.0.0-rc1",
     "@langfuse/otel": "^5.2.0",
     "@langfuse/tracing": "^5.2.0",
     "@modelcontextprotocol/server": "2.4.0",

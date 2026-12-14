@@ -20,6 +20,31 @@ export function getTikTokLink(item: Pick<ContentLibraryItem, "platform" | "exter
   return /^\d{10,24}$/.test(id) ? "https://www.tiktok.com/player/v1/" + id : null;
 }
 
+export function getPublicationLink(item: Parameters<typeof getTikTokLink>[0]) {
+  if (item.platform === "tiktok") {
+    const url = getTikTokLink(item);
+    return url ? { label: "TikTok", url } : null;
+  }
+  if (item.platform === "youtube") {
+    const id = (item.externalId || (typeof item.rawPayload.id === "string" ? item.rawPayload.id : "")).trim();
+    return getYouTubeEmbedUrl(id) ? { label: "YouTube", url: "https://www.youtube.com/watch?v=" + id } : null;
+  }
+  if (item.platform !== "instagram") return null;
+  for (const candidate of [item.permalink, item.rawPayload.permalink]) {
+    if (typeof candidate !== "string") continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol !== "https:" || url.username || url.password || url.port ||
+          !["instagram.com", "www.instagram.com"].includes(url.hostname)) continue;
+      const match = url.pathname.match(/^\/(?:[\w.]+\/)?(reel|p|tv)\/([\w-]+)\/?$/);
+      if (match) return { label: "Instagram", url: `https://www.instagram.com/${match[1]}/${match[2]}/` };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export type Playback = { kind: "embed" | "video"; url: string };
 
 export function getPlayback(item: Pick<ContentLibraryItem, "platform" | "externalId" | "mediaUrl" | "rawPayload">, autoplay = false): Playback | null {

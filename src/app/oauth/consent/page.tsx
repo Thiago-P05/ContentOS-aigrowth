@@ -56,7 +56,7 @@ export default async function OAuthConsentPage({
           <div><dt className="font-mono text-label uppercase tracking-caps text-muted-foreground">Destino</dt><dd className="mt-1 break-all text-foreground">{redirectHost}</dd></div>
           <div><dt className="font-mono text-label uppercase tracking-caps text-muted-foreground">Permisos</dt><dd className="mt-2 flex flex-wrap gap-2">{scopes.length ? scopes.map((scope) => <span key={scope} className="rounded-full bg-background px-3 py-1 font-mono text-caption text-foreground">{scope}</span>) : <span className="text-muted-foreground">Sin permisos declarados</span>}</dd></div>
         </dl>
-        <p className="mt-5 text-xs leading-5 text-muted-foreground">El agente puede leer briefs, metricas, analisis y transcripciones, y crear o editar guiones. No puede publicar, modificar cuentas ni acceder a credenciales.</p>
+        <p className="mt-5 text-xs leading-5 text-muted-foreground">El agente puede leer briefs, métricas, análisis y transcripciones, comparar miniaturas y fotogramas disponibles, y crear o editar guiones. Puede proponer vincular o desvincular transcripciones, pero solo vos podés aprobar los cambios en ContentOS. No puede publicar, modificar cuentas ni acceder a credenciales.</p>
         <form action="/api/oauth/decision" method="POST" className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <input type="hidden" name="authorization_id" value={details.authorization_id ?? authorizationId} />
           <Button name="decision" value="deny" variant="secondary" size="lg">Cancelar</Button>

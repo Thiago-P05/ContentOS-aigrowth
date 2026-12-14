@@ -1,7 +1,27 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { getPlayback, getTikTokLink } from "@/lib/video-player";
+import { PublicationLink } from "./publication-link";
+import { getPublicationLink, getPlayback, getTikTokLink } from "@/lib/video-player";
 import { InlinePlayer, LibraryPlayButton } from "./inline-player";
+
+it("opens and copies only public publication URLs", () => {
+  const instagram = { platform: "instagram" as const, rawPayload: {}, externalId: "123" };
+  const reel = "https://www.instagram.com/reel/Ab_C-1/";
+  const youtube = { ...instagram, platform: "youtube" as const, externalId: "h-Dvg1kW17A" };
+  for (const [item, label, url] of [
+    [{ ...instagram, permalink: reel + "?igsh=private" }, "Instagram", reel],
+    [youtube, "YouTube", "https://www.youtube.com/watch?v=h-Dvg1kW17A"],
+  ] as const) {
+    const link = getPublicationLink(item)!;
+    expect(link).toEqual({ label, url });
+    const html = renderToStaticMarkup(<PublicationLink {...link} />);
+    expect(html).toContain("Ver en " + label);
+    expect(html).toContain("Copiar enlace");
+    expect(html).toContain(url);
+  }
+  expect(getPublicationLink({ ...instagram, permalink: "https://instagram.com.example/p/123/" })).toBeNull();
+  expect(getPublicationLink({ ...youtube, externalId: "../invalid" })).toBeNull();
+});
 
 const tiktok = { platform: "tiktok" as const, externalId: "6718335390845095173", mediaUrl: null, rawPayload: {} };
 it("offers a clean TikTok URL or a validated player link without trusting unrelated URLs", () => {

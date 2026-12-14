@@ -61,6 +61,7 @@ function rowsForTable(table: string): Array<Record<string, unknown>> {
     case "content_metric_snapshots":
       return state.snapshots;
     case "content_text_assets":
+    case "effective_content_text_assets":
       return state.textAssets;
     case "ai_insights":
       return state.insights;
@@ -245,6 +246,29 @@ describe("content page detail projection", () => {
     vi.clearAllMocks();
   });
 
+  it("uses original assets before the view migration without masking other errors", async () => {
+    const admin = (code: string) => ({ from: (table: string) => {
+      if (table !== "effective_content_text_assets") return createQuery(table);
+      const query = createQuery(table);
+      return Object.assign(query, { maybeSingle: async () => ({ error: { code, message: "read failed" } }) });
+    } });
+    getSupabaseAdminMock.mockReturnValue(admin("PGRST205"));
+    expect((await getContentPageDetail("item-1"))?.textAssets[0].content).toBe("hola mundo");
+    state.calls = [];
+    getSupabaseAdminMock.mockReturnValue(admin("XX000"));
+    await expect(getContentPageDetail("item-1")).rejects.toThrow();
+    expect(state.calls.find(call => call.table === "content_text_assets")).toBeUndefined();
+  });
+
+  it("resolves shared text as ready without changing the target status", async () => {
+    state.content[0].transcription_status = "pending";
+    state.textAssets[1].raw_payload = { linkedFromId: "original", linkedFromPlatform: "youtube" };
+    const detail = await getContentPageDetail("item-1");
+    expect(detail?.item.transcriptionStatus).toBe("ready");
+    expect(detail?.textAssets[0].rawPayload.linkedFromId).toBe("original");
+    expect(state.content[0].transcription_status).toBe("pending");
+  });
+
   it("returns null when the content item is missing", async () => {
     state.content = [];
     await expect(getContentPageDetail("item-1")).resolves.toBeNull();
@@ -262,7 +286,7 @@ describe("content page detail projection", () => {
     expect(snapshotCall?.maybeSingle).toBe(true);
     expect(snapshotCall?.orders[0]).toEqual({ column: "captured_at", ascending: false });
 
-    const textCall = state.calls.find((call) => call.table === "content_text_assets");
+    const textCall = state.calls.find((call) => call.table === "effective_content_text_assets");
     expect(textCall?.eq.source_type).toBe("transcript");
     expect(textCall?.limit).toBeNull();
   });
@@ -286,7 +310,7 @@ describe("content page detail projection", () => {
     expect(snapshotCall?.limit).toBeNull();
     expect(snapshotCall?.maybeSingle).toBe(false);
 
-    const textCall = state.calls.find((call) => call.table === "content_text_assets");
+    const textCall = state.calls.find((call) => call.table === "effective_content_text_assets");
     expect(textCall?.eq.source_type).toBeUndefined();
   });
 });

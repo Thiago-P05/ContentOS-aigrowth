@@ -544,15 +544,26 @@ export async function fetchLatestContentLibrarySnapshotRows(contentItemIds: stri
   return latest;
 }
 
+// Rolling deployments: only fall back when the migration is absent. Never
+// treat an authorization error or transient database failure as missing text.
+async function readEffectiveAssets<T extends { error: { code?: string } | null }>(
+  query: (table: "effective_content_text_assets" | "content_text_assets") => PromiseLike<T>,
+) {
+  const result = await query("effective_content_text_assets");
+  if (result.error?.code === "PGRST205" || result.error?.code === "42P01") {
+    return await query("content_text_assets");
+  }
+  return result;
+}
+
 export async function fetchContentLibraryTranscriptIds(contentItemIds: string[]) {
   if (!contentItemIds.length) return [];
-  const { data, error } = await getSupabaseAdmin()
-    .from("content_text_assets")
-    .select("content_item_id")
+  const { data, error } = await readEffectiveAssets(table => getSupabaseAdmin().from(table)
+    .select("content_item_id,linked_from_platform:raw_payload->>linkedFromPlatform")
     .eq("source_type", "transcript")
-    .in("content_item_id", contentItemIds);
+    .in("content_item_id", contentItemIds));
   assertNoError(error);
-  return (data ?? []) as Array<{ content_item_id: string }>;
+  return (data ?? []) as Array<{ content_item_id: string; linked_from_platform?: string | null }>;
 }
 
 export async function fetchContentLibraryInsightIds(contentItemIds: string[]) {
@@ -839,12 +850,11 @@ export async function fetchLatestSnapshotRowByContentItem(contentItemId: string)
 
 export async function fetchTranscriptTextAssetRowByContentItem(contentItemId: string) {
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("content_text_assets")
+  const { data, error } = await readEffectiveAssets(table => supabase.from(table)
     .select("*")
     .eq("content_item_id", contentItemId)
     .eq("source_type", "transcript")
-    .maybeSingle();
+    .maybeSingle());
 
   assertNoError(error);
   return data ? (data as TextAssetRow) : null;
@@ -852,11 +862,10 @@ export async function fetchTranscriptTextAssetRowByContentItem(contentItemId: st
 
 export async function fetchTextAssetRowsByContentItem(contentItemId: string) {
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("content_text_assets")
+  const { data, error } = await readEffectiveAssets(table => supabase.from(table)
     .select("*")
     .eq("content_item_id", contentItemId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true }));
 
   assertNoError(error);
   return (data ?? []) as TextAssetRow[];
@@ -868,11 +877,10 @@ export async function fetchTextAssetRowsByContentItems(contentItemIds: string[])
   }
 
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("content_text_assets")
+  const { data, error } = await readEffectiveAssets(table => supabase.from(table)
     .select("*")
     .in("content_item_id", contentItemIds)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true }));
 
   assertNoError(error);
   return (data ?? []) as TextAssetRow[];

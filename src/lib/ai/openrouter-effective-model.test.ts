@@ -114,6 +114,15 @@ describe("effective transcription model", () => {
     expect(mocks.transcribe).toHaveBeenCalledWith(playAddr, expect.objectContaining({ model: "vendor/chosen" }), true);
     expect(JSON.stringify(mocks.upsert.mock.calls)).not.toContain(playAddr);
   });
+  it("reuses an approved link without persisting ready or making a paid call", async () => {
+    mocks.assets.mockResolvedValue([{ sourceType: "transcript", content: "Vinculada", rawPayload: { linkedFromId: "source" } }]);
+    for (const retryFailed of [false, true]) {
+      expect((await maybeTranscribeReel(item, { retryFailed })).outcome).toBe("reused");
+    }
+    expect(mocks.state).not.toHaveBeenCalled();
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+  });
   it("passes the selected model into the request, claim and both persisted records", async () => {
     expect((await maybeTranscribeReel(item)).outcome).toBe("ready");
     expect(mocks.claim).toHaveBeenCalledWith("item", expect.objectContaining({ model: "vendor/chosen" }));
