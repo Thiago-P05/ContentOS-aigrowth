@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { SegmentedSelector } from "@/components/segmented-selector";
 import { DashboardFilterSelector } from "@/components/dashboard-filter-selector";
 import { DashboardSectionCards } from "@/components/dashboard-section-cards";
 import { SyncButton } from "@/components/sync-button";
@@ -140,7 +141,7 @@ export function DashboardClient({
     if (typeof window === "undefined") return;
     const cleanHref = stripDashboardSyncRefreshParam(window.location.href);
     if (cleanHref === window.location.href) return;
-    window.history.replaceState(window.history.state, "", cleanHref);
+    window.history.replaceState(null, "", cleanHref);
   }, [view]);
 
   // A server render (sync, range, account, first load) is authoritative: it
@@ -222,7 +223,7 @@ export function DashboardClient({
           platform,
           connectionId: null,
         });
-        window.history.replaceState(window.history.state, "", href);
+        window.history.replaceState(null, "", href);
       }
     }
   }
@@ -345,7 +346,7 @@ export function DashboardClient({
           />
 
           {accountOptions.length > 0 ? (
-            <DashboardFilterSelector
+            <SegmentedSelector
               options={accountOptions}
               active={activeConnectionId}
               buildHref={(value) =>
@@ -358,7 +359,7 @@ export function DashboardClient({
             />
           ) : null}
 
-          <DashboardFilterSelector
+          <SegmentedSelector
             options={PERIOD_OPTIONS}
             active={selectedRange}
             buildHref={(value) =>
