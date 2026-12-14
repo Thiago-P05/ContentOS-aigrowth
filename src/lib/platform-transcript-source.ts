@@ -158,7 +158,20 @@ async function tiktok(item: Video, signal: AbortSignal): Promise<Source | null> 
       // Expired tracks must not prevent trying a valid file.
     }
   }
-  const candidates: unknown[] = [video.playAddr, video.downloadAddr];
+  // TikTok may serve the creator's full original sound even when the video CDN
+  // denies access. Never substitute a licensed song or another creator's sound.
+  const music = object(post.music);
+  const author = object(post.author);
+  const candidates: unknown[] = [];
+  if (music.original === true && music.private === false && music.isCopyrighted !== true &&
+      typeof author.uniqueId === "string" && author.uniqueId.trim() &&
+      music.authorName === author.uniqueId &&
+      typeof video.duration === "number" && video.duration > 0 &&
+      typeof music.duration === "number" && Math.abs(music.duration - video.duration) <= 1) {
+    const sound = trustedUrl(music.playUrl, tiktokHosts);
+    if (sound) candidates.push(sound.href);
+  }
+  candidates.push(video.playAddr, video.downloadAddr);
   const variants = Array.isArray(video.bitrateInfo) ? video.bitrateInfo.slice(0, 8) : [];
   for (const addr of [video.PlayAddrStruct, ...variants.map(v => v?.PlayAddr)]) {
     const { DataSize, UrlList } = object(addr);

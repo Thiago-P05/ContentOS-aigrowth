@@ -51,8 +51,8 @@ it("resolves only the requested TikTok video and does not follow redirects", asy
   expect(http.mock.calls[0][1]).toMatchObject({ redirect: "error", credentials: "omit" });
 });
 
-function tiktokPlayer(video: Record<string, unknown>) {
-  const data = { __DEFAULT_SCOPE__: { "webapp.video-detail": { itemInfo: { itemStruct: { id: tiktok.externalId, video } } } } };
+function tiktokPlayer(video: Record<string, unknown>, post: Record<string, unknown> = {}) {
+  const data = { __DEFAULT_SCOPE__: { "webapp.video-detail": { itemInfo: { itemStruct: { ...post, id: tiktok.externalId, video } } } } };
   return new Response('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">' + JSON.stringify(data) + "</script>");
 }
 
@@ -83,4 +83,21 @@ it("rejects untrusted destinations, redirects, login pages and malformed respons
   vi.stubGlobal("fetch", http);
   expect(await resolvePlatformTranscriptSource(youtube)).toBeNull();
   expect(await resolvePlatformTranscriptSource(tiktok)).toBeNull();
+});
+
+it("uses full original TikTok audio before blocked video URLs, never a different soundtrack", async () => {
+  const playAddr = "https://v16-webapp-prime.tiktok.com/video/a";
+  const playUrl = "https://v77.tiktokcdn.com/audio.mp3";
+  const author = { uniqueId: "creator" };
+  const music = { playUrl, original: true, private: false, authorName: "creator", duration: 137 };
+  const http = vi.fn();
+  vi.stubGlobal("fetch", http);
+  const video = { duration: 137, playAddr };
+  http.mockResolvedValueOnce(tiktokPlayer(video, { author, music }));
+  expect(await resolvePlatformTranscriptSource(tiktok)).toEqual({ mediaUrl: playUrl, alternatives: [playAddr] });
+  for (const invalid of [{ original: false }, { private: true }, { isCopyrighted: true },
+    { authorName: "other" }, { duration: 60 }, { playUrl: "https://evil.example/audio.mp3" }]) {
+    http.mockResolvedValueOnce(tiktokPlayer(video, { author, music: { ...music, ...invalid } }));
+    expect(await resolvePlatformTranscriptSource(tiktok)).toEqual({ mediaUrl: playAddr });
+  }
 });
