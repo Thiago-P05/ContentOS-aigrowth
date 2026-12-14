@@ -375,10 +375,29 @@ async function buildOpenRouterMediaPart(
 }
 
 // Only retry a rejected download. Once bytes reach a provider we must never replay it.
+// Some TikTok CDNs label the same MP3 as video/mp4. ID3 alone is not
+// enough: verify a Layer III frame after the synchsafe ID3v2 tag length.
+function isTaggedMp3(bytes: Buffer) {
+  if (bytes.length < 14 || bytes.toString("ascii", 0, 3) !== "ID3") return false;
+  let offset = 0;
+  for (const byte of bytes.subarray(6, 10)) {
+    if (byte > 127) return false;
+    offset = offset * 128 + byte;
+  }
+  offset += 10;
+  return offset + 4 <= bytes.length && bytes[offset] === 0xff &&
+    (bytes[offset + 1] & 0xe6) === 0xe2 && (bytes[offset + 1] & 0x18) !== 0x08 &&
+    (bytes[offset + 2] & 0xf0) !== 0xf0 && (bytes[offset + 2] & 0x0c) !== 0x0c;
+}
+
 async function downloadPlatformMedia(mediaUrl: string, deadline: number, alternatives: string[]) {
   for (const url of [mediaUrl, ...alternatives.slice(0, 2)]) {
     try {
-      return await downloadBoundedMedia(url, true, deadline, true);
+      const media = await downloadBoundedMedia(url, true, deadline, true);
+      if (media.mimeType === "video/mp4" && isTaggedMp3(media.bytes)) {
+        return { bytes: media.bytes, mimeType: "audio/mpeg" };
+      }
+      return media;
     } catch (error) {
       if (!(error instanceof PlatformMediaUnavailable)) throw error;
     }
