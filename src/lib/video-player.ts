@@ -2,6 +2,24 @@ import { getYouTubeEmbedUrl } from "./youtube-embed";
 import { getContentKind } from "./content-media";
 import type { ContentLibraryItem } from "./types";
 
+export function getTikTokLink(item: Pick<ContentLibraryItem, "platform" | "externalId" | "permalink" | "rawPayload">) {
+  if (item.platform !== "tiktok") return null;
+  const id = item.externalId ?? (typeof item.rawPayload.id === "string" ? item.rawPayload.id : "");
+  for (const candidate of [item.permalink, item.rawPayload.share_url]) {
+    if (typeof candidate !== "string") continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol !== "https:" || url.username || url.password || url.port ||
+        !["www.tiktok.com", "tiktok.com", "m.tiktok.com"].includes(url.hostname)) continue;
+      const match = url.pathname.match(/^\/@[\w.-]+\/(?:video|photo)\/(\d{10,24})\/?$/);
+      if (match && (!id || match[1] === id)) return "https://www.tiktok.com" + url.pathname;
+    } catch {
+      // A missing share link can still have a valid public player ID.
+    }
+  }
+  return /^\d{10,24}$/.test(id) ? "https://www.tiktok.com/player/v1/" + id : null;
+}
+
 export type Playback = { kind: "embed" | "video"; url: string };
 
 export function getPlayback(item: Pick<ContentLibraryItem, "platform" | "externalId" | "mediaUrl" | "rawPayload">, autoplay = false): Playback | null {

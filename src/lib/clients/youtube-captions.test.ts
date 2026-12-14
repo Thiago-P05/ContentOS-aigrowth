@@ -250,6 +250,12 @@ describe("YouTube captions", () => {
 });
 
 describe("caption track selection", () => {
+  it("prefers Spanish when equivalent automatic tracks start with another language", () => {
+    expect(selectYouTubeCaptionTrack([
+      caption("arabic", { language: "ar", trackKind: "ASR" }),
+      caption("spanish", { language: "es-419", trackKind: "ASR" }),
+    ], videoId)?.id).toBe("spanish");
+  });
   it("prefers a human original over ASR and ignores drafts, forced and mismatched tracks", () => {
     expect(selectYouTubeCaptionTrack([
       caption("asr", { trackKind: "ASR", isAutoSynced: true }),

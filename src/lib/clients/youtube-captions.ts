@@ -81,7 +81,8 @@ export function selectYouTubeCaptionTrack(items: unknown, videoId: string): Capt
   const tracks = items
     .map((item) => toCaptionTrack(item, videoId))
     .filter((track): track is CaptionTrack => track !== null)
-    .sort((left, right) => trackRank(left) - trackRank(right));
+    .sort((left, right) => trackRank(left) - trackRank(right) ||
+      Number(/^es(?:-|$)/i.test(right.language ?? "")) - Number(/^es(?:-|$)/i.test(left.language ?? "")));
 
   return tracks[0] ?? null;
 }

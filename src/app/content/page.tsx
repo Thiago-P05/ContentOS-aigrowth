@@ -9,7 +9,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { LibraryPlayButton } from "@/components/inline-player";
-import { getPlayback } from "@/lib/video-player";
+import { TikTokLink } from "@/components/tiktok-link";
+import { getPlayback, getTikTokLink } from "@/lib/video-player";
 import { ContentLibraryThumbnail } from "@/components/content-library-thumbnail";
 import { ContentLibraryFilters } from "@/components/content-library-filters";
 import { SetupChecklist } from "@/components/setup-checklist";
@@ -261,6 +262,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
               const previewSources = getContentPreviewImageUrls({ ...item, permalink: null });
               const playback = getPlayback(item, true);
+              const tikTokLink = getTikTokLink(item);
               const canTranscribe = isVideoEligibleForTranscript(item);
               const showAnalyzeAction =
                 item.analysisStatus === "pending" ||
@@ -344,6 +346,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                     <p className="text-label text-muted-foreground">{formatDateOnly(item.publishedAt)}</p>
                   </div>
                   </Link>
+                  {tikTokLink ? <TikTokLink key={tikTokLink} url={tikTokLink} /> : null}
                   {showAnalyzeAction || showTranscribeAction ? (
                     <div className="flex flex-row items-start gap-2 border-t border-border p-3">
                       {showAnalyzeAction ? (
