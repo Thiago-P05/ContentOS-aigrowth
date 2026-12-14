@@ -1,9 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { getPlayback } from "@/lib/video-player";
+import { getPlayback, getTikTokLink } from "@/lib/video-player";
 import { InlinePlayer, LibraryPlayButton } from "./inline-player";
 
 const tiktok = { platform: "tiktok" as const, externalId: "6718335390845095173", mediaUrl: null, rawPayload: {} };
+it("offers a clean TikTok URL or a validated player link without trusting unrelated URLs", () => {
+  const link = "https://www.tiktok.com/@creator/video/" + tiktok.externalId;
+  expect(getTikTokLink({ ...tiktok, permalink: link + "?tracking=1" })).toBe(link);
+  expect(getTikTokLink({ ...tiktok, permalink: "https://evil.example/" })).toBe("https://www.tiktok.com/player/v1/" + tiktok.externalId);
+  expect(getTikTokLink({ ...tiktok, externalId: "../bad" })).toBeNull();
+});
 it("embeds TikTok in detail and defers the library iframe until requested", () => {
   const source = getPlayback(tiktok)!;
   const html = renderToStaticMarkup(<InlinePlayer source={source} title="Prueba" />);
