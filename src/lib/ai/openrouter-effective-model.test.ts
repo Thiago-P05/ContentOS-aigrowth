@@ -39,7 +39,7 @@ describe("effective transcription model", () => {
     const http = vi.fn();
     vi.stubGlobal("fetch", http);
     expect((await maybeTranscribeReel(channelVideo, { retryFailed: true })).outcome).toBe("ready");
-    expect(captions).toHaveBeenCalledWith(channelVideo);
+    expect(captions).toHaveBeenCalledWith(channelVideo, expect.any(Object));
     expect(mocks.upsert).toHaveBeenCalledWith("item", "transcript", "Texto oficial", "es", expect.objectContaining({ provider: "youtube" }));
     expect(mocks.config).not.toHaveBeenCalled();
     expect(http).not.toHaveBeenCalled();

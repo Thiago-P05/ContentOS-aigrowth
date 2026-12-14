@@ -1,3 +1,4 @@
+import type { CaptionDiagnostic } from "./clients/youtube-captions";
 import { PlatformMediaUnavailable, resolvePlatformTranscriptSource } from "./platform-transcript-source";
 import { transcribeRemoteMedia } from "@/lib/ai/analysis";
 import { getContentKind, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
@@ -18,6 +19,7 @@ export type ReelTranscriptionResult = {
   outcome: "not_applicable" | "reused" | "ready" | "failed" | "skipped";
   error?: string | null;
   sourceUnavailable?: boolean;
+  captionDiagnostic?: CaptionDiagnostic;
 };
 
 export type ReelTranscriptionStats = {
@@ -224,14 +226,15 @@ async function runReelTranscription(
 
   // An existing transcript and active claims take priority over Google quota.
   // Never request channel credentials from automatic sync or for another platform.
+  const captionDiagnostic: CaptionDiagnostic = { stage: "connection" };
   const official = persisted.platform === "youtube" && options.retryFailed && persisted.connectionId
-    ? await (await import("./clients/youtube-captions")).getYouTubeCaptions(persisted)
+    ? await (await import("./clients/youtube-captions")).getYouTubeCaptions(persisted, captionDiagnostic)
     : null;
   const source = official?.text.trim() ? official
     : persisted.mediaUrl ? { mediaUrl: persisted.mediaUrl }
     : await resolvePlatformTranscriptSource(persisted);
   if (!source) {
-    return { eligible: true, attempted: false, durationMs: 0, outcome: "failed", sourceUnavailable: true };
+    return { eligible: true, attempted: false, durationMs: 0, outcome: "failed", sourceUnavailable: true, ...(persisted.platform === "youtube" ? { captionDiagnostic } : {}) };
   }
   const config = "text" in source
     ? { model: persisted.platform === "youtube" ? "Subtítulos de YouTube" : "Subtítulos de TikTok" }
@@ -316,7 +319,7 @@ async function runReelTranscription(
       durationMs: Date.now() - startedAt,
       outcome: "failed",
       error: message,
-      ...(error instanceof PlatformMediaUnavailable ? { sourceUnavailable: true } : {}),
+      ...(error instanceof PlatformMediaUnavailable ? { sourceUnavailable: true, ...(persisted.platform === "youtube" ? { captionDiagnostic } : {}) } : {}),
     };
   }
 }
