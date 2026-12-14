@@ -81,13 +81,24 @@ describe("POST /api/content/[id]/transcribe", () => {
     getContentDetailMock.mockResolvedValue({ item: { ...item, platform: "youtube", mediaUrl: null,
       permalink: "https://www.youtube.com/watch?v=cE1WIO-R5RY" } });
     runManualTranscriptionMock.mockResolvedValue({ eligible: true, attempted: false,
-      outcome: "failed", sourceUnavailable: true });
+      outcome: "failed", sourceUnavailable: true, captionDiagnostic: { stage: "scope" } });
     const response = await post();
     expect(response.status).toBe(422);
     const { error } = await response.json();
     expect(error).toContain("reconectá el canal");
     expect(error).toContain("No se envió nada a OpenRouter");
     expect(error.length).toBeLessThanOrEqual(200);
+  });
+
+  it("does not suggest reconnection for a rejected caption download", async () => {
+    getContentDetailMock.mockResolvedValue({ item: { ...item, platform: "youtube" } });
+    runManualTranscriptionMock.mockResolvedValue({ eligible: true, attempted: false, outcome: "failed",
+      sourceUnavailable: true, captionDiagnostic: { stage: "download", status: 403 }, error: "private" });
+    const response = await post();
+    const { error } = await response.json();
+    expect(error).toContain("HTTP 403");
+    expect(error).toContain("descarga");
+    expect(error).not.toMatch(/reconect|private/i);
   });
 
   it("informa un trabajo ya en curso sin duplicarlo", async () => {

@@ -82,6 +82,17 @@ describe("YouTube captions", () => {
     vi.restoreAllMocks();
   });
 
+  it("distinguishes failed listing, denied download and empty text without exposing bodies", async () => {
+    const item = { connectionId: connection.id, externalId: videoId };
+    for (const stage of ["list", "download", "empty"]) {
+      const diagnostic = { stage: "connection" as const };
+      if (stage !== "list") listResponse([caption("track")]);
+      request.mockResolvedValueOnce(new Response("private", { status: stage === "empty" ? 200 : 403 }));
+      expect(await getYouTubeCaptions(item, diagnostic)).toBeNull();
+      expect(diagnostic).toEqual(stage === "empty" ? { stage } : { stage, status: 403 });
+    }
+  });
+
   it("downloads the best original track and cleans its SRT", async () => {
     listResponse([
       caption("draft-es", { isDraft: true }),
@@ -127,6 +138,7 @@ describe("YouTube captions", () => {
 
     const [downloadUrl, downloadInit] = request.mock.calls[1]!;
     expect((downloadUrl as URL).pathname).toBe("/youtube/v3/captions/manual-es");
+    expect((downloadUrl as URL).searchParams.get("alt")).toBe("media");
     expect((downloadUrl as URL).searchParams.get("tfmt")).toBe("srt");
     expect((downloadUrl as URL).searchParams.has("tlang")).toBe(false);
     expect((downloadUrl as URL).toString()).not.toContain(connection.accessToken);

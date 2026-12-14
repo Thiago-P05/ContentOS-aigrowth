@@ -21,6 +21,21 @@ type RouteProps = {
   }>;
 };
 
+function youtubeFailure(diagnostic?: import("@/lib/clients/youtube-captions").CaptionDiagnostic) {
+  const messages = {
+    connection: "No se pudo validar la conexión del canal.",
+    scope: "Falta el permiso de subtítulos; reconectá el canal en Cuentas y aceptá el permiso.",
+    list: "Falló la consulta de pistas.",
+    download: "Se encontró una pista pero falló su descarga.",
+    noTrack: "La API no devolvió pistas utilizables.",
+    empty: "La pista descargada no contenía texto SRT utilizable.",
+    timeout: "Se agotó el tiempo al consultar los subtítulos.",
+  };
+  const reason = diagnostic ? messages[diagnostic.stage] : "No se pudieron obtener subtítulos.";
+  const code = diagnostic?.status ? ` (HTTP ${diagnostic.status})` : "";
+  return `YouTube${code}: ${reason} Sin audio accesible. No se envió nada a OpenRouter.`;
+}
+
 export async function POST(request: Request, { params }: RouteProps) {
   try {
     await enforceApiRouteSecurity(request, {
@@ -59,7 +74,7 @@ export async function POST(request: Request, { params }: RouteProps) {
 
     if (result.sourceUnavailable) {
       const error = detail.item.platform === "youtube"
-        ? "No se pudieron obtener subtítulos ni audio de YouTube. Si todavía no habilitaste los subtítulos, reconectá el canal en Cuentas. No se envió nada a OpenRouter."
+        ? youtubeFailure(result.captionDiagnostic)
         : "No se pudo obtener audio ni subtítulos de TikTok. No se envió nada a OpenRouter.";
       return NextResponse.json({
         error,

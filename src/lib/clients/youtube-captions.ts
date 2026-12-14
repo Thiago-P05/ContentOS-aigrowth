@@ -184,9 +184,16 @@ export function cleanSrt(value: string): string {
   return cues.join(" ").replace(/\s+/g, " ").trim();
 }
 
+export type CaptionFailure = "connection" | "scope" | "list" | "download" | "noTrack" | "empty" | "timeout";
+export type CaptionDiagnostic = { stage: CaptionFailure; status?: number };
+
+class CaptionHttpError extends Error {
+  constructor(readonly status: number) { super("YouTube captions request failed"); }
+}
+
 async function readLimited(response: Response, limit: number) {
   if (!response.ok || !response.body) {
-    throw new Error("YouTube captions request failed");
+    throw new CaptionHttpError(response.status);
   }
 
   const reader = response.body.getReader();
@@ -243,25 +250,27 @@ async function fetchCaptionTrack(captionId: string, accessToken: string, signal:
 
   // No tlang: the track must be downloaded in its original language.
   url.searchParams.set("tfmt", "srt");
+  url.searchParams.set("alt", "media");
 
   const response = await fetch(
     url,
-    fetchOptions(accessToken, signal, "application/x-subrip, text/plain"),
+    fetchOptions(accessToken, signal, "*/*"),
   );
 
   return readLimited(response, YOUTUBE_CAPTION_TRACK_MAX_BYTES);
 }
 
-async function getFreshConnection(connectionId: string, signal: AbortSignal): Promise<PlatformConnectionCredentials | null> {
+async function getFreshConnection(connectionId: string, signal: AbortSignal, diagnostic: CaptionDiagnostic): Promise<PlatformConnectionCredentials | null> {
   const connection = await getPlatformConnectionCredentials(connectionId);
 
   if (
     !connection ||
     connection.id !== connectionId ||
     connection.platform !== "youtube" ||
-    connection.status !== "active" ||
-    !connection.scopes.includes(YOUTUBE_CAPTIONS_SCOPE)
-  ) {
+    connection.status !== "active"
+  ) return null;
+  if (!connection.scopes.includes(YOUTUBE_CAPTIONS_SCOPE)) {
+    diagnostic.stage = "scope";
     return null;
   }
 
@@ -290,6 +299,7 @@ async function getFreshConnection(connectionId: string, signal: AbortSignal): Pr
 
 export async function getYouTubeCaptions(
   item: Pick<ContentItem, "connectionId" | "externalId">,
+  diagnostic: CaptionDiagnostic = { stage: "connection" },
 ): Promise<YouTubeCaptions | null> {
   if (!item.connectionId || !YOUTUBE_VIDEO_ID.test(item.externalId)) {
     return null;
@@ -298,28 +308,34 @@ export async function getYouTubeCaptions(
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 
   try {
-    const connection = await getFreshConnection(item.connectionId, signal);
+    const connection = await getFreshConnection(item.connectionId, signal, diagnostic);
 
     if (!connection) {
       return null;
     }
 
+    diagnostic.stage = "list";
     const items = await fetchCaptionList(item.externalId, connection.accessToken, signal);
     const track = selectYouTubeCaptionTrack(items, item.externalId);
 
     if (!track) {
+      diagnostic.stage = "noTrack";
       return null;
     }
 
+    diagnostic.stage = "download";
     const srt = await fetchCaptionTrack(track.id, connection.accessToken, signal);
 
+    diagnostic.stage = "empty";
     if (!hasSrtCue(srt)) {
       return null;
     }
 
     const text = cleanSrt(srt);
     return text ? { text, language: track.language } : null;
-  } catch {
+  } catch (error) {
+    if (signal.aborted) diagnostic.stage = "timeout";
+    else if (error instanceof CaptionHttpError && error.status >= 400) diagnostic.status = error.status;
     // Provider errors, redirects and oversized responses stay opaque: no
     // tokens, URLs or response bodies are logged or returned.
     return null;
