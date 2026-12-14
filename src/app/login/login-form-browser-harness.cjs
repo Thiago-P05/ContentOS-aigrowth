@@ -119,8 +119,7 @@ async function eventually(check, label, timeout = 4000) {
         .replace(' method="post"', "")
         .replace(/(<input[^>]*type="email")/, '$1 name="email"')
         .replace(/(<input[^>]*type="password")/, '$1 name="password"');
-    const poster = fs.readFileSync(path.join(root, "public", "login", "youtube-ascii.webp"));
-    const animation = fs.readFileSync(path.join(root, "public", "login", "youtube-ascii.webm"));
+    const poster = fs.readFileSync(path.join(root, "public", "login", "social-ascii.webp"));
 
     console.log("[phase:launch]");
     browser = await chromium.launch({ headless: true, ...(process.env.LOGIN_HARNESS_CHROMIUM ? { executablePath: process.env.LOGIN_HARNESS_CHROMIUM } : {}) });
@@ -151,8 +150,7 @@ async function eventually(check, label, timeout = 4000) {
           return route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><title>native</title><p id="landed">native submit landed</p>' });
         }
         if (url.pathname === "/bundle.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: js });
-        if (url.pathname === "/login/youtube-ascii.webp") return route.fulfill({ status: 200, contentType: "image/webp", body: poster });
-        if (url.pathname === "/login/youtube-ascii.webm") return route.fulfill({ status: 200, contentType: "video/webm", body: animation });
+        if (url.pathname === "/login/social-ascii.webp") return route.fulfill({ status: 200, contentType: "image/webp", body: poster });
         if (url.pathname === "/favicon.ico") return route.fulfill({ status: 204 });
         if (url.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: documentHtml });
         if (url.pathname === "/api/auth/register" && request.method() === "POST") {
@@ -223,38 +221,26 @@ async function eventually(check, label, timeout = 4000) {
     // ---------------------------------------------------------------- media: no animation request until the user asks for it
     console.log("[phase:media]");
     for (const [width, reducedMotion] of [[390, "no-preference"], [1360, "no-preference"], [390, "reduce"], [1360, "reduce"]]) {
-      await check(`${width}px ${reducedMotion}: static poster first; animation is explicit and can be stopped`, async () => {
+      await check(`${width}px ${reducedMotion}: animation starts without interaction or video controls`, async () => {
         const ctx = await env({ viewport: { width, height: 900 }, reducedMotion });
         try {
           await open(ctx);
           const { page, api } = ctx;
-          const image = page.getByRole("img", { name: "Logo de YouTube en arte ASCII" });
+          const image = page.getByRole("img", { name: "Logos de YouTube, Instagram y TikTok en arte ASCII" });
           await image.waitFor({ state: "visible" });
-          await eventually(() => api.all.some((entry) => entry.path === "/login/youtube-ascii.webp"), "poster request");
-          assert.ok(poster.length < 100 * 1024, `poster is ${poster.length} bytes`);
-          assert.equal(await image.evaluate((el) => el.naturalWidth), 900);
-          assert.equal(await image.evaluate((el) => el.naturalHeight), 570);
+          await eventually(() => api.all.some((entry) => entry.path === "/login/social-ascii.webp"), "poster request");
+          const anim = poster.indexOf("ANIM");
+          assert.ok(anim > 0 && poster.indexOf("ANMF") !== poster.lastIndexOf("ANMF"));
+          assert.equal(poster.readUInt16LE(anim + 12), 0, "infinite loop");
+          assert.equal(await image.evaluate((el) => el.naturalWidth), 640);
+          assert.equal(await image.evaluate((el) => el.naturalHeight), 406);
           assert.equal(await page.locator("video").count(), 0);
           assert.deepEqual(api.all.filter((entry) => /\.(gif|webm)$/.test(entry.path)), []);
           const imageBox = await image.boundingBox();
           assert.ok(insideViewport(imageBox, width));
-          const loadButton = page.getByRole("button", { name: "Cargar animación" });
-          await loadButton.focus();
-          await page.keyboard.press("Enter");
-          const video = page.locator("video");
-          await video.waitFor({ state: "visible" });
-          assert.equal(await page.getByRole("button", { name: "Volver a imagen fija" }).evaluate((el) => el === document.activeElement), true, "focus stays on the toggle");
-          assert.equal(await video.evaluate((el) => el.paused && !el.autoplay), true, "never starts automatically");
-          assert.equal(await video.getAttribute("preload"), "none");
-          const videoBox = await video.boundingBox();
-          near(videoBox.width, imageBox.width, "media width", 1);
-          near(videoBox.height, imageBox.height, "media height", 1);
-          await video.evaluate((el) => el.play());
-          await eventually(() => api.all.some((entry) => entry.path === "/login/youtube-ascii.webm"), "animation request after interaction");
-          await eventually(() => video.evaluate((el) => el.currentTime > 0), "animation playing");
-          await page.getByRole("button", { name: "Volver a imagen fija" }).click();
-          assert.equal(await video.count(), 0);
-          assert.ok(await image.isVisible());
+          assert.equal(await page.getByRole("button", { name: /Cargar animación|Volver a imagen fija/ }).count(), 0);
+          const first = await image.screenshot();
+          await eventually(async () => !(await image.screenshot()).equals(first), "animation advances on its own");
           assert.deepEqual(api.external, []);
           assert.deepEqual(ctx.problems, []);
         } finally {
@@ -262,13 +248,13 @@ async function eventually(check, label, timeout = 4000) {
         }
       });
     }
-    await check("without hydration: poster is visible and no animation is requested", async () => {
+    await check("without hydration: animation loads without a player", async () => {
       const ctx = await env({ viewport: { width: 390, height: 900 }, reducedMotion: "reduce" });
       try {
         await ctx.page.goto(`${ORIGIN}/pre/signin`);
-        const image = ctx.page.getByRole("img", { name: "Logo de YouTube en arte ASCII" });
+        const image = ctx.page.getByRole("img", { name: "Logos de YouTube, Instagram y TikTok en arte ASCII" });
         await image.waitFor({ state: "visible" });
-        await eventually(() => ctx.api.all.some((entry) => entry.path === "/login/youtube-ascii.webp"), "server poster request");
+        await eventually(() => ctx.api.all.some((entry) => entry.path === "/login/social-ascii.webp"), "server poster request");
         assert.equal(await ctx.page.locator("video").count(), 0);
         assert.deepEqual(ctx.api.all.filter((entry) => /\.(gif|webm)$/.test(entry.path)), []);
       } finally {
