@@ -49,6 +49,12 @@ export function transcriptionFailure(status?: number) {
     : "La solicitud de transcripcion a OpenRouter fallo.");
 }
 
+export async function transcribeTabAudio(bytes: Buffer, config: OpenRouterAgentConfig) {
+  const key = config.apiKey || env.OPENROUTER_API_KEY_TRANSCRIPTION || env.OPENROUTER_API_KEY;
+  if (!key) throw new Error("OpenRouter no esta configurado para transcripcion.");
+  return transcribeWhisper(config, key, { format: "webm", data: bytes.toString("base64") }, 240_000);
+}
+
 export async function transcribeWhisper(
   config: OpenRouterAgentConfig,
   apiKey: string,

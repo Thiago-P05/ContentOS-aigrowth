@@ -367,6 +367,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
                       ) : null}
                       {showTranscribeAction ? (
                         <TranscribeContentButton
+                          youtubeId={item.platform === "youtube" ? item.externalId : undefined}
                           contentId={item.id}
                           status={item.transcriptionStatus}
                           eligible={canTranscribe}

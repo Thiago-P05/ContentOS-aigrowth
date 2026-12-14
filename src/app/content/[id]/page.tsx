@@ -126,6 +126,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
                 ) : null}
                 {showTranscribeAction ? (
                   <TranscribeContentButton
+                    youtubeId={detail.item.platform === "youtube" ? detail.item.externalId : undefined}
                     contentId={detail.item.id}
                     status={effectiveTranscriptionStatus}
                     eligible={isTranscriptionEligible}

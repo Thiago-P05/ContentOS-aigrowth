@@ -1,3 +1,5 @@
+import { transcribeTabAudio } from "./ai/whisper";
+import { isWhisperModel } from "./ai/openrouter-catalog";
 import type { CaptionDiagnostic } from "./clients/youtube-captions";
 import { PlatformMediaUnavailable, resolvePlatformTranscriptSource } from "./platform-transcript-source";
 import { transcribeRemoteMedia } from "@/lib/ai/analysis";
@@ -152,7 +154,7 @@ export function updateReelTranscriptionStats(
 
 export async function maybeTranscribeReel(
   persisted: ContentItem,
-  options: { retryFailed?: boolean; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver } = {},
+  options: { retryFailed?: boolean; tabAudio?: Buffer; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver } = {},
 ): Promise<ReelTranscriptionResult> {
   return withLangfuseSpan(
     {
@@ -183,7 +185,7 @@ export async function maybeTranscribeReel(
 
 async function runReelTranscription(
   persisted: ContentItem,
-  options: { retryFailed?: boolean; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver },
+  options: { retryFailed?: boolean; tabAudio?: Buffer; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver },
 ): Promise<ReelTranscriptionResult> {
   if (!isVideoEligibleForTranscript(persisted)) {
     if (persisted.transcriptionStatus !== "not_applicable") {
@@ -229,18 +231,22 @@ async function runReelTranscription(
   // An existing transcript and active claims take priority over Google quota.
   // Never request channel credentials from automatic sync or for another platform.
   const captionDiagnostic: CaptionDiagnostic = { stage: "connection" };
-  const official = persisted.platform === "youtube" && options.retryFailed && persisted.connectionId
+  const tabAudio = persisted.platform === "youtube" && options.retryFailed ? options.tabAudio : undefined;
+  const official = !tabAudio && persisted.platform === "youtube" && options.retryFailed && persisted.connectionId
     ? await (await import("./clients/youtube-captions")).getYouTubeCaptions(persisted, captionDiagnostic)
     : null;
-  const source = official?.text.trim() ? official
+  const source = tabAudio ? { tabAudio } : official?.text.trim() ? official
     : persisted.mediaUrl ? { mediaUrl: persisted.mediaUrl }
     : await resolvePlatformTranscriptSource(persisted);
   if (!source) {
     return { eligible: true, attempted: false, durationMs: 0, outcome: "failed", sourceUnavailable: true, ...(persisted.platform === "youtube" ? { captionDiagnostic } : {}) };
   }
-  const config = "text" in source
+  const selected = "text" in source
     ? { model: persisted.platform === "youtube" ? "Subtítulos de YouTube" : "Subtítulos de TikTok" }
     : options.config ?? await (options.resolveConfig ?? resolveLegacyOpenRouterConfig)("transcription");
+  const config = "tabAudio" in source && !isWhisperModel(selected.model)
+    ? { ...selected, model: "openai/whisper-large-v3-turbo" }
+    : selected;
   const claimToken = await claimContentTranscriptionProcessing(persisted.id, {
     status: persisted.transcriptionStatus,
     updatedAt: persisted.transcriptionUpdatedAt,
@@ -255,6 +261,7 @@ async function runReelTranscription(
   try {
     const transcript = "text" in source
       ? source.text
+      : "tabAudio" in source ? await transcribeTabAudio(source.tabAudio, config)
       : persisted.platform === "instagram"
         ? await transcribeRemoteMedia(source.mediaUrl, config)
         : source.alternatives?.length

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SecurityError } from "@/lib/security-error";
 
@@ -57,6 +58,39 @@ describe("POST /api/content/[id]/transcribe", () => {
       durationMs: 15,
       outcome: "ready",
     });
+  });
+
+  it("keeps an empty stream without a content type on the automatic path", async () => {
+    const request = new Request("https://content.test/api/content/" + contentId + "/transcribe", {
+      method: "POST", body: new Uint8Array(0),
+    });
+    expect(request.body).not.toBeNull();
+    expect(request.headers.has("content-type")).toBe(false);
+    expect((await POST(request, { params: Promise.resolve({ id: contentId }) })).status).toBe(200);
+    expect(runManualTranscriptionMock).toHaveBeenCalledWith(item);
+  });
+
+  function captured(body: Uint8Array<ArrayBuffer>, type = "audio/webm") {
+    return POST(new Request("https://content.test/api/content/" + contentId + "/transcribe", {
+      method: "POST", headers: { "content-type": type }, body,
+    }), { params: Promise.resolve({ id: contentId }) });
+  }
+
+  it("accepts a streamed WebM/Opus capture only on authorized YouTube content", async () => {
+    // Chromium MediaRecorder: synthetic oscillator, 48 kbps, 500 ms timeslices.
+    const bytes = new Uint8Array(await readFile("src/lib/ai/fixtures/tab-audio.webm"));
+    expect((await captured(bytes)).status).toBe(415);
+    getContentDetailMock.mockResolvedValue({ item: { ...item, platform: "youtube" } });
+    enforceSecurityMock.mockRejectedValueOnce(new SecurityError(403, "Forbidden"));
+    expect((await captured(bytes)).status).toBe(403);
+    expect((await captured(bytes, "video/mp4")).status).toBe(415);
+    expect((await captured(new Uint8Array(4_000_001))).status).toBe(413);
+    expect((await captured(new Uint8Array([1, 2, 3]))).status).toBe(400);
+    const video = new Uint8Array(await readFile("src/lib/ai/fixtures/tone.mp4"));
+    expect((await captured(video)).status).toBe(400);
+    expect(runManualTranscriptionMock).not.toHaveBeenCalled();
+    expect((await captured(bytes)).status).toBe(200);
+    expect(runManualTranscriptionMock).toHaveBeenCalledWith(expect.objectContaining({ id: contentId }), Buffer.from(bytes));
   });
 
   it("transcribe sin exigir analisis y devuelve solo el resultado de transcripcion", async () => {
