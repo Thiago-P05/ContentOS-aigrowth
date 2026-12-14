@@ -198,6 +198,7 @@ export interface ContentListItem extends ContentItem {
 }
 
 export interface ContentLibraryItem {
+  linkedFromPlatform?: string | null;
   externalId?: string;
   permalink?: string | null;
   id: string;

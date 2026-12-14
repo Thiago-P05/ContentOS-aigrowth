@@ -51,6 +51,7 @@ order = """
 20261124210903_standalone_publications.sql
 20261129033334_dashboard_schedule.sql
 20261209215901_content_item_script_links.sql
+20261213120000_transcript_link_requests.sql
 """.split()
 
 if set(order) != {p.name for p in migrations.glob("*.sql")} or len(order) != len(set(order)):

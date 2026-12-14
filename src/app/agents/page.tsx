@@ -101,7 +101,7 @@ export default async function AgentsPage() {
                 </span>
               </div>
               <h2 className="mt-2 text-title font-medium tracking-snug text-foreground">Datos reales para agentes externos.</h2>
-              <p className="mt-1 max-w-2xl text-body-sm leading-6 text-muted-foreground">Cada cuenta conectada abajo queda disponible para clientes OAuth autorizados mediante briefs, metricas, analisis y transcripciones.</p>
+              <p className="mt-1 max-w-2xl text-body-sm leading-6 text-muted-foreground">Cada cuenta conectada abajo queda disponible para clientes OAuth autorizados mediante briefs, métricas, análisis y transcripciones. Los asistentes pueden proponer vínculos entre publicaciones; solo vos podés aprobarlos o rechazarlos en Biblioteca → Vínculos de transcripción.</p>
             </div>
           </div>
           {mcp.serverUrl ? (

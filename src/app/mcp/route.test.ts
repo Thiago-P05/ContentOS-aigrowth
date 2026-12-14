@@ -84,6 +84,10 @@ describe("MCP endpoint", () => {
       [{ operation: "list_scripts", input: {} }, { operation: "list_scripts", input: { limit: 500 } }],
       [{ operation: "list_scripts", input: {} }, { operation: "create_script", input: { agentName: "agent" } }],
       [{ operation: "execute", input: {} }],
+      [{ operation: "decide_transcript_link", input: { approve: true } }],
+      [{ operation: "list_scripts", input: {} }, { operation: "unlink_transcript", input: {
+        sourceId: "11111111-1111-4111-8111-111111111111", targetId: "22222222-2222-4222-8222-222222222222", reason: "Otra versión",
+      } }],
       [{ operation: "list_scripts", input: { unwanted: true } }],
       Array.from({ length: 7 }, () => ({ operation: "list_scripts", input: {} })),
     ]) {

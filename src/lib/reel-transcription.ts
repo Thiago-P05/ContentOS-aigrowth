@@ -205,7 +205,9 @@ async function runReelTranscription(
   const reusableTranscript = getReusableTranscriptState(persisted, transcriptAsset);
 
   if (reusableTranscript) {
-    if (reusableTranscript.shouldUpdate) {
+    // Shared transcripts are resolved dynamically; persisting "ready" would
+    // incorrectly suppress transcription after the owner unlinks the item.
+    if (reusableTranscript.shouldUpdate && !transcriptAsset?.rawPayload?.linkedFromId) {
       await setTranscriptionState(persisted.id, {
         transcriptionStatus: reusableTranscript.transcriptionStatus,
         transcriptionModel: reusableTranscript.transcriptionModel,

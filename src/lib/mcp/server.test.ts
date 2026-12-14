@@ -63,6 +63,12 @@ describe("ContentOS MCP server", () => {
       "get_script_context",
       "get_script",
       "list_script_workflow_columns",
+      "find_related_content",
+      "get_content_comparison",
+      "get_video_frames",
+      "link_transcript",
+      "unlink_transcript",
+      "list_transcript_links",
     ]);
     expect(payload.result.tools.find((tool) => tool.name === "list_scripts")?.annotations?.readOnlyHint).toBe(true);
     expect(payload.result.tools.find((tool) => tool.name === "create_script")?.annotations?.readOnlyHint).toBe(false);

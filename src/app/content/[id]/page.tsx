@@ -251,6 +251,11 @@ export default async function ContentDetailPage({ params }: PageProps) {
             error={analysisError}
             transcriptionStatus={effectiveTranscriptionStatus}
           />
+          {typeof transcriptAsset?.rawPayload?.linkedFromId === "string" ? (
+            <a className="text-sm text-sky-700 underline dark:text-sky-300" href={`/content/${encodeURIComponent(transcriptAsset.rawPayload.linkedFromId)}`}>
+              Transcripción vinculada desde {String(transcriptAsset.rawPayload.linkedFromPlatform ?? "otra publicación")}
+            </a>
+          ) : null}
           <ReelTranscriptionCard
             eligible={isTranscriptionEligible || hasTranscriptAsset}
             status={effectiveTranscriptionStatus}

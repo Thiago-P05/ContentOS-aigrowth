@@ -4,6 +4,7 @@ import { getMcpConfig } from "@/lib/mcp/config";
 import { createContentMcpServer } from "@/lib/mcp/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 64 * 1024;
 

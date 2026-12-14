@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ getContentDetail: vi.fn() }));
-vi.mock("@/lib/supabase/repository", () => ({ getContentDetail: mocks.getContentDetail }));
-import { getMcpThumbnail, toSafeContent } from "@/lib/mcp/content";
+const mocks = vi.hoisted(() => ({ getContentDetail: vi.fn(), catalog: vi.fn(), transcripts: vi.fn() }));
+vi.mock("@/lib/supabase/queries", () => ({ fetchContentLibraryTranscriptIds: mocks.transcripts }));
+vi.mock("@/lib/supabase/repository", () => ({ getContentDetail: mocks.getContentDetail, listContentCatalog: mocks.catalog }));
+import { getMcpThumbnail, toSafeContent, searchMcpContent } from "@/lib/mcp/content";
 import type { ContentListItem } from "@/lib/types";
 
 function content(): ContentListItem {
@@ -34,6 +35,15 @@ function content(): ContentListItem {
 }
 
 describe("MCP safe content DTO", () => {
+  it("reports active links without changing a cached catalog or returning transcript text", async () => {
+    const item = { ...content(), transcriptionStatus: "pending" };
+    mocks.catalog.mockResolvedValue([item]);
+    mocks.transcripts.mockResolvedValueOnce([{ content_item_id: item.id, linked_from_platform: "youtube" }])
+      .mockResolvedValueOnce([]);
+    const input = { platform: "all", limit: 10, sort: "recent" } as const;
+    expect(await searchMcpContent(input)).toMatchObject([{ transcriptionStatus: "ready", linkedFromPlatform: "youtube" }]);
+    expect(await searchMcpContent(input)).toMatchObject([{ transcriptionStatus: "pending", linkedFromPlatform: null }]);
+  });
   it("omite payloads, URLs privadas y texto de entrada del analisis", () => {
     const value = toSafeContent(content());
     const serialized = JSON.stringify(value);

@@ -31,16 +31,27 @@ Si `MCP_SERVER_URL` no está definida, la configuración existente deriva el end
 - `get_script_context`
 - `get_script`
 - `list_script_workflow_columns`
+- `find_related_content`, `get_content_comparison`, `get_video_frames`
+- `link_transcript`, `unlink_transcript`, `list_transcript_links`
+
+### Compartir una transcripción entre redes
+
+Aplicá la migración de vínculos en Supabase antes de usar esta función. En el MCP normal, buscá candidatos con `find_related_content` y compará entre dos y seis publicaciones con `get_content_comparison`. Revisá los textos, la fecha, la duración y las imágenes con `get_content_thumbnail` o `get_video_frames`. Los fotogramas dependen de que el servidor pueda acceder al archivo; el reproductor incrustado por sí solo no alcanza. Una coincidencia visual no prueba que el audio sea el mismo.
+
+`link_transcript` recibe `sourceId` (original), `targetId` (destino) y cuatro observaciones: `duration`, `publicationDate`, `text` y `visual`. Indicá qué evidencia falta. `unlink_transcript` recibe ambos IDs y `reason`. Ambas herramientas crean **propuestas**. No existe una herramienta MCP para aprobarlas.
+
+En **Biblioteca → Vínculos de transcripción** (`/content/links`), abrí los dos videos y comprobá que el audio coincida. Aprobá o rechazá cada propuesta. El vínculo comparte una referencia, no una copia: los cambios del original se reflejan en el destino. Quitar el vínculo no borra el original ni modifica las métricas. `list_transcript_links` distingue propuestas pendientes de vínculos activos.
+
 
 Las herramientas de contexto son read-only. `create_script` y `update_script` solo gestionan guiones: validan cuentas activas y piezas de Biblioteca asociadas. `create_script` exige `agentName`; en `update_script` es opcional. Proporcionar `content` en `update_script` reemplaza el documento completo, incluidos bloques e imágenes. Un guion puede estar vinculado a varias piezas; `sourceContentItemId` agrega un vínculo sin borrar los demás, y en `update_script` el valor `null` solo desvincula si el guion tiene exactamente una pieza. Las respuestas incluyen `sourceContentItemIds` y conservan `sourceContentItemId` como alias cuando hay un único vínculo. No pueden publicar contenido, modificar cuentas ni acceder a credenciales. `get_content_transcript` pagina el texto y `get_script_context` limita las referencias y extractos para proteger el contexto del agente.
 
-Las escrituras existentes quedan autorizadas por la conexión OAuth y el contrato de herramientas; no hay un paso adicional de consentimiento por operación en este endpoint. Revisar ese riesgo antes de habilitar clientes que puedan escribir; esta migración no modifica el flujo externo de consentimiento.
+Las escrituras de guiones quedan autorizadas por la conexión OAuth y el contrato de herramientas; no hay un paso adicional de consentimiento por operación en este endpoint. Revisar ese riesgo antes de habilitar clientes que puedan escribir; esta migración no modifica el flujo externo de consentimiento.
 
 ### Composición declarativa inspirada en Code Mode
 
 Opcionalmente usa `/mcp?codemode=true`, con la misma audiencia OAuth sin query. En lugar del catálogo habitual expone solo `search` y `execute`. `search` filtra operaciones y devuelve sus esquemas. `execute` recibe `{"steps":[{"operation":"list_scripts","input":{}}]}`: admite hasta seis lecturas o una única escritura explícita y valida todos los pasos antes de ejecutarlos. No solicita aprobación por herramienta ni por paso. Los handlers de operaciones ejecutados intentan registrar su propia auditoría, igual que en modo normal.
 
-El JSON de pasos tiene límite de 48 KiB y el resultado compuesto de 256 KiB. En fallos de paso o exceso de salida, `execute` devuelve `isError: true`, resultados parciales que quepan y `sideEffects` (`none`, `possible` o `confirmed`, relativos a escrituras de dominio, no a los intentos de auditoría). Una escritura fallida puede haberse aplicado; si fue exitosa pero la salida excedió el límite se indica `confirmed`. Verifica su estado antes de repetirla. No hay referencias entre pasos, ejecución recursiva, JavaScript arbitrario, sandbox, Workers, SQL, archivos ni HTTP genérico. La miniatura y las herramientas `prospectsos_` no participan en composición. Las herramientas originales siguen disponibles en `/mcp` sin ese parámetro. Los lotes JSON-RPC HTTP se rechazan; envía solicitudes individuales.
+El JSON de pasos tiene límite de 48 KiB y el resultado compuesto de 256 KiB. En fallos de paso o exceso de salida, `execute` devuelve `isError: true`, resultados parciales que quepan y `sideEffects` (`none`, `possible` o `confirmed`, relativos a escrituras de dominio, no a los intentos de auditoría). Una escritura fallida puede haberse aplicado; si fue exitosa pero la salida excedió el límite se indica `confirmed`. Verifica su estado antes de repetirla. No hay referencias entre pasos, ejecución recursiva, JavaScript arbitrario, sandbox, Workers, SQL, archivos ni HTTP genérico. Las miniaturas, los fotogramas y las herramientas `prospectsos_` no participan en composición. Las herramientas originales siguen disponibles en `/mcp` sin ese parámetro. Los lotes JSON-RPC HTTP se rechazan; envía solicitudes individuales.
 
 ## Seguridad
 
