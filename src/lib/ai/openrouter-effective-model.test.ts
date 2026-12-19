@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PlatformMediaUnavailable } from "../platform-transcript-source";
 import type { ContentItem } from "@/lib/types";
 
 const captions = vi.hoisted(() => vi.fn());
@@ -53,6 +54,66 @@ describe("effective transcription model", () => {
       input_audio: { format: "webm", data: options.tabAudio.toString("base64") } });
     expect(mocks.upsert).toHaveBeenCalledWith("item", "transcript", "Texto de pestaña", "es", expect.anything());
     expect(JSON.stringify(mocks.upsert.mock.calls)).not.toContain(options.tabAudio.toString("base64"));
+  });
+
+  const publicVideo = { ...channelVideo, mediaUrl: null, rawPayload: { status: { privacyStatus: "public" } } };
+  function geminiResponse(text: string, finish = "stop") {
+    return Response.json({ choices: [{ finish_reason: finish, message: {
+      content: JSON.stringify({ complete: true, transcript: text }),
+    } }] });
+  }
+
+  it.each(["h-Dvg1kW17A", "cE1WIO-R5RY"])("sends only canonical public YouTube ID %s to AI Studio after a blocked player", async externalId => {
+    const http = vi.fn().mockResolvedValueOnce(new Response("", { status: 429 }))
+      .mockResolvedValueOnce(geminiResponse("Texto literal"));
+    vi.stubGlobal("fetch", http);
+    const video = { ...publicVideo, externalId, permalink: "https://evil.example/private" };
+    expect((await maybeTranscribeReel(video, { retryFailed: true })).outcome).toBe("ready");
+    expect(http).toHaveBeenCalledTimes(2);
+    const [url, request] = http.mock.calls[1];
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(request.headers.Authorization).toBe("Bearer secret");
+    const body = JSON.parse(request.body);
+    expect(body.provider).toEqual({ only: ["google-ai-studio"], allow_fallbacks: false });
+    expect(body.messages[1].content[1].video_url.url).toBe("https://www.youtube.com/watch?v=" + externalId);
+    expect(mocks.upsert).toHaveBeenCalledWith("item", "transcript", "Texto literal", "es",
+      expect.objectContaining({ model: "google/gemini-3.5-flash" }));
+  });
+
+  it("does not submit private, unlisted or mismatched content, sync jobs or lost claims", async () => {
+    const http = vi.fn().mockImplementation(async () => new Response("blocked"));
+    vi.stubGlobal("fetch", http);
+    for (const privacyStatus of ["private", "unlisted"]) {
+      await maybeTranscribeReel({ ...publicVideo, rawPayload: { status: { privacyStatus } } }, { retryFailed: true });
+    }
+    await maybeTranscribeReel({ ...publicVideo, rawPayload: { ...publicVideo.rawPayload, id: "other" } }, { retryFailed: true });
+    await maybeTranscribeReel(publicVideo);
+    expect(mocks.claim).not.toHaveBeenCalled();
+    mocks.claim.mockResolvedValueOnce(null);
+    expect((await maybeTranscribeReel(publicVideo, { retryFailed: true })).outcome).toBe("skipped");
+    expect(http.mock.calls.every(([url]) => String(url).startsWith("https://www.youtube.com/"))).toBe(true);
+  });
+
+  it("only switches to Gemini before a paid request, never on provider errors", async () => {
+    const http = vi.fn().mockResolvedValueOnce(geminiResponse("Audio"));
+    vi.stubGlobal("fetch", http);
+    const video = { ...publicVideo, mediaUrl: "https://media.example/file" };
+    mocks.transcribe.mockRejectedValueOnce(new PlatformMediaUnavailable()).mockRejectedValueOnce(new Error("402"));
+    expect((await maybeTranscribeReel(video, { retryFailed: true })).outcome).toBe("ready");
+    expect((await maybeTranscribeReel(video, { retryFailed: true })).outcome).toBe("failed");
+    expect(http).toHaveBeenCalledOnce();
+  });
+
+  it("rejects empty or partial replies and suppresses provider bodies", async () => {
+    for (const response of [geminiResponse(" "), geminiResponse("partial", "length"), new Response("private", { status: 403 })]) {
+      const http = vi.fn().mockResolvedValueOnce(new Response("blocked")).mockResolvedValueOnce(response);
+      vi.stubGlobal("fetch", http);
+      const result = await maybeTranscribeReel(publicVideo, { retryFailed: true });
+      expect(result.youtubeUrlFailure).toBeDefined();
+      expect(result.error).not.toContain("private");
+      expect(http).toHaveBeenCalledTimes(2);
+    }
+    expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
   it("prefers official captions even when a playable file exists", async () => {

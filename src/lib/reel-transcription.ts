@@ -1,3 +1,4 @@
+import { publicYouTubeId, transcribeYouTubeUrl, YouTubeUrlFailure, YOUTUBE_URL_MODEL } from "./ai/youtube-url";
 import { transcribeTabAudio } from "./ai/whisper";
 import { isWhisperModel } from "./ai/openrouter-catalog";
 import type { CaptionDiagnostic } from "./clients/youtube-captions";
@@ -21,6 +22,7 @@ export type ReelTranscriptionResult = {
   outcome: "not_applicable" | "reused" | "ready" | "failed" | "skipped";
   error?: string | null;
   sourceUnavailable?: boolean;
+  youtubeUrlFailure?: { status?: number };
   captionDiagnostic?: CaptionDiagnostic;
 };
 
@@ -235,16 +237,19 @@ async function runReelTranscription(
   const official = !tabAudio && persisted.platform === "youtube" && options.retryFailed && persisted.connectionId
     ? await (await import("./clients/youtube-captions")).getYouTubeCaptions(persisted, captionDiagnostic)
     : null;
-  const source = tabAudio ? { tabAudio } : official?.text.trim() ? official
+  const publicId = options.retryFailed && !tabAudio ? publicYouTubeId(persisted) : null;
+  const resolved = tabAudio ? { tabAudio } : official?.text.trim() ? official
     : persisted.mediaUrl ? { mediaUrl: persisted.mediaUrl }
     : await resolvePlatformTranscriptSource(persisted);
+  const source = resolved ?? (publicId ? { youtubeId: publicId } : null);
   if (!source) {
     return { eligible: true, attempted: false, durationMs: 0, outcome: "failed", sourceUnavailable: true, ...(persisted.platform === "youtube" ? { captionDiagnostic } : {}) };
   }
   const selected = "text" in source
     ? { model: persisted.platform === "youtube" ? "Subtítulos de YouTube" : "Subtítulos de TikTok" }
     : options.config ?? await (options.resolveConfig ?? resolveLegacyOpenRouterConfig)("transcription");
-  const config = "tabAudio" in source && !isWhisperModel(selected.model)
+  const config = "youtubeId" in source ? { ...selected, model: YOUTUBE_URL_MODEL }
+    : "tabAudio" in source && !isWhisperModel(selected.model)
     ? { ...selected, model: "openai/whisper-large-v3-turbo" }
     : selected;
   const claimToken = await claimContentTranscriptionProcessing(persisted.id, {
@@ -257,9 +262,12 @@ async function runReelTranscription(
   }
 
   const startedAt = Date.now();
+  let model = config.model;
 
   try {
-    const transcript = "text" in source
+    const getTranscript = async () => "youtubeId" in source
+      ? transcribeYouTubeUrl(source.youtubeId, config)
+      : "text" in source
       ? source.text
       : "tabAudio" in source ? await transcribeTabAudio(source.tabAudio, config)
       : persisted.platform === "instagram"
@@ -267,6 +275,12 @@ async function runReelTranscription(
         : source.alternatives?.length
           ? await transcribeRemoteMedia(source.mediaUrl, config, true, source.alternatives)
           : await transcribeRemoteMedia(source.mediaUrl, config, true);
+    const transcript = await getTranscript().catch(error => {
+      // PlatformMediaUnavailable is raised only before contacting the paid provider.
+      if (!publicId || !(error instanceof PlatformMediaUnavailable)) throw error;
+      model = YOUTUBE_URL_MODEL;
+      return transcribeYouTubeUrl(publicId, config);
+    });
     const normalizedTranscript = transcript.trim();
 
     if (!normalizedTranscript) {
@@ -277,7 +291,7 @@ async function runReelTranscription(
     const saveTranscript = () => upsertTextAsset(persisted.id, "transcript", normalizedTranscript, "text" in source ? source.language : "es", {
       provider: "text" in source ? persisted.platform : "openrouter",
       agent: "transcription_agent",
-      model: config.model,
+      model,
       mediaUrl: persisted.platform === "instagram" ? persisted.mediaUrl : null,
       generatedAt: completedAt,
     });
@@ -295,7 +309,7 @@ async function runReelTranscription(
     try {
       await setTranscriptionState(persisted.id, {
         transcriptionStatus: "ready",
-        transcriptionModel: config.model,
+        transcriptionModel: model,
         transcriptionError: null,
         transcriptionUpdatedAt: completedAt,
         expectedProcessingUpdatedAt: claimToken,
@@ -315,7 +329,7 @@ async function runReelTranscription(
     const failedAt = new Date().toISOString();
     await setTranscriptionState(persisted.id, {
       transcriptionStatus: "failed",
-      transcriptionModel: config.model,
+      transcriptionModel: model,
       transcriptionError: message,
       transcriptionUpdatedAt: failedAt,
       expectedProcessingUpdatedAt: claimToken,
@@ -328,6 +342,7 @@ async function runReelTranscription(
       durationMs: Date.now() - startedAt,
       outcome: "failed",
       error: message,
+      ...(error instanceof YouTubeUrlFailure ? { youtubeUrlFailure: { status: error.status } } : {}),
       ...(error instanceof PlatformMediaUnavailable ? { sourceUnavailable: true, ...(persisted.platform === "youtube" ? { captionDiagnostic } : {}) } : {}),
     };
   }
