@@ -75,6 +75,14 @@ export async function POST(request: Request, { params }: RouteProps) {
       outcome: result.outcome,
     };
 
+    if (result.youtubeUrlFailure) {
+      const status = result.youtubeUrlFailure.status;
+      const reason = status ? ` (OpenRouter HTTP ${status})` : "";
+      return NextResponse.json({
+        error: `YouTube: Gemini no pudo transcribir el enlace${reason}. Podés grabar el audio de la pestaña.`,
+        transcription,
+      }, { status: 422 });
+    }
     if (result.sourceUnavailable) {
       const error = detail.item.platform === "youtube"
         ? youtubeFailure(result.captionDiagnostic)

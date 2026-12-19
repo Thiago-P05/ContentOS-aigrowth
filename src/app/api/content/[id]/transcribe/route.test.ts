@@ -93,6 +93,18 @@ describe("POST /api/content/[id]/transcribe", () => {
     expect(runManualTranscriptionMock).toHaveBeenCalledWith(expect.objectContaining({ id: contentId }), Buffer.from(bytes));
   });
 
+  it("offers tab capture after Gemini without leaking the response or denying the request", async () => {
+    getContentDetailMock.mockResolvedValue({ item: { ...item, platform: "youtube" } });
+    runManualTranscriptionMock.mockResolvedValue({ outcome: "failed", attempted: true,
+      youtubeUrlFailure: { status: 403 }, error: "private" });
+    const response = await post();
+    expect(response.status).toBe(422);
+    const { error } = await response.json();
+    expect(error).toContain("Gemini");
+    expect(error).toContain("403");
+    expect(error).not.toMatch(/private|No se envió/);
+  });
+
   it("transcribe sin exigir analisis y devuelve solo el resultado de transcripcion", async () => {
     const response = await post();
     const payload = (await response.json()) as Record<string, unknown>;
