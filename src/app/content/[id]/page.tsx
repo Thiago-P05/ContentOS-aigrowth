@@ -214,9 +214,10 @@ export default async function ContentDetailPage({ params }: PageProps) {
       </div>
 
       <ContentScriptAssociation
-        key={JSON.stringify([detail.item.id, detail.item.contentFormat, scripts.find(script => script.linkedToCurrentContentItem)?.id])}
+        key={JSON.stringify([detail.item.id, detail.item.contentFormat, detail.item.formatInherited, scripts.find(script => script.linkedToCurrentContentItem)?.id])}
         contentItemId={detail.item.id}
         contentFormat={detail.item.contentFormat}
+        formatInherited={detail.item.formatInherited}
         scripts={scripts}
       />
 

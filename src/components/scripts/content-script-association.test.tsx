@@ -198,10 +198,10 @@ describe("content script association and format", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("accepts free text with collapsed spaces and clears the format with a confirmed server response", async () => {
+  it("accepts free text and restores the linked script format from the server", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ contentFormat: "Nuevo formato" }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ contentFormat: null }) });
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ contentFormat: "Reel" }) });
     vi.stubGlobal("fetch", fetchMock);
 
     const setup = { contentFormat: "Reel" };
@@ -209,10 +209,10 @@ describe("content script association and format", () => {
     await vi.waitFor(() => expect(hooks.values[5]).toBe("Nuevo formato"));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ contentFormat: "Nuevo formato" });
 
-    buttonWithText(render(setup), "Limpiar").props.onClick?.();
-    await vi.waitFor(() => expect(hooks.values[5]).toBe(""));
+    buttonWithText(render(setup), "Usar formato del guion").props.onClick?.();
+    await vi.waitFor(() => expect(hooks.values[5]).toBe("Reel"));
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ contentFormat: null });
-    expect(hooks.values[4]).toBe("");
+    expect(hooks.values[4]).toBe("Reel");
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 

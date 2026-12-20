@@ -54,6 +54,7 @@ order = """
 20261209215901_content_item_script_links.sql
 20261213120000_transcript_link_requests.sql
 20261219120000_copy_linked_script_format.sql
+20261219130000_sync_script_formats.sql
 """.split()
 
 if set(order) != {p.name for p in migrations.glob("*.sql")} or len(order) != len(set(order)):

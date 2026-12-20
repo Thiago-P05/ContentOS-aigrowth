@@ -37,6 +37,7 @@ export type ContentRow = {
   thumbnail_url: string | null;
   media_url: string | null;
   content_format: string | null;
+  inherited_format?: string | null;
   status: string;
   analysis_status: AnalysisStatus;
   analysis_input_text: string | null;
