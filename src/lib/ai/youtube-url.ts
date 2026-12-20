@@ -2,7 +2,7 @@ import { env } from "@/lib/env";
 import type { ContentItem } from "@/lib/types";
 import type { OpenRouterAgentConfig } from "./legacy-openrouter-config";
 
-export const YOUTUBE_URL_MODEL = "google/gemini-3.5-flash";
+export const YOUTUBE_URL_MODEL = "google/gemini-3.5-flash-lite";
 
 export function publicYouTubeId(item: ContentItem) {
   const status = item.rawPayload?.status;
