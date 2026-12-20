@@ -41,7 +41,7 @@ export async function POST(request: Request, { params }: RouteProps) {
   try {
     await enforceApiRouteSecurity(request, {
       bucket: "manual-content-transcription",
-      rateLimit: { limit: 6, windowSeconds: 300 },
+      rateLimit: { limit: 12, windowSeconds: 300 },
     });
 
     const { id } = await params;

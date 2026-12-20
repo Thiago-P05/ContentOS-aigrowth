@@ -112,7 +112,7 @@ describe("POST /api/content/[id]/transcribe", () => {
     expect(response.status).toBe(200);
     expect(enforceSecurityMock).toHaveBeenCalledWith(expect.any(Request), {
       bucket: "manual-content-transcription",
-      rateLimit: { limit: 6, windowSeconds: 300 },
+      rateLimit: { limit: 12, windowSeconds: 300 },
     });
     expect(runManualTranscriptionMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: contentId, analysisStatus: "failed" }),
