@@ -168,7 +168,7 @@ export function ContentScriptAssociation({
               list="content-format-suggestions"
               value={formatDraft}
               maxLength={CONTENT_FORMAT_MAX_LENGTH}
-              disabled={isSavingFormat}
+              disabled={isSavingFormat || isSaving}
               aria-busy={isSavingFormat}
               aria-invalid={formatError ? true : undefined}
               aria-describedby={formatError ? "content-format-feedback content-format-error" : "content-format-feedback"}
@@ -185,12 +185,12 @@ export function ContentScriptAssociation({
               {formatSuggestions.map((format) => <option key={format} value={format} />)}
             </datalist>
             <div className="flex items-center gap-1.5">
-              <Button type="submit" size="sm" disabled={isSavingFormat || !formatDirty}>
+              <Button type="submit" size="sm" disabled={isSavingFormat || isSaving || !formatDirty}>
                 {isSavingFormat ? <LoaderCircle className="size-4 animate-spin" /> : null}
                 Guardar formato
               </Button>
               {savedFormat || formatDraft ? (
-                <Button type="button" variant="ghost" size="sm" onClick={() => void clearFormat()} disabled={isSavingFormat}>
+                <Button type="button" variant="ghost" size="sm" onClick={() => void clearFormat()} disabled={isSavingFormat || isSaving}>
                   Limpiar
                 </Button>
               ) : null}
@@ -220,7 +220,7 @@ export function ContentScriptAssociation({
             <div>
               <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">Guion asociado</p>
               <p className="mt-1 text-body-sm text-muted-foreground">
-                Cada publicación se vincula a un solo guion. Elegí cualquiera; este cambio solo afecta a esta pieza.
+                Al vincular un guion con formato, se reemplaza el formato de esta publicación. Podés editarlo después.
               </p>
             </div>
           </div>
@@ -228,7 +228,7 @@ export function ContentScriptAssociation({
         </div>
 
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <Select value={linkedScriptId || "none"} onValueChange={(value) => void changeAssociation(value === "none" ? "" : value)} disabled={isSaving}>
+          <Select value={linkedScriptId || "none"} onValueChange={(value) => void changeAssociation(value === "none" ? "" : value)} disabled={isSaving || isSavingFormat}>
             <SelectTrigger aria-label="Guion asociado" className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
             <SelectContent position="popper">
               <SelectGroup>
@@ -238,7 +238,7 @@ export function ContentScriptAssociation({
             </SelectContent>
           </Select>
           {linkedScriptId ? (
-            <Button type="button" variant="outline" onClick={() => void changeAssociation("")} disabled={isSaving}>
+            <Button type="button" variant="outline" onClick={() => void changeAssociation("")} disabled={isSaving || isSavingFormat}>
               <Unlink />
               Desvincular
             </Button>

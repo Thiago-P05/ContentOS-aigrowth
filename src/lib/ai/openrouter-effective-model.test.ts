@@ -77,7 +77,7 @@ describe("effective transcription model", () => {
     expect(body.provider).toEqual({ only: ["google-ai-studio"], allow_fallbacks: false });
     expect(body.messages[1].content[1].video_url.url).toBe("https://www.youtube.com/watch?v=" + externalId);
     expect(mocks.upsert).toHaveBeenCalledWith("item", "transcript", "Texto literal", "es",
-      expect.objectContaining({ model: "google/gemini-3.5-flash" }));
+      expect.objectContaining({ model: "google/gemini-3.5-flash-lite" }));
   });
 
   it("does not submit private, unlisted or mismatched content, sync jobs or lost claims", async () => {

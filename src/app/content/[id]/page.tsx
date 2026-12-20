@@ -213,7 +213,12 @@ export default async function ContentDetailPage({ params }: PageProps) {
         </div>
       </div>
 
-      <ContentScriptAssociation contentItemId={detail.item.id} contentFormat={detail.item.contentFormat} scripts={scripts} />
+      <ContentScriptAssociation
+        key={JSON.stringify([detail.item.id, detail.item.contentFormat, scripts.find(script => script.linkedToCurrentContentItem)?.id])}
+        contentItemId={detail.item.id}
+        contentFormat={detail.item.contentFormat}
+        scripts={scripts}
+      />
 
       <section className="ds-animate-in ds-delay-1 grid gap-4 xl:grid-cols-2">
         <article className="rounded-lg border border-border bg-card p-5 shadow-float sm:p-6">
