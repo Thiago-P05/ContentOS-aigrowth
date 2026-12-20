@@ -59,6 +59,7 @@ export function toContentItem(row: ContentRow): ContentItem {
     thumbnailUrl: row.thumbnail_url,
     mediaUrl: row.media_url,
     contentFormat: row.content_format ?? null,
+    formatInherited: Boolean(row.content_format && row.content_format === row.inherited_format),
     status: row.status,
     analysisStatus: row.analysis_status,
     analysisInputText: row.analysis_input_text,

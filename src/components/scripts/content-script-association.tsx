@@ -22,10 +22,12 @@ function linkedToContentItem(script: AssociationScript, contentItemId: string) {
 export function ContentScriptAssociation({
   contentItemId,
   contentFormat,
+  formatInherited = false,
   scripts: initialScripts,
 }: {
   contentItemId: string;
   contentFormat?: string | null;
+  formatInherited?: boolean;
   scripts: ContentScriptAssociationOption[];
 }) {
   const [scripts, setScripts] = useState(initialScripts);
@@ -45,6 +47,7 @@ export function ContentScriptAssociation({
   const router = useRouter();
   // Un guion puede estar vinculado a otras piezas: igual es elegible para esta publicación.
   const availableScripts = scripts;
+  const hasScriptFormat = Boolean(linkedScript?.format?.trim());
   const formatSuggestions = collectContentFormatSuggestions(scripts, savedFormat);
   const formatDirty = sanitizeContentFormat(formatDraft) !== sanitizeContentFormat(savedFormat);
 
@@ -189,9 +192,9 @@ export function ContentScriptAssociation({
                 {isSavingFormat ? <LoaderCircle className="size-4 animate-spin" /> : null}
                 Guardar formato
               </Button>
-              {savedFormat || formatDraft ? (
+              {(savedFormat || formatDraft) && (!hasScriptFormat || !formatInherited || formatDirty) ? (
                 <Button type="button" variant="ghost" size="sm" onClick={() => void clearFormat()} disabled={isSavingFormat || isSaving}>
-                  Limpiar
+                  {hasScriptFormat ? "Usar formato del guion" : "Limpiar"}
                 </Button>
               ) : null}
             </div>
@@ -205,7 +208,11 @@ export function ContentScriptAssociation({
                   ? "Cambios sin guardar."
                   : formatNotice === "saved"
                     ? "Formato guardado."
-                    : "Sugerencias de los formatos escritos en Guiones."}
+                    : formatInherited && hasScriptFormat
+                      ? "Heredado del guion. Si lo editás, dejará de sincronizarse."
+                      : savedFormat && !formatInherited
+                        ? "Formato propio. Los cambios del guion no lo reemplazan."
+                        : "Sugerencias de los formatos escritos en Guiones."}
           </p>
           {formatError ? <p id="content-format-error" role="alert" className="text-body-sm text-destructive">{formatError}</p> : null}
         </form>
@@ -220,7 +227,7 @@ export function ContentScriptAssociation({
             <div>
               <p className="font-mono text-label uppercase tracking-caps text-muted-foreground">Guion asociado</p>
               <p className="mt-1 text-body-sm text-muted-foreground">
-                Al vincular un guion con formato, se reemplaza el formato de esta publicación. Podés editarlo después.
+                El formato se sincroniza con el guion salvo que la publicación tenga un formato propio.
               </p>
             </div>
           </div>

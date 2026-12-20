@@ -125,6 +125,7 @@ export interface ContentItem {
   thumbnailUrl: string | null;
   mediaUrl: string | null;
   contentFormat?: string | null;
+  formatInherited?: boolean;
   status: string;
   analysisStatus: AnalysisStatus;
   analysisInputText: string | null;
