@@ -113,6 +113,7 @@ describe("dashboard view projection", () => {
       thumbnailUrl: "https://img.test/1.jpg",
       latestMetrics: { views: 1000, likes: 50, comments: 3 },
       kind: "Reel",
+      kindCriterion: null,
     });
     expect(row).not.toHaveProperty("rawPayload");
     expect(row).not.toHaveProperty("latestInsight");
@@ -128,7 +129,17 @@ describe("dashboard view projection", () => {
       toDashboardContentRow(
         makeItem({ platform: "youtube", rawPayload: {} }),
       ).kind,
-    ).toBe("Video");
+    ).toBe("Short operativo (≤5 min)");
+    expect(
+      toDashboardContentRow(
+        makeItem({ platform: "youtube", durationSeconds: null, rawPayload: { status: { privacyStatus: "public" } } }),
+      ).kind,
+    ).toBe("Duración desconocida");
+    expect(
+      toDashboardContentRow(
+        makeItem({ platform: "youtube", durationSeconds: 301, rawPayload: { status: { privacyStatus: "public" } } }),
+      ).kind,
+    ).toBe("Video (>5 min)");
   });
 
   it("removes the heavy per-item payloads from the serialized dashboard", () => {

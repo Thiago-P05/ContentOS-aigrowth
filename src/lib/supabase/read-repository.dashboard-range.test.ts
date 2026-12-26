@@ -250,6 +250,9 @@ function content(partial: {
   platform: Platform;
   connectionId: string;
   publishedAt: string;
+  status?: string;
+  rawPayload?: Record<string, unknown>;
+  durationSeconds?: number | null;
 }): ContentRow {
   return {
     id: partial.id,
@@ -260,19 +263,19 @@ function content(partial: {
     title: partial.id,
     description: null,
     caption: null,
-    duration_seconds: null,
+    duration_seconds: partial.durationSeconds ?? null,
     permalink: null,
     thumbnail_url: null,
     media_url: null,
     content_format: null,
-    status: "published",
+    status: partial.status ?? "published",
     analysis_status: "pending",
     analysis_input_text: null,
     transcription_status: "not_applicable",
     transcription_model: null,
     transcription_error: null,
     transcription_updated_at: null,
-    raw_payload: {},
+    raw_payload: partial.rawPayload ?? {},
     created_at: partial.publishedAt,
     updated_at: partial.publishedAt,
   };
@@ -284,13 +287,14 @@ function snapshot(partial: {
   platform: Platform;
   capturedAt: string;
   views: number;
+  metrics?: Record<string, number | null>;
 }): SnapshotRow {
   return {
     id: partial.id,
     content_item_id: partial.contentItemId,
     source_platform: partial.platform,
     captured_at: partial.capturedAt,
-    metrics: { views: partial.views, likes: Math.round(partial.views / 10) },
+    metrics: partial.metrics ?? { views: partial.views, likes: Math.round(partial.views / 10) },
     raw_payload: {},
     created_at: partial.capturedAt,
   };
@@ -303,7 +307,11 @@ function daily(partial: {
   insightDate: string;
   views: number;
   likes?: number;
+  comments?: number;
+  reach?: number;
   followerCount?: number;
+  averageViewDurationSeconds?: number | null;
+  rawPayload?: Record<string, unknown>;
 }): PlatformDailyInsightRow {
   return {
     id: partial.id,
@@ -313,10 +321,10 @@ function daily(partial: {
     period: "day",
     views: partial.views,
     impressions: partial.views,
-    reach: partial.views,
+    reach: partial.reach ?? partial.views,
     content_interactions: partial.likes ?? 0,
     likes: partial.likes ?? 0,
-    comments: 0,
+    comments: partial.comments ?? 0,
     shares: 0,
     saves: 0,
     profile_visits: 0,
@@ -324,8 +332,8 @@ function daily(partial: {
     follows: 0,
     follower_count: partial.followerCount ?? 100,
     watch_time_minutes: null,
-    average_view_duration_seconds: null,
-    raw_payload: {},
+    average_view_duration_seconds: partial.averageViewDurationSeconds ?? null,
+    raw_payload: partial.rawPayload ?? {},
     subscribers_gained: null,
     subscribers_lost: null,
     created_at: `${partial.insightDate}T00:00:00.000Z`,
@@ -489,15 +497,15 @@ describe("dashboard range query envelope", () => {
 
   it("covers current, previous period, current month, and previous month", () => {
     expect(buildDashboardQueryEnvelope("last30", null, NOW)).toEqual({
-      start: "2026-01-26",
+      start: "2026-01-24",
       end: "2026-03-26",
     });
     expect(buildDashboardQueryEnvelope("last60", null, NOW)).toEqual({
-      start: "2025-11-27",
+      start: "2025-11-25",
       end: "2026-03-26",
     });
     expect(buildDashboardQueryEnvelope("last90", null, NOW)).toEqual({
-      start: "2025-09-28",
+      start: "2025-09-26",
       end: "2026-03-26",
     });
     expect(buildDashboardQueryEnvelope("month", "2026-03-20", NOW)).toEqual({
@@ -560,17 +568,18 @@ describe("dashboard overview range queries", () => {
     ]);
 
     const catalogCall = catalogCalls()[0];
-    expect(catalogCall?.gte.published_at).toBe("2026-01-26T00:00:00.000Z");
+    expect(catalogCall?.gte.published_at).toBe("2026-01-24T00:00:00.000Z");
     expect(catalogCall?.lte.published_at).toBe("2026-03-27T23:59:59.999Z");
 
     for (const call of dailyDataCalls()) {
-      expect(call.gte.insight_date).toBe("2026-01-26");
+      expect(call.gte.insight_date).toBe("2026-01-24");
       expect(call.lte.insight_date).toBe("2026-03-26");
     }
 
     const commentCall = commentCalls()[0];
-    expect(commentCall?.gte.commented_at).toBe("2026-02-23T00:00:00.000Z");
-    expect(commentCall?.lte.commented_at).toBe("2026-03-24T23:59:59.999Z");
+    expect(commentCall?.gte.commented_at).toBe("2026-01-24T00:00:00.000Z");
+    // Whole comparison envelope + next UTC day for late ART comments.
+    expect(commentCall?.lte.commented_at).toBe("2026-03-27T23:59:59.999Z");
   });
 
   it("keeps TikTok snapshot fallback bounded and accurate", async () => {
@@ -581,16 +590,19 @@ describe("dashboard overview range queries", () => {
     expect(picked.allTimePublishedItems).toBe(1);
     expect(picked.topContentIds).toEqual(["tt-current"]);
     expect(picked.performanceTotals.views).toBe(75);
-    expect(picked.performanceTotals.likes).toBe(3);
+    // Same source for every metric: daily insights (3) + bounded snapshot delta (5).
+    expect(picked.performanceTotals.likes).toBe(8);
     expect(picked.previousPeriodTotals.views).toBeNull();
     expect(picked.previousMonthTotals.views).toBeNull();
     expect(picked.series.filter((point) => point.views > 0)).toEqual([
-      { label: "12/03", views: 145, hasObservedData: true },
-      { label: "15/03", views: 45, hasObservedData: true },
+      // Day bucket keeps only observed daily values (30); the lifetime catalog
+      // snapshot (145) is no longer mixed into the series.
+      { label: "12/03", views: 30, hasObservedData: true },
+      { label: "14/03", views: 45, hasObservedData: true },
     ]);
 
     const catalogCall = catalogCalls()[0];
-    expect(catalogCall?.gte.published_at).toBe("2026-01-26T00:00:00.000Z");
+    expect(catalogCall?.gte.published_at).toBe("2026-01-24T00:00:00.000Z");
     expect(catalogCall?.lte.published_at).toBe("2026-03-27T23:59:59.999Z");
 
     const snapshotCall = snapshotCalls()[0];
@@ -610,7 +622,7 @@ describe("dashboard overview range queries", () => {
     ]);
 
     const unfilteredDaily = dailyDataCalls().find((call) => !call.eq.connection_id);
-    expect(unfilteredDaily?.gte.insight_date).toBe("2026-01-26");
+    expect(unfilteredDaily?.gte.insight_date).toBe("2026-01-24");
     expect(unfilteredDaily?.lte.insight_date).toBe("2026-03-26");
   });
 
@@ -649,7 +661,7 @@ describe("dashboard overview range queries", () => {
       { label: "10/03", views: 200, hasObservedData: true },
       { label: "20/03", views: 50, hasObservedData: true },
     ]);
-    expect(catalogCalls().at(-1)?.gte.published_at).toBe("2025-11-27T00:00:00.000Z");
+    expect(catalogCalls().at(-1)?.gte.published_at).toBe("2025-11-25T00:00:00.000Z");
     expect(catalogCalls().at(-1)?.lte.published_at).toBe("2026-03-27T23:59:59.999Z");
 
     state.calls = [];
@@ -663,7 +675,7 @@ describe("dashboard overview range queries", () => {
       { label: "10/03", views: 200, hasObservedData: true },
       { label: "20/03", views: 50, hasObservedData: true },
     ]);
-    expect(catalogCalls().at(-1)?.gte.published_at).toBe("2025-09-28T00:00:00.000Z");
+    expect(catalogCalls().at(-1)?.gte.published_at).toBe("2025-09-26T00:00:00.000Z");
     expect(catalogCalls().at(-1)?.lte.published_at).toBe("2026-03-27T23:59:59.999Z");
   });
 
@@ -733,5 +745,434 @@ describe("dashboard overview range queries", () => {
     expect(commentCalls()[0]?.gte.commented_at).toBeUndefined();
     expect(state.calls.some((call) => call.table === "content_items" && call.head)).toBe(false);
     expect(state.calls.some((call) => call.table === "content_items" && call.maybeSingle)).toBe(false);
+  });
+
+  it("promedia metricas average del periodo anterior en lugar de sumarlas", async () => {
+    state.daily.push(
+      daily({
+        id: "prev-avg-1",
+        platform: "instagram",
+        connectionId: "ig-1",
+        insightDate: "2026-01-30",
+        views: 10,
+        averageViewDurationSeconds: 100,
+        rawPayload: { ig_reels_avg_watch_time: 1000 },
+      }),
+      daily({
+        id: "prev-avg-2",
+        platform: "instagram",
+        connectionId: "ig-1",
+        insightDate: "2026-02-15",
+        views: 10,
+        averageViewDurationSeconds: 300,
+        rawPayload: { ig_reels_avg_watch_time: 3000 },
+      }),
+    );
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.previousPeriodTotals.views).toBe(120);
+    expect(overview.previousPeriodTotals.averageViewDurationSeconds).toBe(200);
+    expect(overview.previousPeriodTotals.avgWatchTimeMs).toBe(2000);
+    expect(overview.performanceTotals.views).toBe(250);
+  });
+
+  it("usa el ancla efectiva para que el periodo anterior rolling no se solape", async () => {
+    state.daily.push(
+      daily({ id: "prev-outside", platform: "instagram", connectionId: "ig-1", insightDate: "2026-01-23", views: 999 }),
+      daily({ id: "prev-boundary", platform: "instagram", connectionId: "ig-1", insightDate: "2026-02-22", views: 7 }),
+      daily({ id: "current-boundary", platform: "instagram", connectionId: "ig-1", insightDate: "2026-02-23", views: 11 }),
+    );
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.performanceTotals.views).toBe(261);
+    expect(overview.previousPeriodTotals.views).toBe(107);
+  });
+
+  it("no reemplaza un cero observado por totales lifetime del catalogo", async () => {
+    state.connections = [connection("ig-1", "instagram", "thiagoperez.ia")];
+    state.content = [
+      content({
+        id: "ig-zero",
+        platform: "instagram",
+        connectionId: "ig-1",
+        publishedAt: "2026-03-10T12:00:00.000Z",
+      }),
+    ];
+    state.snapshots = [
+      snapshot({
+        id: "ig-zero-snap",
+        contentItemId: "ig-zero",
+        platform: "instagram",
+        capturedAt: "2026-03-11T00:00:00.000Z",
+        views: 50,
+      }),
+    ];
+    state.daily = [
+      daily({
+        id: "ig-zero-day",
+        platform: "instagram",
+        connectionId: "ig-1",
+        insightDate: "2026-03-10",
+        views: 0,
+        likes: 0,
+      }),
+    ];
+    state.comments = [];
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.totals.publishedItems).toBe(1);
+    expect(overview.topContent.map((item) => item.id)).toEqual(["ig-zero"]);
+    expect(overview.performanceTotals.views).toBe(0);
+  });
+
+  it("incluye en el rango contenido publicado la noche ART del ultimo dia", async () => {
+    state.content.push(
+      content({
+        id: "ig-art-end",
+        platform: "instagram",
+        connectionId: "ig-1",
+        publishedAt: "2026-03-25T02:00:00.000Z",
+      }),
+    );
+    state.snapshots.push(
+      snapshot({
+        id: "ig-art-end-snap",
+        contentItemId: "ig-art-end",
+        platform: "instagram",
+        capturedAt: "2026-03-25T03:00:00.000Z",
+        views: 20,
+      }),
+    );
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.topContent.map((item) => item.id)).toContain("ig-art-end");
+  });
+
+  it("incluye deltas de snapshots TikTok en el periodo anterior igual que en el actual", async () => {
+    state.content.push(
+      content({
+        id: "tt-prev",
+        platform: "tiktok",
+        connectionId: "tt-1",
+        publishedAt: "2026-02-01T12:00:00.000Z",
+      }),
+    );
+    state.snapshots.push(
+      snapshot({
+        id: "tt-prev-1",
+        contentItemId: "tt-prev",
+        platform: "tiktok",
+        capturedAt: "2026-02-01T13:00:00.000Z",
+        views: 10,
+      }),
+      snapshot({
+        id: "tt-prev-2",
+        contentItemId: "tt-prev",
+        platform: "tiktok",
+        capturedAt: "2026-02-10T13:00:00.000Z",
+        views: 40,
+      }),
+    );
+
+    const overview = await loadOverview("last30", "tiktok");
+
+    expect(overview.performanceTotals.views).toBe(75);
+    // Previous window includes publication: first snapshot counts from zero (10)
+    // and the next snapshot adds only its delta (30).
+    expect(overview.previousPeriodTotals.views).toBe(40);
+  });
+
+  function tiktokEngagementFixture(current: Record<string, number>, previous?: Record<string, number>) {
+    state.content = [
+      content({ id: "tt-eng", platform: "tiktok", connectionId: "tt-1", publishedAt: "2026-02-01T12:00:00.000Z" }),
+    ];
+    state.daily = [];
+    state.comments = [];
+    const tiktokSnapshot = (id: string, capturedAt: string, metrics: Record<string, number>) => ({
+      ...snapshot({ id, contentItemId: "tt-eng", platform: "tiktok", capturedAt, views: 0 }),
+      metrics,
+    });
+    state.snapshots = [
+      ...(previous ? [tiktokSnapshot("tt-eng-base", "2026-02-20T13:00:00.000Z", previous)] : []),
+      tiktokSnapshot("tt-eng-now", "2026-03-15T13:00:00.000Z", current),
+    ];
+  }
+
+  it("calcula el engagement de TikTok solo con los deltas del periodo", async () => {
+    tiktokEngagementFixture(
+      { views: 1100, likes: 530, comments: 12, shares: 3 },
+      { views: 1000, likes: 500, comments: 10, shares: 3 },
+    );
+
+    const overview = await loadOverview("last30", "tiktok");
+
+    // (30 likes + 2 comentarios + 0 shares) / 100 vistas del periodo.
+    expect(overview.performanceTotals.engagementRate).toBeCloseTo(32);
+    expect(overview.performanceTotals.contentInteractions).toBe(32);
+    const observed = overview.performanceSeries.filter((point) => point.observedMetrics.includes("engagementRate"));
+    expect(observed.map((point) => point.metrics.engagementRate)).toEqual([expect.closeTo(32)]);
+  });
+
+  it("deja el engagement de TikTok en null cuando no hay baseline, sin usar acumulados", async () => {
+    tiktokEngagementFixture({ views: 1100, likes: 530, comments: 12, shares: 3 });
+
+    const overview = await loadOverview("last30", "tiktok");
+
+    expect(overview.performanceTotals.engagementRate).toBeNull();
+    expect(overview.performanceTotals.contentInteractions).toBeNull();
+    expect(overview.monthPerformanceTotals.engagementRate).toBeNull();
+    expect(overview.previousPeriodTotals.engagementRate).toBeNull();
+    expect(overview.totals.avgEngagementRate).toBeNull();
+  });
+
+  it("no convierte en 0 un engagement de TikTok sin interacciones conocidas", async () => {
+    tiktokEngagementFixture({ views: 1100 }, { views: 1000 });
+
+    const overview = await loadOverview("last30", "tiktok");
+
+    expect(overview.performanceTotals.engagementRate).toBeNull();
+    expect(overview.performanceTotals.contentInteractions).toBeNull();
+  });
+
+  it("excluye YouTube privados, no listados, desconocidos y excluidos del dashboard", async () => {
+    state.connections = [connection("yt-1", "youtube", "creator")];
+    const ytContent = [
+      { id: "yt-public", rawPayload: { status: { privacyStatus: "public" } }, status: "published" },
+      { id: "yt-private", rawPayload: { status: { privacyStatus: "private" } }, status: "published" },
+      { id: "yt-unlisted", rawPayload: { status: { privacyStatus: "unlisted" } }, status: "published" },
+      { id: "yt-unknown", rawPayload: {}, status: "published" },
+      { id: "yt-excluded", rawPayload: { status: { privacyStatus: "public" } }, status: "excluded" },
+    ];
+    state.content = ytContent.map((item) =>
+      content({
+        id: item.id,
+        platform: "youtube",
+        connectionId: "yt-1",
+        publishedAt: "2026-03-10T12:00:00.000Z",
+        status: item.status,
+        rawPayload: item.rawPayload,
+      }),
+    );
+    state.snapshots = ytContent.map((item, index) =>
+      snapshot({
+        id: `${item.id}-snap`,
+        contentItemId: item.id,
+        platform: "youtube",
+        capturedAt: "2026-03-11T00:00:00.000Z",
+        views: 100 - index,
+      }),
+    );
+    state.daily = [];
+    state.comments = [];
+
+    const overview = await loadOverview("last30", "youtube");
+
+    expect(overview.topContent.map((item) => item.id)).toEqual(["yt-public"]);
+    expect(overview.totals.publishedItems).toBe(1);
+  });
+
+  it("series y totales usan solo la fuente diaria observada, sin catálogo lifetime ni ceros pisados", async () => {
+    state.connections = [connection("ig-1", "instagram", "thiagoperez.ia")];
+    state.content = [
+      content({
+        id: "ig-current-item",
+        platform: "instagram",
+        connectionId: "ig-1",
+        publishedAt: "2026-03-10T12:00:00.000Z",
+      }),
+      content({
+        id: "ig-prev-item",
+        platform: "instagram",
+        connectionId: "ig-1",
+        publishedAt: "2026-02-10T12:00:00.000Z",
+      }),
+    ];
+    state.snapshots = [
+      snapshot({
+        id: "snap-current",
+        contentItemId: "ig-current-item",
+        platform: "instagram",
+        capturedAt: "2026-03-11T00:00:00.000Z",
+        views: 100,
+        metrics: { views: 100, likes: 10, comments: 55 },
+      }),
+      snapshot({
+        id: "snap-prev",
+        contentItemId: "ig-prev-item",
+        platform: "instagram",
+        capturedAt: "2026-02-11T00:00:00.000Z",
+        views: 100,
+        metrics: { views: 100, likes: 10, comments: 55 },
+      }),
+    ];
+    state.daily = [
+      daily({ id: "cur-day1", platform: "instagram", connectionId: "ig-1", insightDate: "2026-03-10", views: 30, likes: 3, comments: 30 }),
+      daily({ id: "cur-zero", platform: "instagram", connectionId: "ig-1", insightDate: "2026-03-11", views: 0, likes: 0, comments: 0 }),
+      daily({ id: "prev-day1", platform: "instagram", connectionId: "ig-1", insightDate: "2026-02-10", views: 30, likes: 3, comments: 30 }),
+    ];
+    state.comments = [];
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.performanceTotals.views).toBe(30);
+    expect(overview.performanceTotals.comments).toBe(30);
+    expect(overview.previousPeriodTotals.views).toBe(30);
+    expect(overview.previousPeriodTotals.comments).toBe(30);
+
+    const march10 = overview.performanceSeries.find((point) => point.bucketStart.startsWith("2026-03-10"));
+    const march11 = overview.performanceSeries.find((point) => point.bucketStart.startsWith("2026-03-11"));
+    expect(march10?.metrics.views).toBe(30);
+    expect(march10?.metrics.comments).toBe(30);
+    expect(march11?.metrics.views).toBe(0);
+    expect(march11?.metrics.comments).toBe(0);
+    expect(march11?.observedMetrics).toEqual(expect.arrayContaining(["views", "comments"]));
+    expect(Math.max(...overview.performanceSeries.map((point) => point.metrics.views))).toBe(30);
+  });
+
+  it("preserva reach 0 observado sin caer al fallback de raw_payload", async () => {
+    state.connections = [connection("ig-1", "instagram", "thiagoperez.ia")];
+    state.content = [];
+    state.snapshots = [];
+    state.comments = [];
+    state.daily = [
+      daily({
+        id: "zero-reach",
+        platform: "instagram",
+        connectionId: "ig-1",
+        insightDate: "2026-03-10",
+        views: 10,
+        reach: 0,
+        rawPayload: { reach: 999 },
+      }),
+    ];
+
+    const overview = await loadOverview("last30", "instagram");
+    const point = overview.performanceSeries.find((entry) => entry.bucketStart.startsWith("2026-03-10"));
+
+    expect(overview.performanceTotals.reach).toBe(0);
+    expect(point?.metrics.reach).toBe(0);
+  });
+
+  it("suma el último gauge followerCount por conexión y retiene cuentas asincrónicas", async () => {
+    state.connections = [
+      connection("tt-1", "tiktok", "creator.one"),
+      connection("tt-2", "tiktok", "creator.two"),
+    ];
+    state.content = [];
+    state.snapshots = [];
+    state.comments = [];
+    state.daily = [
+      daily({ id: "prev-tt1-old", platform: "tiktok", connectionId: "tt-1", insightDate: "2026-01-30", views: 0, followerCount: 80 }),
+      daily({ id: "prev-tt1-new", platform: "tiktok", connectionId: "tt-1", insightDate: "2026-02-15", views: 0, followerCount: 90 }),
+      daily({ id: "prev-tt2-old", platform: "tiktok", connectionId: "tt-2", insightDate: "2026-01-30", views: 0, followerCount: 60 }),
+      daily({ id: "prev-tt2-new", platform: "tiktok", connectionId: "tt-2", insightDate: "2026-02-15", views: 0, followerCount: 70 }),
+      daily({ id: "cur-tt1-old", platform: "tiktok", connectionId: "tt-1", insightDate: "2026-03-10", views: 0, followerCount: 100 }),
+      daily({ id: "cur-tt2-only", platform: "tiktok", connectionId: "tt-2", insightDate: "2026-03-10", views: 0, followerCount: 80 }),
+      // tt-2 did not sync on the latest day; its last gauge must still count.
+      daily({ id: "cur-tt1-new", platform: "tiktok", connectionId: "tt-1", insightDate: "2026-03-20", views: 0, followerCount: 110 }),
+    ];
+
+    const overview = await loadOverview("last30", "tiktok", "all");
+
+    expect(overview.performanceTotals.followerCount).toBe(190);
+    expect(overview.previousPeriodTotals.followerCount).toBe(160);
+  });
+
+  it("no presenta el delta de followers de Instagram como stock followerCount", async () => {
+    state.connections = [connection("ig-1", "instagram", "thiagoperez.ia")];
+    state.content = [];
+    state.snapshots = [];
+    state.comments = [];
+    state.daily = [
+      daily({ id: "ig-day1", platform: "instagram", connectionId: "ig-1", insightDate: "2026-03-10", views: 10, followerCount: 25 }),
+      daily({ id: "ig-day2", platform: "instagram", connectionId: "ig-1", insightDate: "2026-03-11", views: 10, followerCount: 5 }),
+    ];
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.performanceTotals.followerCount).toBeNull();
+    expect(overview.performanceTotals.follows).toBe(30);
+    const day = overview.performanceSeries.find((point) => point.bucketStart.startsWith("2026-03-10"));
+    expect(day?.observedMetrics).not.toContain("followerCount");
+  });
+
+  it("atribuye comentarios de la noche ART del ultimo dia al dia del dashboard", async () => {
+    state.comments.push(
+      comment({
+        id: "c-late-art",
+        platform: "instagram",
+        connectionId: "ig-1",
+        contentItemId: "ig-current",
+        commentedAt: "2026-03-25T02:00:00.000Z",
+      }),
+    );
+
+    const overview = await loadOverview("last30", "instagram");
+    const lastDay = overview.performanceSeries.find((point) => point.bucketStart.startsWith("2026-03-24"));
+
+    expect(overview.performanceTotals.comments).toBe(2);
+    expect(overview.recentComments.map((item) => item.id)).toContain("c-late-art");
+    expect(lastDay?.metrics.comments).toBe(1);
+    expect(lastDay?.observedMetrics).toContain("comments");
+  });
+
+  it("usa la misma fuente de comentarios para periodo actual y anterior", async () => {
+    state.daily = [];
+    state.comments = [
+      comment({
+        id: "c-current-ig",
+        platform: "instagram",
+        connectionId: "ig-1",
+        contentItemId: "ig-current",
+        commentedAt: "2026-03-10T15:00:00.000Z",
+      }),
+      comment({
+        id: "c-prev-ig",
+        platform: "instagram",
+        connectionId: "ig-1",
+        contentItemId: "ig-prev-month",
+        commentedAt: "2026-02-10T15:00:00.000Z",
+      }),
+    ];
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.performanceTotals.comments).toBe(1);
+    expect(overview.previousPeriodTotals.comments).toBe(1);
+    expect(overview.recentComments.map((item) => item.id)).toEqual(["c-current-ig"]);
+  });
+
+  it("no inventa comparacion con fallback lifetime si falta cobertura diaria del periodo anterior", async () => {
+    state.connections = [connection("ig-1", "instagram", "thiagoperez.ia")];
+    state.content = [
+      content({
+        id: "prev-only-catalog",
+        platform: "instagram",
+        connectionId: "ig-1",
+        publishedAt: "2026-01-25T12:00:00.000Z",
+      }),
+    ];
+    state.snapshots = [
+      snapshot({
+        id: "prev-only-catalog-snap",
+        contentItemId: "prev-only-catalog",
+        platform: "instagram",
+        capturedAt: "2026-01-26T12:00:00.000Z",
+        views: 999,
+        metrics: { views: 999, likes: 99, comments: 88 },
+      }),
+    ];
+    state.daily = [];
+    state.comments = [];
+
+    const overview = await loadOverview("last30", "instagram");
+
+    expect(overview.previousPeriodTotals.views).toBeNull();
+    expect(overview.previousPeriodTotals.comments).toBeNull();
+    expect(overview.previousMonthTotals.views).toBeNull();
   });
 });

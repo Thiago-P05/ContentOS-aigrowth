@@ -8,6 +8,13 @@ type BucketType = "day" | "week" | "month";
 const DAILY_METRIC_KEYS: DashboardTrendMetricKey[] = ["views", "comments", "likes", "shares", "saves", "reach", "contentInteractions", "profileVisits", "linkClicks", "follows", "watchTimeMinutes", "subscribersGained", "subscribersLost", "avgWatchTimeMs", "skipRate", "followerCount", "averageViewDurationSeconds"];
 const SUM_METRICS = sumMetricsOf(DAILY_METRIC_KEYS);
 const AVG_METRICS = averageMetricsOf(DAILY_METRIC_KEYS);
+// Per-view durations/rates must be weighted by the same population (views),
+// not averaged per day/connection unweighted.
+const VIEW_WEIGHTED_AVG_METRICS = new Set<DashboardTrendMetricKey>([
+  "averageViewDurationSeconds",
+  "avgWatchTimeMs",
+  "skipRate",
+]);
 const METRIC_ORDER: DashboardTrendMetricKey[] = [...SUM_METRICS, ...AVG_METRICS];
 const MONTH_NAMES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const INSTAGRAM_CONSOLIDATION_DELAY_MS = 48 * 60 * 60 * 1000;
@@ -135,7 +142,25 @@ export function buildDashboardPerformanceFromDailyInsights(rows: DailyPerformanc
     }
     for (const metric of AVG_METRICS) {
       const value = row.metrics[metric];
-      if (typeof value === "number" && Number.isFinite(value)) { accumulator.sums[metric] += value; accumulator.counts[metric] += 1; accumulator.observedMetrics.add(metric); }
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      if (VIEW_WEIGHTED_AVG_METRICS.has(metric)) {
+        const rowViews = row.metrics.views;
+        if (
+          typeof rowViews !== "number" ||
+          !Number.isFinite(rowViews) ||
+          rowViews <= 0
+        ) {
+          // Zero/no views means zero weight: never invent weight=1.
+          continue;
+        }
+        accumulator.sums[metric] += value * rowViews;
+        accumulator.counts[metric] += rowViews;
+        accumulator.observedMetrics.add(metric);
+        continue;
+      }
+      accumulator.sums[metric] += value;
+      accumulator.counts[metric] += 1;
+      accumulator.observedMetrics.add(metric);
     }
   }
   const series: BucketPoint[] = buckets.map((bucket, index) => {

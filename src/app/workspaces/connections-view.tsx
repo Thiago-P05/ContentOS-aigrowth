@@ -51,7 +51,7 @@ function AccountRow({
   const label = connectionLabel(connection);
   const handle = connectionHandle(connection);
   const isActive = connection.status === "active";
-  const reconnectHref = buildOAuthStartHref(connection.platform, workspaceId);
+  const reconnectHref = providerAvailable ? buildOAuthStartHref(connection.platform, workspaceId) : null;
 
   return (
     <li
@@ -64,24 +64,28 @@ function AccountRow({
         {handle ? <span className="truncate text-xs text-muted-foreground">{handle}</span> : null}
       </div>
       <Badge variant={isActive ? "secondary" : "outline"}>{isActive ? "Conectada" : "Desconectada"}</Badge>
-      {isActive ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`Desconectar ${label} de ${provider}`}
-          onClick={(event) => onDisconnect(connection, event.currentTarget)}
-        >
-          Desconectar
-        </Button>
-      ) : providerAvailable && reconnectHref ? (
-        // A real navigation to the provider: a plain <a>, never next/link (it would prefetch) or fetch.
-        <Button asChild variant="outline" size="sm">
-          <a href={reconnectHref} aria-label={`Reconectar ${label} de ${provider}`}>Reconectar</a>
-        </Button>
-      ) : (
-        <span className="text-xs text-muted-foreground">Reconectar no disponible</span>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {reconnectHref ? (
+          // Reconnecting starts OAuth directly on the provider: a plain <a>, never next/link
+          // (it would prefetch) or fetch, and it never disconnects the existing account first.
+          <Button asChild variant="outline" size="sm">
+            <a href={reconnectHref} aria-label={`Reconectar cuenta ${label} de ${provider}`}>Reconectar cuenta</a>
+          </Button>
+        ) : !isActive ? (
+          <span className="text-xs text-muted-foreground">Reconectar no disponible</span>
+        ) : null}
+        {isActive ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={`Desconectar ${label} de ${provider}`}
+            onClick={(event) => onDisconnect(connection, event.currentTarget)}
+          >
+            Desconectar
+          </Button>
+        ) : null}
+      </div>
     </li>
   );
 }

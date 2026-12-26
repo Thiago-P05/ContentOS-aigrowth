@@ -1,4 +1,4 @@
-﻿import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { normalizeRedirectPath } from "@/lib/auth";
 import { createProxySupabaseClient } from "@/lib/supabase/server";
 import { isLegacyUserAllowed } from "@/lib/legacy-allowlist";
@@ -178,5 +178,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Workflow's internal routes are delivered by its queue, not by a browser session.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.well-known/workflow/).*)"],
 };

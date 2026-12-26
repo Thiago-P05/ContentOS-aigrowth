@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ getContentDetail: vi.fn(), catalog: vi.fn(), transcripts: vi.fn() }));
 vi.mock("@/lib/supabase/queries", () => ({ fetchContentLibraryTranscriptIds: mocks.transcripts }));
 vi.mock("@/lib/supabase/repository", () => ({ getContentDetail: mocks.getContentDetail, listContentCatalog: mocks.catalog }));
-import { getMcpThumbnail, toSafeContent, searchMcpContent } from "@/lib/mcp/content";
+import { getMcpContentDetail, getMcpThumbnail, getMcpTranscript, toSafeContent, searchMcpContent } from "@/lib/mcp/content";
 import type { ContentListItem } from "@/lib/types";
 
 function content(): ContentListItem {
@@ -82,6 +82,27 @@ describe("MCP safe content DTO", () => {
         subscribersGained: 18,
       },
     });
+  });
+});
+
+describe("MCP hidden YouTube detail", () => {
+  it.each(["private", "unlisted", "unknown"])("oculta detalle y transcript cuando la privacidad es %s", async (privacy) => {
+    const rawPayload = privacy === "unknown" ? {} : { status: { privacyStatus: privacy } };
+    mocks.getContentDetail.mockResolvedValue({
+      item: {
+        platform: "youtube",
+        status: "published",
+        connectionId: null,
+        rawPayload,
+        snapshots: [],
+        textAssets: [],
+        insight: null,
+      },
+    });
+
+    await expect(getMcpContentDetail("content-1")).rejects.toThrow("No se encontro el contenido solicitado.");
+    await expect(getMcpTranscript({ contentId: "content-1", offset: 0, limit: 100 }))
+      .rejects.toThrow("No se encontro el contenido solicitado.");
   });
 });
 

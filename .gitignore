@@ -72,3 +72,4 @@ certificates/
 
 # rebrand artifacts
 .artifacts/
+/.swc

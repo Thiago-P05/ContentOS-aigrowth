@@ -2,19 +2,20 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as brief } from "./[id]/brief/route";
 import { POST as disconnect } from "./[id]/disconnect/route";
 
-const mocks = vi.hoisted(() => ({ secure: vi.fn(), brief: vi.fn(), credentials: vi.fn(), disconnect: vi.fn() }));
+const mocks = vi.hoisted(() => ({ secure: vi.fn(), brief: vi.fn(), list: vi.fn(), credentials: vi.fn(), disconnect: vi.fn() }));
 vi.mock("@/lib/request-security", () => ({ enforceApiRouteSecurity: mocks.secure, logRouteError: vi.fn() }));
 vi.mock("@/lib/supabase/repository", () => ({
   upsertPlatformConnectionBrief: mocks.brief,
+  listPlatformConnections: mocks.list,
   getPlatformConnectionCredentials: mocks.credentials,
   disconnectPlatformConnection: mocks.disconnect,
-  deletePlatformConnectionAndData: vi.fn(),
 }));
 vi.mock("@/lib/oauth", () => ({ revokeTikTokToken: vi.fn(), revokeYouTubeToken: vi.fn() }));
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("APP_URL", "https://app.example.com");
   mocks.secure.mockResolvedValue(undefined);
+  mocks.list.mockResolvedValue([]);
   mocks.credentials.mockResolvedValue(null);
 });
 afterEach(() => vi.unstubAllEnvs());

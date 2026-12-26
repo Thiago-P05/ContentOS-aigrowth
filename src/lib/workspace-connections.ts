@@ -50,6 +50,12 @@ export async function listWorkspaceConnections(workspaceId: string) {
   };
 }
 
+/**
+ * Persists a workspace OAuth grant by (workspace, platform, external account id).
+ * Reconnecting an existing account updates that row in place through the upsert
+ * RPC, preserving its historical id and related data; it never disconnects or
+ * deletes the previous connection first.
+ */
 export async function saveWorkspaceConnection(workspaceId: string, expectedUserId: string, connection: Connection, app: Pick<WorkspaceOAuthApp, "source" | "fingerprint">) {
   const scope = await ownedWorkspace(workspaceId, expectedUserId);
   const admin = getSupabaseAdmin() as unknown as SupabaseClient;

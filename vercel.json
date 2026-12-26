@@ -1,4 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "fluid": true
+  "fluid": true,
+  "crons": [
+    {
+      "path": "/api/sync/cron",
+      "schedule": "0 9 * * *"
+    }
+  ]
 }

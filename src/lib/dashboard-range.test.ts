@@ -5,6 +5,8 @@ import {
   getDashboardPreviousAnchor,
   getDashboardRangeBounds,
   normalizeDashboardRange,
+  toDashboardDateKey,
+  toDashboardDateOnly,
 } from "@/lib/dashboard-range";
 
 describe("dashboard range helpers", () => {
@@ -70,5 +72,24 @@ describe("dashboard range helpers", () => {
     const last90 = getDashboardRangeBounds("last90", null, now);
     expect(last90.start?.toISOString().slice(0, 10)).toBe("2025-12-25");
     expect(last90.end?.toISOString().slice(0, 10)).toBe("2026-03-24");
+  });
+
+  it("clampa anclas anteriores de mes, trimestre y anio sin desbordar de periodo", () => {
+    const now = new Date("2026-03-31T15:00:00.000Z");
+
+    expect(getDashboardPreviousAnchor("month", "2026-03-31", now)).toBe("2026-02-28");
+    expect(getDashboardPreviousAnchor("month", "2026-03-30", now)).toBe("2026-02-28");
+    expect(getDashboardPreviousAnchor("quarter", "2026-05-31", now)).toBe("2026-02-28");
+    expect(getDashboardPreviousAnchor("year", "2024-02-29", now)).toBe("2023-02-28");
+
+    const february = getDashboardRangeBounds("month", "2026-02-28", now);
+    expect(february.start?.toISOString().slice(0, 10)).toBe("2026-02-01");
+    expect(february.end?.toISOString().slice(0, 10)).toBe("2026-02-28");
+  });
+
+  it("convierte instantes a la fecha calendario de America/Buenos_Aires", () => {
+    expect(toDashboardDateKey("2026-03-25T02:00:00.000Z")).toBe("2026-03-24");
+    expect(toDashboardDateKey("2026-03-25T03:00:00.000Z")).toBe("2026-03-25");
+    expect(toDashboardDateOnly("2026-03-25T02:00:00.000Z").toISOString().slice(0, 10)).toBe("2026-03-24");
   });
 });

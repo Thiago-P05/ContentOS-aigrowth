@@ -98,6 +98,141 @@ export function getContentKind(
   }
 }
 
+export const YOUTUBE_OPERATIONAL_SHORT_MAX_SECONDS = 300;
+export const YOUTUBE_DURATION_CRITERION =
+  "Criterio operativo por duración: hasta 5 min se muestra como Short y más de 5 min como Video. No es la clasificación oficial de YouTube.";
+export const YOUTUBE_CHANNEL_TOTALS_NOTE =
+  "Las métricas diarias de YouTube cuentan solo videos públicos (sin privados y no listados); los suscriptores ganados y perdidos son totales del canal. Los días guardados antes se corrigen en la siguiente sincronización.";
+export type YouTubeDurationCategory = "short" | "video" | "unknown";
+
+function parseIsoDurationSeconds(value: unknown): number | null {
+  if (typeof value !== "string" || !value) {
+    return null;
+  }
+
+  const match = value.match(
+    /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/,
+  );
+  if (!match) {
+    return null;
+  }
+
+  const [, days, hours, minutes, seconds] = match;
+  const total =
+    Number(days ?? 0) * 86400 +
+    Number(hours ?? 0) * 3600 +
+    Number(minutes ?? 0) * 60 +
+    Math.round(Number(seconds ?? 0));
+
+  return Number.isFinite(total) ? total : null;
+}
+
+export function getContentDurationSeconds(item: {
+  durationSeconds?: number | null;
+  rawPayload: Record<string, unknown>;
+}) {
+  if (typeof item.durationSeconds === "number" && Number.isFinite(item.durationSeconds)) {
+    return item.durationSeconds;
+  }
+
+  const contentDetails = asRecord(item.rawPayload.contentDetails);
+  return parseIsoDurationSeconds(contentDetails?.duration);
+}
+
+export function getYouTubePrivacyStatus(rawPayload: Record<string, unknown>) {
+  const status = asRecord(rawPayload.status);
+  const privacy =
+    asString(status?.privacyStatus) ?? asString(rawPayload.privacyStatus);
+  const normalized = privacy?.trim().toLowerCase();
+  return normalized || null;
+}
+
+export function isYouTubeVideoPublic(rawPayload: Record<string, unknown>) {
+  return getYouTubePrivacyStatus(rawPayload) === "public";
+}
+
+/** YouTube private/unlisted videos (or rows hidden by sync) stay in storage but not in dashboards/catalogs. */
+export function isContentItemHiddenFromCatalog(item: {
+  platform: Platform;
+  rawPayload: Record<string, unknown>;
+  status?: string | null;
+}) {
+  if (item.platform !== "youtube") {
+    return false;
+  }
+
+  if (item.status === "excluded") {
+    return true;
+  }
+
+  // Fail closed: only explicitly public YouTube videos are surfaced.
+  // Private, unlisted and unknown/missing privacy stay out of dashboard/catalog.
+  return getYouTubePrivacyStatus(item.rawPayload) !== "public";
+}
+
+/** Operational duration bucket. Never claims YouTube's official Shorts classification. */
+export function getYouTubeDurationCategory(
+  durationSeconds: number | null | undefined,
+): YouTubeDurationCategory {
+  if (
+    typeof durationSeconds !== "number" ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
+    return "unknown";
+  }
+
+  return durationSeconds <= YOUTUBE_OPERATIONAL_SHORT_MAX_SECONDS ? "short" : "video";
+}
+
+export function getContentDurationCategory(item: {
+  durationSeconds?: number | null;
+  rawPayload: Record<string, unknown>;
+}) {
+  return getYouTubeDurationCategory(getContentDurationSeconds(item));
+}
+
+export function getYouTubeDurationCategoryLabel(category: YouTubeDurationCategory) {
+  switch (category) {
+    case "short":
+      return "Short operativo (≤5 min)";
+    case "video":
+      return "Video (>5 min)";
+    default:
+      return "Duración desconocida";
+  }
+}
+
+export function getContentKindLabel(item: {
+  platform: Platform;
+  rawPayload: Record<string, unknown>;
+  durationSeconds?: number | null;
+}) {
+  if (item.platform === "youtube") {
+    return getYouTubeDurationCategoryLabel(getContentDurationCategory(item));
+  }
+
+  return getContentKind(item.platform, item.rawPayload);
+}
+
+export function getContentKindCriterion(item: { platform: Platform }) {
+  return item.platform === "youtube" ? YOUTUBE_DURATION_CRITERION : null;
+}
+
+type TranscriptEligibilityItem = Pick<
+  ContentItem,
+  "platform" | "mediaUrl" | "rawPayload"
+> &
+  Partial<Pick<ContentItem, "status" | "durationSeconds" | "permalink" | "externalId">>;
+
+export function getTranscriptionMediaUrl(item: {
+  mediaUrl?: string | null;
+}) {
+  // Only direct media URLs supplied by an authorized integration are usable.
+  // A YouTube watch/permalink URL is an HTML page, not a media file.
+  return item.mediaUrl || null;
+}
+
 export function isInstagramReelEligibleForTranscript(
   item: Pick<ContentItem, "platform" | "mediaUrl" | "rawPayload">,
 ) {
@@ -112,9 +247,8 @@ export function isInstagramReelEligibleForTranscript(
   return getContentKind(item.platform, item.rawPayload) === "Reel";
 }
 
-export function isVideoEligibleForTranscript(
-  item: Pick<ContentItem, "platform" | "mediaUrl" | "rawPayload"> & Partial<Pick<ContentItem, "permalink">>,
-) {
+export function isVideoEligibleForTranscript(item: TranscriptEligibilityItem) {
+  if (item.status === "excluded") return false;
   const kind = getContentKind(item.platform, item.rawPayload);
   if (kind !== "Reel" && kind !== "Video") return false;
   if (item.mediaUrl) return true;
@@ -122,9 +256,51 @@ export function isVideoEligibleForTranscript(
   return Boolean(item.permalink || item.rawPayload.id || item.rawPayload.share_url || item.rawPayload.embed_link);
 }
 
+/**
+ * Automatic transcription only pays for visible YouTube videos (explicitly
+ * public, not excluded) with known duration. Manual transcription may still
+ * resolve other public sources.
+ */
+export function isAutomaticTranscriptionEligible(item: TranscriptEligibilityItem) {
+  if (!isVideoEligibleForTranscript(item)) {
+    return false;
+  }
+
+  if (item.platform !== "youtube") {
+    return true;
+  }
+
+  if (
+    isContentItemHiddenFromCatalog({
+      platform: item.platform,
+      rawPayload: item.rawPayload,
+      status: item.status,
+    })
+  ) {
+    return false;
+  }
+
+  return (
+    getContentDurationCategory({
+      durationSeconds: item.durationSeconds,
+      rawPayload: item.rawPayload,
+    }) !== "unknown"
+  );
+}
+
 export function isContentEligibleForAIBackfill(
-  item: Pick<ContentItem, "platform" | "rawPayload">,
+  item: Pick<ContentItem, "platform" | "rawPayload"> & Partial<Pick<ContentItem, "status">>,
 ) {
+  if (
+    isContentItemHiddenFromCatalog({
+      platform: item.platform,
+      rawPayload: item.rawPayload,
+      status: item.status,
+    })
+  ) {
+    return false;
+  }
+
   const kind = getContentKind(item.platform, item.rawPayload);
   return kind === "Reel" || kind === "Video" || kind === "Carrusel";
 }

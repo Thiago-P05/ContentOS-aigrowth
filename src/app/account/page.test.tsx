@@ -234,6 +234,85 @@ it("offers caption reconnection only for active channels missing the grant", asy
   expect(text(current)).not.toContain(hint);
 });
 
+describe("account page reconnect action", () => {
+  it("offers Reconectar cuenta for active and disconnected accounts, and hides Desconectar on disconnected ones", async () => {
+    stubOAuthEnv(["instagram", "youtube"]);
+    const html = await renderPage([
+      connection("instagram", IG_READ, { id: "ig-active", accountUsername: "activa" }),
+      connection("instagram", IG_READ, { id: "ig-off", status: "disconnected", accountUsername: "vieja" }),
+      connection("youtube", ["https://www.googleapis.com/auth/youtube.readonly"], { id: "yt-active", accountUsername: "canal" }),
+    ]);
+
+    expect(text(html).match(/Reconectar cuenta/g)).toHaveLength(3);
+    expect(html).toContain('aria-label="Reconectar cuenta activa de Instagram"');
+    expect(html).toContain('aria-label="Reconectar cuenta vieja de Instagram"');
+    expect(html).toContain('aria-label="Reconectar cuenta canal de YouTube"');
+    expect(html).toContain('href="/api/oauth/instagram/start"');
+    expect(html).toContain('href="/api/oauth/youtube/start"');
+    expect(html.match(/href="\/api\/oauth\/instagram\/start"/g)).toHaveLength(3);
+    // The third YouTube link is the existing captions reconnect notice of the active account.
+    expect(html.match(/href="\/api\/oauth\/youtube\/start"/g)).toHaveLength(3);
+
+    // Reconnecting only navigates to OAuth; disconnecting stays a separate form action only for active accounts.
+    for (const account of ["ig-active", "yt-active"]) {
+      expect(html).toContain(`action="/api/account/connections/${account}/disconnect"`);
+    }
+    expect(html).not.toContain('action="/api/account/connections/ig-off/disconnect"');
+    expect(html).not.toContain("data-prefetch");
+  });
+
+  it("uses purpose=publishing on reconnect only for Instagram/TikTok accounts that already have the publishing scope", async () => {
+    stubOAuthEnv(["instagram", "tiktok", "youtube"]);
+    const html = await renderPage([
+      connection("instagram", IG_PUBLISH, { id: "ig-pub", accountUsername: "igpub" }),
+      connection("instagram", IG_READ, { id: "ig-read", accountUsername: "igread" }),
+      connection("tiktok", TT_UPLOAD, { id: "tt-pub", accountUsername: "ttpub" }),
+      connection("tiktok", TT_READ, { id: "tt-read", accountUsername: "ttread" }),
+      connection("youtube", ["https://www.googleapis.com/auth/youtube.readonly"], { id: "yt-read", accountUsername: "ytread" }),
+    ]);
+    const blocks = html.split("<details").slice(1).map((block) => block.slice(0, block.indexOf("</details>")));
+
+    expect(blocks).toHaveLength(5);
+    expect(blocks[0]).toContain('href="/api/oauth/instagram/start?purpose=publishing"');
+    expect(blocks[0]).not.toContain('href="/api/oauth/instagram/start"');
+    expect(blocks[1]).toContain('href="/api/oauth/instagram/start"');
+    expect(blocks[1]).not.toContain("purpose=publishing");
+    expect(blocks[2]).toContain('href="/api/oauth/tiktok/start?purpose=publishing"');
+    expect(blocks[2]).not.toContain('href="/api/oauth/tiktok/start"');
+    expect(blocks[3]).toContain('href="/api/oauth/tiktok/start"');
+    expect(blocks[3]).not.toContain("purpose=publishing");
+    expect(blocks[4]).toContain('href="/api/oauth/youtube/start"');
+    expect(blocks[4]).not.toContain("purpose=publishing");
+  });
+
+  it("keeps purpose=publishing when reconnecting a disconnected account that retained its publishing scope", async () => {
+    stubOAuthEnv(["tiktok"]);
+    const html = await renderPage([
+      connection("tiktok", TT_UPLOAD, { id: "tt-off", status: "disconnected", accountUsername: "vieja" }),
+    ]);
+    const block = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+
+    expect(block).toContain('href="/api/oauth/tiktok/start?purpose=publishing"');
+    expect(block).not.toContain('href="/api/oauth/tiktok/start"');
+    expect(block).toContain("Reconectar cuenta");
+    expect(block).not.toContain("Desconectar");
+    expect(html).not.toContain('action="/api/account/connections/tt-off/disconnect"');
+  });
+
+  it("hides reconnect when the provider is not configured, keeping the separate disconnect action for active accounts", async () => {
+    stubOAuthEnv([]);
+    const html = await renderPage([
+      connection("instagram", IG_READ, { id: "ig-active" }),
+      connection("instagram", IG_READ, { id: "ig-off", status: "disconnected" }),
+    ]);
+
+    expect(html).not.toContain("/api/oauth/instagram/start");
+    expect(html).not.toContain("Reconectar cuenta");
+    expect(html).toContain('action="/api/account/connections/ig-active/disconnect"');
+    expect(html).not.toContain('action="/api/account/connections/ig-off/disconnect"');
+  });
+});
+
 describe("account page publish_permission error", () => {
   it("explains how to enable the permission in the provider app and that the previous connection is kept", async () => {
     stubOAuthEnv(["instagram", "tiktok"]);

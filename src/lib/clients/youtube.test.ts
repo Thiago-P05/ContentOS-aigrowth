@@ -142,6 +142,57 @@ describe("fetchYouTubeVideos", () => {
     });
   });
 
+  it("excluye tambien videos privados y conserva solo los publicos", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [{ contentDetails: { relatedPlaylists: { uploads: "UU123" } } }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            { contentDetails: { videoId: "public-1" } },
+            { contentDetails: { videoId: "private-1" } },
+            { contentDetails: { videoId: "unlisted-1" } },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ items: [] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            {
+              id: "public-1",
+              snippet: { publishedAt: "2026-06-01T12:00:00Z" },
+              contentDetails: { duration: "PT45S" },
+              status: { privacyStatus: "public" },
+            },
+            {
+              id: "private-1",
+              snippet: { publishedAt: "2026-06-02T12:00:00Z" },
+              status: { privacyStatus: "private" },
+            },
+            {
+              id: "unlisted-1",
+              snippet: { publishedAt: "2026-06-03T12:00:00Z" },
+              status: { privacyStatus: "unlisted" },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ columnHeaders: [], rows: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchYouTubeVideos(connection);
+
+    expect(result.items.map((item) => item.externalId)).toEqual(["public-1"]);
+    expect(new Set(result.excludedVideoIds)).toEqual(new Set(["private-1", "unlisted-1"]));
+    const analyticsUrl = new URL(fetchMock.mock.calls[4]![0] as string);
+    expect(analyticsUrl.searchParams.get("filters")).toBe("video==public-1");
+  });
+
   it("excluye videos de las playlists Curso y No listado aunque sean publicos", async () => {
     const fetchMock = vi
       .fn()

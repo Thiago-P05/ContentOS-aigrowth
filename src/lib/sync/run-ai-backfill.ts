@@ -50,7 +50,7 @@ async function processBackfillItem(
 ) {
   if (settings.autoTranscriptionEnabled) {
     try {
-      const transcriptionResult = await maybeTranscribeReel(item, { resolveConfig });
+      const transcriptionResult = await maybeTranscribeReel(item, { automatic: true, resolveConfig });
       updateReelTranscriptionStats(transcriptionStats, item, transcriptionResult);
     } catch (error) {
       const message = getErrorMessage(error);

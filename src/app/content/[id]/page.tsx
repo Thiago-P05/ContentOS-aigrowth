@@ -13,7 +13,14 @@ import {
 import { formatCompactNumber, formatDateTime } from "@/lib/format";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { isTranscriptionProcessingStale } from "@/lib/reel-transcription";
-import { getContentKind, getContentPreviewAssets, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
+import {
+  getContentKind,
+  getContentKindCriterion,
+  getContentKindLabel,
+  getContentPreviewAssets,
+  getTranscriptTextAsset,
+  isVideoEligibleForTranscript,
+} from "@/lib/content-media";
 import { getPlatformLabel } from "@/lib/platforms";
 import { requireAllowedPageUser } from "@/lib/server-auth";
 import { getContentPageDetail, listContentScriptAssociationOptions } from "@/lib/supabase/repository";
@@ -57,6 +64,8 @@ export default async function ContentDetailPage({ params }: PageProps) {
   const secondaryMetricGroups = buildSecondaryMetricGroups(mergedMetrics);
   const previewAssets = getContentPreviewAssets(detail.item);
   const contentKind = getContentKind(detail.item.platform, detail.item.rawPayload);
+  const contentKindLabel = getContentKindLabel(detail.item);
+  const contentKindCriterion = getContentKindCriterion(detail.item);
   const displayTitle =
     detail.item.title ?? detail.item.caption?.slice(0, 100) ?? "Contenido sin titulo";
   const transcriptAsset = getTranscriptTextAsset(detail.textAssets);
@@ -100,7 +109,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
                   {getPlatformLabel(detail.item.platform)}
                 </span>
                 <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-muted-foreground">
-                  {contentKind}
+                  {contentKindLabel}
                 </span>
               </div>
 
@@ -110,6 +119,11 @@ export default async function ContentDetailPage({ params }: PageProps) {
               <p className="text-body-sm text-muted-foreground">
                 Publicado el {formatDateTime(detail.item.publishedAt)}
               </p>
+              {contentKindCriterion ? (
+                <p className="text-caption text-muted-foreground" data-testid="content-kind-criterion">
+                  {contentKindCriterion}
+                </p>
+              ) : null}
             </div>
           </div>
 

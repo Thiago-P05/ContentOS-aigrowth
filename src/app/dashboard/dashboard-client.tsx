@@ -20,6 +20,7 @@ import {
   stripDashboardSyncRefreshParam,
 } from "@/lib/dashboard-refresh";
 import type { DashboardView } from "@/lib/dashboard-view";
+import { YOUTUBE_CHANNEL_TOTALS_NOTE } from "@/lib/content-media";
 import { formatAccountName } from "@/lib/format";
 import { getPlatformLabel, PLATFORM_OPTIONS } from "@/lib/platforms";
 import type { DashboardRange, DashboardTrendMetricKey, Platform } from "@/lib/types";
@@ -388,6 +389,15 @@ export function DashboardClient({
           />
         </div>
       </div>
+
+      {activePlatform === "youtube" ? (
+        <p
+          className="mb-4 text-caption leading-5 text-muted-foreground"
+          data-testid="youtube-channel-totals-note"
+        >
+          {YOUTUBE_CHANNEL_TOTALS_NOTE}
+        </p>
+      ) : null}
 
       {/* ── Stitched slab: stat cards, chart, secondary charts and table share
              their edges, so the radius belongs to the outer silhouette. ── */}

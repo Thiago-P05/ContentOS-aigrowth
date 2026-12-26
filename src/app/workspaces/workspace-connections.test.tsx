@@ -20,14 +20,15 @@ const snapshot = { workspaceId: A, phase: "ready" as const, payload, error: null
 describe("confirmed disconnect transition", () => {
   it("changes only the confirmed row immediately, before the refresh returns", () => {
     const updated = applyDisconnectResult(snapshot, A, FIRST, true);
-    expect(updated.payload?.connections[0].status).toBe("disconnected");
+    expect(updated.payload?.connections[0]).toMatchObject({ id: FIRST, status: "disconnected" });
     expect(updated.payload?.connections[1]).toBe(payload.connections[1]);
     expect(snapshot.payload.connections[0].status).toBe("active");
     const html = renderToStaticMarkup(
       <ConnectionsView workspaceId={A} phase="refreshing" payload={updated.payload} error={null}
         notice={null} announcement="" onRetry={() => {}} onDisconnect={() => {}} />,
     );
-    expect(html).toContain('aria-label="Reconectar Primera de Instagram"');
+    expect(html).toContain('aria-label="Reconectar cuenta Primera de Instagram"');
+    expect(html).toContain(`data-connection-id="${FIRST}"`);
     expect(html).not.toContain('aria-label="Desconectar Primera de Instagram"');
     expect(html).toContain('aria-label="Desconectar Segunda de TikTok"');
   });

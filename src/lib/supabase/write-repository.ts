@@ -768,6 +768,17 @@ export async function finishSyncRun(
 
 export async function upsertContentItem(item: NormalizedContentInput) {
   const supabase = getSupabaseAdmin();
+  // A sync replaces raw_payload. Carry over the failed-analysis record so the
+  // 24h cooldown and the attempt limit are not reset (and analysis re-paid).
+  const previous = await supabase
+    .from("content_items")
+    .select("raw_payload")
+    .eq("platform", item.platform)
+    .eq("external_id", item.externalId)
+    .maybeSingle();
+  assertNoError(previous.error);
+  const analysisError = (previous.data as { raw_payload?: Record<string, unknown> | null } | null)
+    ?.raw_payload?.analysisError;
   const contentItemPayload = {
     platform: item.platform,
     connection_id: item.connectionId,
@@ -782,8 +793,10 @@ export async function upsertContentItem(item: NormalizedContentInput) {
     // A metadata-only sync must not wipe a previously stored direct media URL.
     ...(item.mediaUrl || item.platform === "instagram" ? { media_url: item.mediaUrl } : {}),
     status: "published",
-    raw_payload: item.rawPayload,
+    raw_payload: analysisError ? { ...item.rawPayload, analysisError } : item.rawPayload,
   } as never;
+  // Transcription state is never written here: a sync must not move a
+  // concurrent processing/ready row back to another state.
   const { data, error } = await supabase
     .from("content_items")
     .upsert(contentItemPayload, {
@@ -811,6 +824,34 @@ export async function deleteContentItemsByExternalIds(
     .delete()
     .eq("platform", platform)
     .eq("connection_id", connectionId)
+    .in("external_id", externalIds)
+    .select("id");
+
+  assertNoError(error);
+  return data?.length ?? 0;
+}
+
+/**
+ * Hides excluded provider items (private/unlisted or ignored YouTube playlists)
+ * from surfaces without deleting their historical rows or metric snapshots.
+ * A later sync that sees the item public again restores status "published".
+ */
+export async function excludeContentItemsByExternalIds(
+  platform: Platform,
+  connectionId: string,
+  externalIds: string[],
+) {
+  if (externalIds.length === 0) {
+    return 0;
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("content_items")
+    .update({ status: "excluded" } as never)
+    .eq("platform", platform)
+    .eq("connection_id", connectionId)
+    .eq("status", "published")
     .in("external_id", externalIds)
     .select("id");
 
@@ -886,6 +927,8 @@ export async function setTranscriptionState(
     transcriptionError?: string | null;
     transcriptionUpdatedAt?: string | null;
     expectedProcessingUpdatedAt?: string;
+    /** Write only if the row is still in the state the caller read. */
+    expected?: { status: TranscriptionStatus; updatedAt: string | null };
   },
 ) {
   const supabase = getSupabaseAdmin();
@@ -902,6 +945,15 @@ export async function setTranscriptionState(
 
   if (payload.expectedProcessingUpdatedAt) {
     query = query.eq("transcription_updated_at", payload.expectedProcessingUpdatedAt);
+  }
+  if (payload.expected) {
+    query = query.eq("transcription_status", payload.expected.status);
+    // A stale processing lease may have been re-claimed by another worker.
+    if (payload.expected.status === "processing") {
+      query = payload.expected.updatedAt
+        ? query.eq("transcription_updated_at", payload.expected.updatedAt)
+        : query.is("transcription_updated_at", null);
+    }
   }
 
   const { data, error } = await query.select("id").maybeSingle();

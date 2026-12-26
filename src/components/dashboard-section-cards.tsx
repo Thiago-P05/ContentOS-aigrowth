@@ -16,6 +16,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { getDashboardComparisonTone } from "@/lib/dashboard-metrics";
 import { cn } from "@/lib/utils";
 import type { DashboardTrendMetricKey } from "@/lib/types";
 
@@ -68,6 +69,7 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
         const compUp = comp && comp.value > 0;
         const compDown = comp && comp.value < 0;
         const compIsZero = comp && comp.value === 0;
+        const compTone = getDashboardComparisonTone(card.key, comp?.value);
         const compLabel = comp
           ? compIsZero && comp.label
             ? comp.label
@@ -97,7 +99,11 @@ export function DashboardSectionCards({ cards, selectedMetric, onMetricChange }:
                 <div
                   className={cn(
                     "flex items-center gap-0.5 text-xs",
-                    compUp ? "text-success" : compDown ? "text-danger" : "text-muted-foreground",
+                    compTone === "success"
+                      ? "text-success"
+                      : compTone === "danger"
+                        ? "text-danger"
+                        : "text-muted-foreground",
                   )}
                 >
                   {compUp ? (

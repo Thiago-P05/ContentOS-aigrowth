@@ -319,9 +319,7 @@ function normalizeYouTubeVideo(
   };
 }
 
-export async function fetchYouTubeVideos(
-  connection: PlatformConnectionCredentials,
-): Promise<YouTubeVideosResult> {
+async function listYouTubeUploads(connection: PlatformConnectionCredentials) {
   const uploadsPlaylistId = await getUploadsPlaylistId(connection);
   const videoIds = await getPlaylistVideoIds(uploadsPlaylistId, connection.accessToken);
   const excludedVideoIds = await getExcludedPlaylistVideoIds(connection.accessToken);
@@ -337,13 +335,31 @@ export async function fetchYouTubeVideos(
   }
 
   const includedVideos = videos.filter((video) => {
-    if (!video.id || video.status?.privacyStatus === "unlisted" || excludedVideoIds.has(video.id)) {
+    const privacyStatus = video.status?.privacyStatus?.trim().toLowerCase();
+    const isHiddenByPrivacy = privacyStatus === "unlisted" || privacyStatus === "private";
+
+    if (!video.id || isHiddenByPrivacy || excludedVideoIds.has(video.id)) {
       if (video.id) excludedVideoIds.add(video.id);
       return false;
     }
 
     return true;
   });
+  return { includedVideos, excludedVideoIds };
+}
+
+/** IDs whose activity may reach the dashboard: explicitly public and not in an excluded playlist. */
+export async function fetchYouTubePublicVideoIds(connection: PlatformConnectionCredentials) {
+  const { includedVideos } = await listYouTubeUploads(connection);
+  return includedVideos
+    .filter((video) => video.status?.privacyStatus?.trim().toLowerCase() === "public")
+    .map((video) => video.id!);
+}
+
+export async function fetchYouTubeVideos(
+  connection: PlatformConnectionCredentials,
+): Promise<YouTubeVideosResult> {
+  const { includedVideos, excludedVideoIds } = await listYouTubeUploads(connection);
   let analyticsByVideoId = new Map<string, YouTubeVideoAnalyticsMetrics>();
   let analyticsWarning: string | null = null;
 

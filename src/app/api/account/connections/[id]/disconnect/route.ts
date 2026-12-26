@@ -1,8 +1,8 @@
 import { revokeTikTokToken, revokeYouTubeToken } from "@/lib/oauth";
 import {
-  deletePlatformConnectionAndData,
   disconnectPlatformConnection,
   getPlatformConnectionCredentials,
+  listPlatformConnections,
 } from "@/lib/supabase/repository";
 import { enforceApiRouteSecurity, logRouteError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
@@ -25,28 +25,30 @@ export async function POST(request: Request, { params }: RouteProps) {
       rateLimit: { limit: 10, windowSeconds: 300 },
     });
 
-    const connection = await getPlatformConnectionCredentials(id);
+    // Read the row without credentials first: a disconnected row has no tokens and the
+    // credentials mapper intentionally throws for it. Repeating disconnect stays idempotent.
+    const connectionRow = (await listPlatformConnections({ includeDisconnected: true, includeBriefs: false }))
+      .find((candidate) => candidate.id === id) ?? null;
 
-    if (connection?.platform === "youtube") {
-      try {
-        await revokeYouTubeToken(connection.refreshToken ?? connection.accessToken);
-      } catch (revokeError) {
-        logRouteError("api-youtube-token-revoke", revokeError);
+    if (connectionRow?.status === "active") {
+      const connection = await getPlatformConnectionCredentials(id);
+      if (connection?.platform === "youtube") {
+        try {
+          await revokeYouTubeToken(connection.refreshToken ?? connection.accessToken);
+        } catch (revokeError) {
+          logRouteError("api-youtube-token-revoke", revokeError);
+        }
+      } else if (connection?.platform === "tiktok") {
+        try {
+          await revokeTikTokToken(connection.accessToken);
+        } catch (revokeError) {
+          logRouteError("api-tiktok-token-revoke", revokeError);
+        }
       }
-
-      await deletePlatformConnectionAndData(id);
-    } else if (connection?.platform === "tiktok") {
-      try {
-        await revokeTikTokToken(connection.accessToken);
-      } catch (revokeError) {
-        logRouteError("api-tiktok-token-revoke", revokeError);
-      }
-
-      // Keep imported performance history while making all credentials unusable.
-      await disconnectPlatformConnection(id);
-    } else {
-      await disconnectPlatformConnection(id);
     }
+
+    // Soft disconnect: keep the row id, content history and briefs; only credentials stop being usable.
+    await disconnectPlatformConnection(id);
 
     return NextResponse.redirect(canonicalUrl(request, "/account?disconnected=1"), 303);
   } catch (error) {

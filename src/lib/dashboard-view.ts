@@ -1,4 +1,4 @@
-import { getContentKind } from "@/lib/content-media";
+import { getContentKindCriterion, getContentKindLabel } from "@/lib/content-media";
 import type {
   ContentListItem,
   DashboardOverview,
@@ -21,6 +21,7 @@ export type DashboardContentRow = {
   thumbnailUrl: string | null;
   latestMetrics: MetricMap;
   kind: string;
+  kindCriterion: string | null;
 };
 
 /** Dashboard payload with the catalog projected to rows the table renders. */
@@ -38,7 +39,8 @@ export function toDashboardContentRow(item: ContentListItem): DashboardContentRo
     description: item.description,
     thumbnailUrl: item.thumbnailUrl,
     latestMetrics: item.latestMetrics,
-    kind: getContentKind(item.platform, item.rawPayload),
+    kind: getContentKindLabel(item),
+    kindCriterion: getContentKindCriterion(item),
   };
 }
 

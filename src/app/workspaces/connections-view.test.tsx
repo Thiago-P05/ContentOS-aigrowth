@@ -117,11 +117,21 @@ describe("ConnectionsView: several accounts", () => {
     expect(html).not.toContain('aria-label="Desconectar Vieja');
   });
 
-  it("offers to reconnect the disconnected one, as a link", () => {
-    expect(html).toContain('aria-label="Reconectar Vieja de Instagram"');
-    expect(html).toContain(`href="/api/oauth/instagram/start?workspaceId=${WS_A}"`);
+  it("offers to reconnect any existing account, active or disconnected, without disconnecting it first", () => {
+    for (const name of ["Cuenta 1", "Otra", "TT", "Vieja"]) {
+      expect(html).toContain(`aria-label="Reconectar cuenta ${name} de ${name === "TT" ? "TikTok" : "Instagram"}"`);
+    }
     expect(html).toContain("Desconectada");
     expect(count(html, ">Conectada<")).toBe(3);
+
+    const activeRow = html.slice(html.indexOf(`data-connection-id="${id(1)}"`), html.indexOf("</li>", html.indexOf(`data-connection-id="${id(1)}"`)));
+    expect(activeRow).toContain(`href="/api/oauth/instagram/start?workspaceId=${WS_A}"`);
+    expect(activeRow).toContain(">Reconectar cuenta</a>");
+    expect(activeRow).toContain('aria-label="Desconectar Cuenta 1 de Instagram"');
+    expect(activeRow).toContain(">Desconectar</button>");
+    // Reconnecting is an OAuth navigation; the separate disconnect action is not a form or link here.
+    expect(activeRow).not.toContain("<form");
+    expect(activeRow.match(/<a /g)).toHaveLength(1);
   });
 
   it("starts OAuth with plain same-origin links, never buttons that fetch or Next links", () => {
@@ -152,7 +162,7 @@ describe("ConnectionsView: provider not configured", () => {
   it("shows no connect, add or reconnect control for it", () => {
     expect(html).not.toContain("/api/oauth/tiktok/");
     expect(html).not.toContain('aria-label="Añadir otra cuenta de TikTok"');
-    expect(html).not.toContain('aria-label="Reconectar TT2');
+    expect(html).not.toContain('aria-label="Reconectar cuenta');
     expect(html).toContain("Reconectar no disponible");
     expect(html).toContain("No disponible por ahora");
   });
@@ -190,9 +200,10 @@ describe("ConnectionsView: safety and states", () => {
     expect(html).toContain("&lt;img");
   });
 
-  it("refuses to build a link for a workspace id that is not valid", () => {
-    const html = render({ workspaceId: "../x", payload: payload([account(1, { status: "disconnected" })]) });
+  it("refuses to build a link for a workspace id that is not valid, for active and disconnected rows", () => {
+    const html = render({ workspaceId: "../x", payload: payload([account(1), account(2, { status: "disconnected" })]) });
     expect(html).not.toContain("/api/oauth/");
+    expect(html).not.toContain('aria-label="Reconectar cuenta');
     expect(html).not.toContain("<a ");
   });
 

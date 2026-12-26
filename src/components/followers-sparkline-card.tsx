@@ -22,11 +22,17 @@ type Props = {
 function SparkTooltip({ active, payload }: { active?: boolean; payload?: Array<{ value: number; payload: { date: string } }> }) {
   if (!active || !payload?.length) return null;
   const item = payload[0];
+  const value = Number(item.value) || 0;
   return (
     <div className="rounded-md border border-border bg-card px-2.5 py-1.5 shadow-lg">
       <p className="text-label text-muted-foreground">{item.payload.date}</p>
-      <p className="text-xs font-medium text-success">
-        +{formatCompactNumber(item.value)} seguidores
+      <p
+        className={`text-xs font-medium ${
+          value > 0 ? "text-success" : value < 0 ? "text-danger" : "text-muted-foreground"
+        }`}
+      >
+        {value > 0 ? "+" : ""}
+        {formatCompactNumber(value)} seguidores
       </p>
     </div>
   );

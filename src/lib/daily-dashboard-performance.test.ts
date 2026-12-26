@@ -29,4 +29,60 @@ describe("daily dashboard performance", () => {
     expect(day05?.isPending).toBe(true);
     expect(day05?.hasObservedData).toBe(false);
   });
+
+  it("pondera la duracion promedio por vistas de la misma poblacion, no por dia/conexion", () => {
+    const now = new Date("2026-04-02T15:00:00.000Z");
+    const performance = buildDashboardPerformanceFromDailyInsights(
+      [
+        {
+          insightDate: "2026-04-01",
+          platform: "youtube",
+          connectionId: "connection-1",
+          metrics: { views: 10, averageViewDurationSeconds: 100 },
+        },
+        {
+          insightDate: "2026-04-01",
+          platform: "youtube",
+          connectionId: "connection-2",
+          metrics: { views: 1000, averageViewDurationSeconds: 10 },
+        },
+      ],
+      "month",
+      "2026-04-01",
+      now,
+    );
+
+    // (10*100 + 1000*10) / (10 + 1000) = 10.891089...
+    expect(performance.totals.averageViewDurationSeconds).toBeCloseTo(10.8911, 3);
+    const day = performance.series.find((point) => point.label === "01/04");
+    expect(day?.metrics.averageViewDurationSeconds).toBeCloseTo(10.8911, 3);
+  });
+
+  it("no inventa peso para filas con cero vistas", () => {
+    const now = new Date("2026-05-01T12:00:00.000Z");
+    const rows = [
+      ...Array.from({ length: 29 }, (_, index) => ({
+        insightDate: `2026-04-${String(index + 1).padStart(2, "0")}`,
+        platform: "youtube" as const,
+        connectionId: "connection-1",
+        metrics: { views: 0, averageViewDurationSeconds: 999 },
+      })),
+      {
+        insightDate: "2026-04-30",
+        platform: "youtube" as const,
+        connectionId: "connection-1",
+        metrics: { views: 10, averageViewDurationSeconds: 100 },
+      },
+    ];
+    const performance = buildDashboardPerformanceFromDailyInsights(rows, "month", "2026-04-30", now);
+    expect(performance.totals.averageViewDurationSeconds).toBeCloseTo(100, 5);
+
+    const allZero = buildDashboardPerformanceFromDailyInsights(
+      rows.slice(0, 29),
+      "month",
+      "2026-04-30",
+      now,
+    );
+    expect(allZero.totals.averageViewDurationSeconds).toBeNull();
+  });
 });

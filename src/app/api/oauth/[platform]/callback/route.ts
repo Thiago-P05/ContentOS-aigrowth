@@ -124,6 +124,8 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       if (workspaceMode && app) {
         const currentApp = await getWorkspaceOAuthApp(parsedState.workspaceId!, platform);
         if (!currentApp || currentApp.fingerprint !== app.fingerprint) throw new Error("OAuth unavailable");
+        // Only persist after ownership, state, app provenance and token exchange all passed.
+        // The workspace upsert keeps the existing row id for the same account; never disconnect/delete first.
         await saveWorkspaceConnection(parsedState.workspaceId!, parsedState.userId!, connection, app);
       } else await upsertPlatformConnection(connection);
 

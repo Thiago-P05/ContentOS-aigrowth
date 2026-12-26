@@ -14,11 +14,18 @@ const oauthMocks = vi.hoisted(() => ({
   enforceWorkspaceRouteSecurity: vi.fn(),
   verifyOwner: vi.fn(),
   saveWorkspace: vi.fn(),
+  disconnectWorkspace: vi.fn(),
+  disconnectLegacy: vi.fn(),
+  deleteLegacy: vi.fn(),
   getApp: vi.fn(),
   assertLegacyPublishingScope: vi.fn(),
 }));
 vi.mock("@/lib/social-publishing/authorization", () => ({ assertLegacyPublishingScope: oauthMocks.assertLegacyPublishingScope }));
-vi.mock("@/lib/workspace-connections", () => ({ verifyWorkspaceConnectionOwner: oauthMocks.verifyOwner, saveWorkspaceConnection: oauthMocks.saveWorkspace }));
+vi.mock("@/lib/workspace-connections", () => ({
+  verifyWorkspaceConnectionOwner: oauthMocks.verifyOwner,
+  saveWorkspaceConnection: oauthMocks.saveWorkspace,
+  disconnectWorkspaceConnection: oauthMocks.disconnectWorkspace,
+}));
 vi.mock("@/lib/workspace-oauth", () => ({ getWorkspaceOAuthApp: oauthMocks.getApp }));
 
 vi.mock("@/lib/oauth", async (importOriginal) => {
@@ -32,6 +39,8 @@ vi.mock("@/lib/oauth", async (importOriginal) => {
 
 vi.mock("@/lib/supabase/repository", () => ({
   upsertPlatformConnection: oauthMocks.upsertPlatformConnection,
+  disconnectPlatformConnection: oauthMocks.disconnectLegacy,
+  deletePlatformConnectionAndData: oauthMocks.deleteLegacy,
 }));
 
 vi.mock("@/lib/request-security", () => ({
@@ -239,6 +248,9 @@ describe("OAuth callback", () => {
     expectRedirect(response, "error=oauth");
     expectOAuthCookiesExpired(response, "instagram");
     expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.deleteLegacy).not.toHaveBeenCalled();
   });
 
   it("rechaza TikTok cuando falta la cookie PKCE", async () => {
@@ -301,6 +313,9 @@ describe("OAuth callback", () => {
       { codeVerifier: null },
     );
     expect(oauthMocks.upsertPlatformConnection).toHaveBeenCalledWith(connection);
+    expect(oauthMocks.disconnectLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.deleteLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectWorkspace).not.toHaveBeenCalled();
     expectRedirect(response, "connected=instagram");
     expectOAuthCookiesExpired(response, "instagram");
   });
@@ -321,6 +336,8 @@ describe("OAuth callback", () => {
     expectRedirect(response, "error=oauth");
     expectOAuthCookiesExpired(response, "instagram");
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.deleteLegacy).not.toHaveBeenCalled();
   });
 
   function publishingCallback(query: Record<string, string>, stateOverrides: Record<string, string> = {}) {
@@ -379,9 +396,48 @@ describe("OAuth callback", () => {
     expect(oauthMocks.verifyOwner).toHaveBeenCalledWith(workspaceId, "user-1");
     expect(oauthMocks.saveWorkspace).toHaveBeenCalledWith(workspaceId, "user-1", connection, expect.objectContaining({ source: "workspace", fingerprint: "fingerprint" }));
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+    // Upserting the same workspace/platform/external identity keeps the existing row id; nothing is disconnected or deleted.
+    expect(oauthMocks.saveWorkspace.mock.calls[0][2]).toMatchObject({ platform: connection.platform, accountExternalId: connection.accountExternalId });
+    expect(oauthMocks.disconnectWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.deleteLegacy).not.toHaveBeenCalled();
     expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces/settings");
     expect(new URL(response.headers.get("location")!).searchParams.get("workspaceId")).toBe(workspaceId);
     expect(response.cookies.get("contentos_active_workspace")).toBeUndefined();
+  });
+
+  it("cancelar la reconexión de una cuenta workspace no la desconecta ni la elimina", async () => {
+    const workspaceId = "11111111-1111-4111-8111-111111111111";
+    const state = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId, nonce: "nonce", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
+    const response = await callCallback(
+      callbackRequest("instagram", { error: "access_denied", state }, { [getOAuthStateCookieName("instagram")]: state }),
+      "instagram",
+    );
+    expect(response.headers.get("location")).toBe("http://localhost:3000/workspaces/settings?error=oauth");
+    expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    expect(oauthMocks.saveWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.deleteLegacy).not.toHaveBeenCalled();
+    expectOAuthCookiesExpired(response, "instagram");
+  });
+
+  it("si falla el canje de una reconexión workspace, conserva la conexión anterior sin guardar ni borrar", async () => {
+    const workspaceId = "11111111-1111-4111-8111-111111111111";
+    const state = createSignedPayload({ channel: "workspace", platform: "instagram", userId: "user-1", workspaceId, nonce: "nonce", appFingerprint: "fingerprint", createdAt: new Date().toISOString() });
+    oauthMocks.exchangeOAuthCode.mockRejectedValue(new Error("exchange failed"));
+    const response = await callCallback(
+      callbackRequest("instagram", { code: "auth-code", state }, { [getOAuthStateCookieName("instagram")]: state }),
+      "instagram",
+    );
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces/settings");
+    expect(new URL(response.headers.get("location")!).searchParams.get("error")).toBe("oauth");
+    expect(oauthMocks.verifyOwner).toHaveBeenCalledWith(workspaceId, "user-1");
+    expect(oauthMocks.saveWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.deleteLegacy).not.toHaveBeenCalled();
+    expectOAuthCookiesExpired(response, "instagram");
   });
 
   it("no intercambia tokens si cambia la sesión o se pierde propiedad", async () => {
@@ -392,6 +448,10 @@ describe("OAuth callback", () => {
     expect(oauthMocks.exchangeOAuthCode).not.toHaveBeenCalled();
     expect(oauthMocks.getApp).not.toHaveBeenCalled();
     expect(oauthMocks.upsertPlatformConnection).not.toHaveBeenCalled();
+    expect(oauthMocks.saveWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectLegacy).not.toHaveBeenCalled();
+    expect(oauthMocks.deleteLegacy).not.toHaveBeenCalled();
   });
 
   it("rechaza cambios de app antes y después del intercambio, sin registrar errores o valores", async () => {

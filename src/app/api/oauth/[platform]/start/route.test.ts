@@ -9,10 +9,16 @@ const oauthMocks = vi.hoisted(() => ({
   enforceWorkspaceRouteSecurity: vi.fn(),
   verifyOwner: vi.fn(),
   getApp: vi.fn(),
+  saveWorkspace: vi.fn(),
+  disconnectWorkspace: vi.fn(),
   assertLegacyPublishingScope: vi.fn(),
 }));
 vi.mock("@/lib/social-publishing/authorization", () => ({ assertLegacyPublishingScope: oauthMocks.assertLegacyPublishingScope }));
-vi.mock("@/lib/workspace-connections", () => ({ verifyWorkspaceConnectionOwner: oauthMocks.verifyOwner }));
+vi.mock("@/lib/workspace-connections", () => ({
+  verifyWorkspaceConnectionOwner: oauthMocks.verifyOwner,
+  saveWorkspaceConnection: oauthMocks.saveWorkspace,
+  disconnectWorkspaceConnection: oauthMocks.disconnectWorkspace,
+}));
 vi.mock("@/lib/workspace-oauth", () => ({ getWorkspaceOAuthApp: oauthMocks.getApp }));
 
 vi.mock("@/lib/oauth", async (importOriginal) => {
@@ -140,11 +146,25 @@ describe("OAuth start", () => {
     expect(oauthMocks.enforceApiRouteSecurity).not.toHaveBeenCalled();
   });
 
+  it("reconnect starts OAuth for the owned workspace without disconnecting, deleting or saving beforehand", async () => {
+    oauthMocks.buildOAuthAuthorizationUrl.mockReturnValue("https://accounts.google.com/o/oauth2/v2/auth");
+    const workspaceId = "11111111-1111-4111-8111-111111111111";
+    const response = await callStart(new NextRequest(`https://contentos.example.com/api/oauth/instagram/start?workspaceId=${workspaceId}`), "instagram");
+    expect(oauthMocks.verifyOwner).toHaveBeenCalledWith(workspaceId);
+    expect(oauthMocks.getApp).toHaveBeenCalledWith(workspaceId, "instagram");
+    expect(response.headers.get("location")).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(response.cookies.get("oauth_state_instagram")?.value).toBeTruthy();
+    expect(oauthMocks.saveWorkspace).not.toHaveBeenCalled();
+    expect(oauthMocks.disconnectWorkspace).not.toHaveBeenCalled();
+  });
+
   it("no inicia autorización para workspace ajeno", async () => {
     oauthMocks.verifyOwner.mockRejectedValue(new Error("forbidden"));
     const response = await callStart(new NextRequest("https://contentos.example.com/api/oauth/youtube/start?workspaceId=other"));
     expect(new URL(response.headers.get("location")!).pathname).toBe("/workspaces/settings");
     expect(oauthMocks.buildOAuthAuthorizationUrl).not.toHaveBeenCalled();
+    expect(oauthMocks.getApp).not.toHaveBeenCalled();
+    expect(response.cookies.getAll()).toEqual([]);
   });
 
   it("envía errores de configuración workspace a settings y mantiene legacy en account", async () => {

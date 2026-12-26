@@ -1,6 +1,7 @@
 import { ConnectionBriefForm } from "@/components/connection-brief-form";
 ﻿import { StatusBadge } from "@/components/status-badge";
 import {
+  hasPublishingScope,
   isOAuthConfiguredForPlatform,
   YOUTUBE_CAPTIONS_SCOPE,
 } from "@/lib/oauth";
@@ -130,6 +131,8 @@ function PlatformCard({
         <div className="mt-5 space-y-3">
           {connections.map((connection) => {
             const latestRun = syncRunsMap.get(connection.id);
+            const reconnectPurpose = hasPublishingScope(connection.platform, connection.scopes) ? "?purpose=publishing" : "";
+            const reconnectHref = `/api/oauth/${connection.platform}/start${reconnectPurpose}`;
 
             return (
               <details
@@ -152,18 +155,29 @@ function PlatformCard({
                 </summary>
 
                 <div className="border-t border-line p-4">
-                  <div className="flex justify-end">
-                    <form
-                      action={`/api/account/connections/${connection.id}/disconnect`}
-                      method="post"
-                    >
-                      <button
-                        type="submit"
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {oauthReady ? (
+                      <a
+                        href={reconnectHref}
+                        aria-label={`Reconectar cuenta ${getConnectionLabel(connection)} de ${getPlatformLabel(connection.platform)}`}
                         className="rounded-sm border border-line px-3.5 py-2 text-body-sm text-muted-foreground transition hover:border-line-strong hover:text-foreground"
                       >
-                        Desconectar
-                      </button>
-                    </form>
+                        Reconectar cuenta
+                      </a>
+                    ) : null}
+                    {connection.status === "active" ? (
+                      <form
+                        action={`/api/account/connections/${connection.id}/disconnect`}
+                        method="post"
+                      >
+                        <button
+                          type="submit"
+                          className="rounded-sm border border-line px-3.5 py-2 text-body-sm text-muted-foreground transition hover:border-line-strong hover:text-foreground"
+                        >
+                          Desconectar
+                        </button>
+                      </form>
+                    ) : null}
                   </div>
 
                   <div className="mt-4 grid gap-3 sm:grid-cols-3">

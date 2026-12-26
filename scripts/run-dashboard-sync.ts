@@ -18,7 +18,8 @@ function loadLocalEnvFiles() {
 
 async function main() {
   loadLocalEnvFiles();
-  const result = await runDashboardSync();
+  // The dashboard refresh runs no AI, and there is no workflow runtime here.
+  const result = await runDashboardSync(undefined, { transcription: "none" });
   console.log(JSON.stringify(result, null, 2));
 }
 

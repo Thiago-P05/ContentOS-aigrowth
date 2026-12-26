@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isContentItemHiddenFromCatalog, YOUTUBE_CHANNEL_TOTALS_NOTE } from "@/lib/content-media";
 import { getContentTextAssetsByItemIds, getContentDetail, getDashboardOverview, getPlatformConnectionBrief, listContentCatalog, listPlatformConnections } from "@/lib/supabase/repository";
 import { fetchContentLibraryTranscriptIds } from "@/lib/supabase/queries";
 import { metricValue } from "@/lib/utils";
@@ -156,12 +157,26 @@ export async function searchMcpContent(input: {
   }));
 }
 
+function assertMcpContentVisible(detail: NonNullable<Awaited<ReturnType<typeof getContentDetail>>>) {
+  if (
+    isContentItemHiddenFromCatalog({
+      platform: detail.item.platform,
+      rawPayload: detail.item.rawPayload,
+      status: detail.item.status,
+    })
+  ) {
+    throw new Error("No se encontro el contenido solicitado.");
+  }
+}
+
 export async function getMcpContentDetail(contentId: string) {
   const detail = await getContentDetail(contentId);
 
   if (!detail) {
     throw new Error("No se encontro el contenido solicitado.");
   }
+
+  assertMcpContentVisible(detail);
 
   if (detail.item.connectionId) {
     await assertConnectionExists(detail.item.connectionId);
@@ -189,6 +204,8 @@ export async function getMcpTranscript(input: { contentId: string; offset: numbe
   if (!detail) {
     throw new Error("No se encontro el contenido solicitado.");
   }
+
+  assertMcpContentVisible(detail);
 
   if (detail.item.connectionId) {
     await assertConnectionExists(detail.item.connectionId);
@@ -223,6 +240,8 @@ export async function getMcpThumbnail(contentId: string) {
   if (!detail) {
     throw new Error("No se encontro el contenido solicitado.");
   }
+
+  assertMcpContentVisible(detail);
 
   if (detail.item.connectionId) {
     await assertConnectionExists(detail.item.connectionId);
@@ -313,6 +332,10 @@ export async function getMcpPerformanceOverview(input: {
     selectedPlatform: overview.selectedPlatform,
     selectedConnectionId: overview.selectedConnectionId,
     performanceAvailability: overview.performanceAvailability,
+    channelTotalsNote:
+      input.platform === "youtube" || input.platform === "all"
+        ? YOUTUBE_CHANNEL_TOTALS_NOTE
+        : null,
     totals: overview.performanceTotals,
     series: overview.performanceSeries.slice(-30).map((point) => ({
       bucketStart: point.bucketStart,

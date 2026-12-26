@@ -17,7 +17,13 @@ import {
   getTopCompetitorPostsByViews,
 } from "@/lib/competition/metrics";
 import { buildDashboardPerformanceFromDailyInsights, type DailyPerformanceInput } from "@/lib/daily-dashboard-performance";
-import { getDashboardPreviousAnchor, getDashboardRangeBounds } from "@/lib/dashboard-range";
+import {
+  getDashboardPreviousAnchor,
+  getDashboardRangeBounds,
+  toDashboardDateKey,
+  toDashboardDateOnly,
+} from "@/lib/dashboard-range";
+import { isContentItemHiddenFromCatalog } from "@/lib/content-media";
 import {
   CONTENT_LIBRARY_PAGE_SIZE,
   CONTENT_LIBRARY_SCAN_CHUNK_SIZE,
@@ -31,9 +37,11 @@ import {
 } from "@/lib/content-library-pagination";
 import {
   computeDerivedMetrics,
+  sumObservedInteractions,
   createDashboardMetricRecord,
   createNullableDashboardMetricRecord,
   DASHBOARD_METRIC_KEYS,
+  DASHBOARD_METRIC_REGISTRY,
 } from "@/lib/dashboard-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { buildContentFormatPerformance } from "@/lib/content-format-performance";
@@ -188,10 +196,6 @@ function filterCatalogByPlatformAndConnection(
   return nextItems;
 }
 
-function toUtcDateOnly(value: string) {
-  return new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
-}
-
 function filterCatalogByRange(
   items: ContentListItem[],
   range: DashboardRange,
@@ -211,7 +215,7 @@ function filterCatalogByRange(
   const end = bounds.end.getTime();
 
   return items.filter((item) => {
-    const publishedAt = toUtcDateOnly(item.publishedAt).getTime();
+    const publishedAt = toDashboardDateOnly(item.publishedAt).getTime();
     return publishedAt >= start && publishedAt <= end;
   });
 }
@@ -230,7 +234,7 @@ function toAnchorDate(value: string | null | undefined) {
     return null;
   }
 
-  return parsed.toISOString().slice(0, 10);
+  return toDashboardDateKey(parsed);
 }
 
 function hasMetricRecordValue(metrics: Record<string, number | null>) {
@@ -351,11 +355,13 @@ export function buildDashboardQueryEnvelope(
     return { start: null, end: null };
   }
 
+  const currentBounds = getDashboardRangeBounds(range, selectedAnchor, now);
+  const currentAnchor = currentBounds.anchor;
   const windows = [
-    getDashboardRangeBounds(range, selectedAnchor, now),
-    getDashboardRangeBounds(range, getDashboardPreviousAnchor(range, selectedAnchor, now), now),
-    getDashboardRangeBounds("month", selectedAnchor, now),
-    getDashboardRangeBounds("month", getDashboardPreviousAnchor("month", selectedAnchor, now), now),
+    currentBounds,
+    getDashboardRangeBounds(range, getDashboardPreviousAnchor(range, currentAnchor, now), now),
+    getDashboardRangeBounds("month", currentAnchor, now),
+    getDashboardRangeBounds("month", getDashboardPreviousAnchor("month", currentAnchor, now), now),
   ];
 
   const starts = windows
@@ -393,6 +399,51 @@ function filterDailyInsightRowsByRange(
   });
 }
 
+function applyObservedCommentsToInputs(
+  inputs: DailyPerformanceInput[],
+  commentRows: Awaited<ReturnType<typeof fetchPlatformCommentRows>>,
+  range: DashboardRange,
+  anchor?: string | null,
+) {
+  const rangedCommentRows = filterCommentRowsByRange(commentRows, range, anchor);
+  if (rangedCommentRows.length === 0) {
+    return inputs;
+  }
+
+  const commentCounts = new Map<string, number>();
+  for (const row of rangedCommentRows) {
+    const insightDate = toDashboardDateKey(row.commented_at);
+    const key = `${row.platform}:${row.connection_id ?? "unknown"}:${insightDate}`;
+    commentCounts.set(key, (commentCounts.get(key) ?? 0) + 1);
+  }
+
+  const existingKeys = new Set<string>();
+  for (const input of inputs) {
+    const key = `${input.platform}:${input.connectionId}:${input.insightDate}`;
+    existingKeys.add(key);
+    const comments = commentCounts.get(key);
+    if (typeof comments === "number") {
+      input.metrics.comments = comments;
+    }
+  }
+
+  for (const [key, comments] of commentCounts.entries()) {
+    if (existingKeys.has(key)) {
+      continue;
+    }
+    const [metricPlatform, metricConnectionId, insightDate] = key.split(":");
+    inputs.push({
+      insightDate,
+      platform: metricPlatform as Platform,
+      connectionId: metricConnectionId,
+      metrics: { comments },
+    });
+  }
+
+  inputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
+  return inputs;
+}
+
 function filterCommentRowsByRange(
   rows: Awaited<ReturnType<typeof fetchPlatformCommentRows>>,
   range: DashboardRange,
@@ -412,7 +463,7 @@ function filterCommentRowsByRange(
   const end = bounds.end.getTime();
 
   return rows.filter((row) => {
-    const commentedAt = toUtcDateOnly(row.commented_at).getTime();
+    const commentedAt = toDashboardDateOnly(row.commented_at).getTime();
     return commentedAt >= start && commentedAt <= end;
   });
 }
@@ -436,11 +487,21 @@ function buildCatalog(
     }),
   );
 
-  return itemRows.map(toContentItem).map((item) => ({
-    ...item,
-    latestMetrics: latestMetrics.get(item.id)?.metrics ?? {},
-    latestInsight: latestInsightByItem.get(item.id) ?? null,
-  }));
+  return itemRows
+    .filter(
+      (row) =>
+        !isContentItemHiddenFromCatalog({
+          platform: row.platform,
+          rawPayload: row.raw_payload ?? {},
+          status: row.status,
+        }),
+    )
+    .map(toContentItem)
+    .map((item) => ({
+      ...item,
+      latestMetrics: latestMetrics.get(item.id)?.metrics ?? {},
+      latestInsight: latestInsightByItem.get(item.id) ?? null,
+    }));
 }
 
 async function fetchInsightRowsOrEmpty(contentItemIds: string[]) {
@@ -606,7 +667,7 @@ function buildCatalogPerformanceSeries(items: ContentListItem[]): DashboardOverv
   const buckets = new Map<string, ContentListItem[]>();
 
   for (const item of items) {
-    const dateKey = item.publishedAt.slice(0, 10);
+    const dateKey = toDashboardDateKey(item.publishedAt);
     const bucketItems = buckets.get(dateKey) ?? [];
     bucketItems.push(item);
     buckets.set(dateKey, bucketItems);
@@ -657,33 +718,142 @@ function buildCatalogPerformanceSeries(items: ContentListItem[]): DashboardOverv
     .filter((point) => point.hasObservedData);
 }
 
-function buildMonthPerformanceTotals(
-  dailyInsightRows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>,
-  catalog: ContentListItem[],
-): DashboardOverview["performanceTotals"] {
-  const next = createNullableDashboardMetricRecord(null);
-  const catalogTotals = getCatalogMetricTotals(catalog);
-  const dailyViews = dailyInsightRows.reduce(
-    (sum, row) => sum + (row.views ?? row.impressions ?? 0),
-    0,
-  );
-  const dailyFollows = dailyInsightRows.reduce((sum, row) => sum + (row.follows ?? 0), 0);
-  const followerRows = dailyInsightRows
-    .filter((row) => typeof row.follower_count === "number")
-    .sort((left, right) => left.insight_date.localeCompare(right.insight_date));
+const CATALOG_FALLBACK_METRIC_KEYS = [
+  "views",
+  "reach",
+  "likes",
+  "comments",
+  "shares",
+  "saves",
+  "profileVisits",
+  "linkClicks",
+  "follows",
+  "contentInteractions",
+] as const;
 
-  next.views = dailyViews > 0 ? dailyViews : catalogTotals.views || null;
-
-  if (followerRows.length >= 2) {
-    const firstCount = followerRows[0]!.follower_count!;
-    const lastCount = followerRows[followerRows.length - 1]!.follower_count!;
-    const diff = lastCount - firstCount;
-    next.follows = diff > 0 ? diff : dailyFollows || catalogTotals.follows || null;
-  } else {
-    next.follows = dailyFollows || catalogTotals.follows || null;
+/**
+ * TikTok only exposes cumulative counters, so engagement has to come from the
+ * deltas observed inside the period: never from catalog lifetime values, and
+ * unknown stays null. `totals` may already carry catalog fallbacks.
+ */
+function applyObservedTikTokEngagement(
+  totals: DashboardOverview["performanceTotals"],
+  observed: ReturnType<typeof buildDashboardPerformanceFromDailyInsights>["totals"],
+  platform: PlatformFilter,
+  inputs: DailyPerformanceInput[],
+) {
+  if (platform !== "tiktok" && !inputs.some((input) => input.platform === "tiktok")) {
+    return;
   }
 
-  return next;
+  totals.engagementRate = computeDerivedMetrics(observed).engagementRate;
+  if (platform === "tiktok") {
+    totals.contentInteractions = sumObservedInteractions(observed);
+  }
+}
+
+/**
+ * Builds a period's metrics from the exact same sources for current, previous
+ * and month windows: daily insights + TikTok snapshot deltas for that window,
+ * with a catalog fallback only when a metric was not observed at all (null).
+ * Observed zeroes are valid data and are never replaced by catalog lifetime values.
+ */
+function buildWindowPerformanceTotals(options: {
+  dailyInsightRows: Awaited<ReturnType<typeof fetchPlatformDailyInsightRows>>;
+  snapshotRows?: SnapshotRow[];
+  snapshotCatalog?: ContentListItem[];
+  commentRows?: Awaited<ReturnType<typeof fetchPlatformCommentRows>>;
+  catalog: ContentListItem[];
+  range: DashboardRange;
+  anchor?: string | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  platform: PlatformFilter;
+  now?: Date;
+  allowCatalogFallback?: boolean;
+}): DashboardOverview["performanceTotals"] {
+  const snapshotRows = options.snapshotRows ?? [];
+  const baseInputs: DailyPerformanceInput[] = [
+    ...toDailyPerformanceInput(options.dailyInsightRows),
+    ...(options.platform === "tiktok" || options.platform === "all"
+      ? buildTikTokSnapshotPerformanceInputs(
+          snapshotRows,
+          options.snapshotCatalog ?? options.catalog,
+          { windowStart: options.windowStart, windowEnd: options.windowEnd },
+        )
+      : []),
+  ];
+  const inputs = options.commentRows
+    ? applyObservedCommentsToInputs(baseInputs, options.commentRows, options.range, options.anchor)
+    : baseInputs;
+  const rawPerformance = buildDashboardPerformanceFromDailyInsights(
+    inputs,
+    options.range,
+    options.anchor,
+    options.now,
+  );
+  const totals = createNullableDashboardMetricRecord(null);
+
+  for (const metricKey of DASHBOARD_METRIC_KEYS) {
+    if (DASHBOARD_METRIC_REGISTRY[metricKey].aggregation === "derived") {
+      continue;
+    }
+    const value = rawPerformance.totals[metricKey];
+    totals[metricKey] =
+      typeof value === "number" && Number.isFinite(value) ? value : null;
+  }
+
+  // followerCount is a gauge per connection: sum the latest observed value of
+  // each connection (not an average across connections).
+  const latestFollowerByConnection = new Map<string, { insightDate: string; value: number }>();
+  for (const row of options.dailyInsightRows) {
+    if (row.platform === "instagram") {
+      continue;
+    }
+    if (typeof row.follower_count !== "number" || !Number.isFinite(row.follower_count)) {
+      continue;
+    }
+    const connectionKey = `${row.platform}:${row.connection_id ?? "unknown"}`;
+    const previous = latestFollowerByConnection.get(connectionKey);
+    if (!previous || row.insight_date >= previous.insightDate) {
+      latestFollowerByConnection.set(connectionKey, {
+        insightDate: row.insight_date,
+        value: row.follower_count,
+      });
+    }
+  }
+  totals.followerCount = latestFollowerByConnection.size > 0
+    ? [...latestFollowerByConnection.values()].reduce((sum, entry) => sum + entry.value, 0)
+    : null;
+
+  if (options.allowCatalogFallback) {
+    const catalogTotals = getCatalogMetricTotals(options.catalog);
+    for (const metricKey of CATALOG_FALLBACK_METRIC_KEYS) {
+      if (totals[metricKey] !== null) {
+        continue;
+      }
+      const value = catalogTotals[metricKey];
+      if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+        totals[metricKey] = value;
+      }
+    }
+  }
+
+  const derived = computeDerivedMetrics(totals, {
+    publishedItems: options.catalog.length,
+  });
+  for (const [metricKey, value] of Object.entries(derived)) {
+    totals[metricKey as keyof typeof totals] =
+      typeof value === "number" && Number.isFinite(value) ? value : null;
+  }
+
+  if (typeof totals.follows === "number" && totals.follows < 0) {
+    totals.follows = null;
+  }
+
+  applyObservedTikTokEngagement(totals, rawPerformance.totals, options.platform, inputs);
+
+  return totals;
 }
 
 function toDailyPerformanceInput(
@@ -703,7 +873,7 @@ function toDailyPerformanceInput(
           row.views ??
           row.impressions ??
           rawPayloadMetricValue(rawPayload, ["views", "content_views"]),
-        reach: (row.reach || null) ?? rawPayloadMetricValue(rawPayload, ["reach"]),
+        reach: row.reach ?? rawPayloadMetricValue(rawPayload, ["reach"]),
         likes:
           (row as { likes?: number | null }).likes ??
           rawPayloadMetricValue(rawPayload, ["likes"]),
@@ -730,7 +900,8 @@ function toDailyPerformanceInput(
             : row.platform === "youtube"
               ? row.subscribers_gained ?? followsFromApi
               : row.follows ?? followsFromApi,
-        followerCount: followerCount,
+        // Instagram follower_count is a daily delta, not a stock gauge.
+        followerCount: row.platform === "instagram" ? null : followerCount,
         watchTimeMinutes:
           (row as { watch_time_minutes?: number | null }).watch_time_minutes ??
           rawPayloadMetricValue(rawPayload, ["estimatedMinutesWatched", "watch_time_minutes"]),
@@ -750,15 +921,28 @@ function toDailyPerformanceInput(
   });
 }
 
+export type TikTokSnapshotPerformanceOptions = {
+  /** Dashboard calendar date (YYYY-MM-DD) where the evaluated window starts. */
+  windowStart?: string | null;
+  /** Dashboard calendar date (YYYY-MM-DD) where the evaluated window ends. */
+  windowEnd?: string | null;
+};
+
 export function buildTikTokSnapshotPerformanceInputs(
   snapshots: SnapshotRow[],
   catalog: ContentListItem[],
+  options: TikTokSnapshotPerformanceOptions = {},
 ): DailyPerformanceInput[] {
-  const connectionByContentId = new Map(catalog.map((item) => [item.id, item.connectionId]));
+  const contentMetaById = new Map(
+    catalog.map((item) => [
+      item.id,
+      { connectionId: item.connectionId, publishedAt: item.publishedAt },
+    ]),
+  );
   const snapshotsByContentId = new Map<string, SnapshotRow[]>();
 
   for (const snapshot of snapshots) {
-    if (snapshot.source_platform !== "tiktok" || !connectionByContentId.has(snapshot.content_item_id)) {
+    if (snapshot.source_platform !== "tiktok" || !contentMetaById.has(snapshot.content_item_id)) {
       continue;
     }
     const entries = snapshotsByContentId.get(snapshot.content_item_id) ?? [];
@@ -767,31 +951,78 @@ export function buildTikTokSnapshotPerformanceInputs(
   }
 
   const inputs: DailyPerformanceInput[] = [];
-  const metricKeys = ["views", "likes", "comments", "shares"] as const;
+  const metricKeys = ["views", "likes", "comments", "shares", "saves"] as const;
+  const windowStart = options.windowStart ?? null;
+  const windowEnd = options.windowEnd ?? null;
 
   for (const [contentItemId, entries] of snapshotsByContentId) {
     entries.sort((left, right) => left.captured_at.localeCompare(right.captured_at));
-    const connectionId = connectionByContentId.get(contentItemId);
-    if (!connectionId) continue;
+    const meta = contentMetaById.get(contentItemId);
+    if (!meta?.connectionId) continue;
+    const contentPublishedMs = Date.parse(meta.publishedAt);
+    const contentPublishedDate = toDashboardDateKey(meta.publishedAt);
 
-    for (let index = 1; index < entries.length; index += 1) {
-      const previous = entries[index - 1]!;
+    for (let index = 0; index < entries.length; index += 1) {
       const current = entries[index]!;
+      const captureDate = toDashboardDateKey(current.captured_at);
+
+      // Prior snapshots are always kept in the iteration as real baselines,
+      // but only rows attributed inside the evaluated window are emitted.
+      if (windowStart && captureDate < windowStart) continue;
+      if (windowEnd && captureDate > windowEnd) continue;
+
       const metrics: DailyPerformanceInput["metrics"] = {};
 
-      for (const key of metricKeys) {
-        const currentValue = metricValue(current.metrics ?? {}, key);
-        const previousValue = metricValue(previous.metrics ?? {}, key);
-        if (typeof currentValue === "number" && typeof previousValue === "number") {
-          metrics[key] = Math.max(0, currentValue - previousValue);
+      if (index === 0) {
+        const capturedMs = Date.parse(current.captured_at);
+        const publishedInsideWindow = Boolean(
+          Number.isFinite(contentPublishedMs) &&
+            Number.isFinite(capturedMs) &&
+            capturedMs >= contentPublishedMs &&
+            (!windowStart || contentPublishedDate >= windowStart),
+        );
+
+        if (!publishedInsideWindow) {
+          // No prior snapshot and content existed before the window: lifetime
+          // counters cannot be attributed to this period -> explicit unknown.
+          for (const key of metricKeys) {
+            const value = metricValue(current.metrics ?? {}, key);
+            if (typeof value === "number" || key in (current.metrics ?? {})) {
+              metrics[key] = null;
+            }
+          }
+        } else {
+          // Published inside the window: cumulative counters start at zero.
+          for (const key of metricKeys) {
+            const value = metricValue(current.metrics ?? {}, key);
+            if (typeof value === "number") {
+              metrics[key] = Math.max(0, value);
+            } else if (key in (current.metrics ?? {})) {
+              metrics[key] = null;
+            }
+          }
+        }
+      } else {
+        const previous = entries[index - 1]!;
+        const currentMetrics = current.metrics ?? {};
+        const previousMetrics = previous.metrics ?? {};
+
+        for (const key of metricKeys) {
+          const currentValue = metricValue(currentMetrics, key);
+          const previousValue = metricValue(previousMetrics, key);
+          if (typeof currentValue === "number" && typeof previousValue === "number") {
+            metrics[key] = Math.max(0, currentValue - previousValue);
+          } else if (key in currentMetrics || key in previousMetrics) {
+            metrics[key] = null;
+          }
         }
       }
 
       if (Object.keys(metrics).length > 0) {
         inputs.push({
-          insightDate: current.captured_at.slice(0, 10),
+          insightDate: captureDate,
           platform: "tiktok",
-          connectionId,
+          connectionId: meta.connectionId,
           metrics,
         });
       }
@@ -1162,26 +1393,66 @@ async function listContentCatalogUncached(filters?: ContentCatalogFilters) {
   }
 
   try {
-    const itemRows = await fetchContentRows({
-      platform: filters?.platform,
-      query: filters?.query,
-      connectionId: filters?.connectionId,
-      limit: filters?.limit,
-      offset: filters?.offset,
-      publishedAfter: filters?.publishedAfter,
-    });
+    const buildRows = async (itemRows: Awaited<ReturnType<typeof fetchContentRows>>) => {
+      if (itemRows.length === 0) {
+        return [];
+      }
+      const contentItemIds = itemRows.map((row) => row.id);
+      const [latestSnapshotRows, insightRows] = await Promise.all([
+        fetchLatestSnapshotRows(contentItemIds),
+        fetchInsightRowsOrEmpty(contentItemIds),
+      ]);
+      return buildCatalog(itemRows, latestSnapshotRows, insightRows);
+    };
 
-    if (itemRows.length === 0) {
-      return [];
+    const requestedLimit =
+      typeof filters?.limit === "number" && Number.isFinite(filters.limit) && filters.limit > 0
+        ? Math.trunc(filters.limit)
+        : null;
+    const requestedOffset =
+      typeof filters?.offset === "number" && Number.isFinite(filters.offset)
+        ? Math.max(0, Math.trunc(filters.offset))
+        : 0;
+
+    if (requestedLimit === null) {
+      const itemRows = await fetchContentRows({
+        platform: filters?.platform,
+        query: filters?.query,
+        connectionId: filters?.connectionId,
+        offset: requestedOffset,
+        publishedAfter: filters?.publishedAfter,
+      });
+      return buildRows(itemRows);
     }
 
-    const contentItemIds = itemRows.map((row) => row.id);
-    const [latestSnapshotRows, insightRows] = await Promise.all([
-      fetchLatestSnapshotRows(contentItemIds),
-      fetchInsightRowsOrEmpty(contentItemIds),
-    ]);
+    // Visibility filtering happens after fetch (hidden YouTube rows), so scan
+    // until enough visible rows are collected before applying offset/limit.
+    const target = requestedOffset + requestedLimit;
+    const visibleItems: ContentListItem[] = [];
+    let fetchOffset = 0;
+    let chunkSize = Math.max(target, 30);
 
-    return buildCatalog(itemRows, latestSnapshotRows, insightRows);
+    while (visibleItems.length < target) {
+      const rows = await fetchContentRows({
+        platform: filters?.platform,
+        query: filters?.query,
+        connectionId: filters?.connectionId,
+        limit: chunkSize,
+        offset: fetchOffset,
+        publishedAfter: filters?.publishedAfter,
+      });
+      if (rows.length === 0) {
+        break;
+      }
+      visibleItems.push(...(await buildRows(rows)));
+      fetchOffset += rows.length;
+      if (rows.length < chunkSize) {
+        break;
+      }
+      chunkSize = Math.min(chunkSize * 2, 200);
+    }
+
+    return visibleItems.slice(requestedOffset, requestedOffset + requestedLimit);
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       return [];
@@ -1520,6 +1791,8 @@ async function getDashboardOverviewUncached(
   }, 0);
 
   const engagementRates = filteredCatalog
+    // TikTok item counters are cumulative: no period engagement can come from them.
+    .filter((item) => item.platform !== "tiktok")
     .map((item) => {
       const views = metricValue(item.latestMetrics, "views", "viewCount", "reach") ?? null;
       const interactions =
@@ -1553,6 +1826,7 @@ async function getDashboardOverviewUncached(
 
   // Calcular el rango de fechas del periodo seleccionado
   const rangeBounds = getDashboardRangeBounds(range, selectedAnchor);
+  const effectiveAnchor = rangeBounds.anchor;
   const rangeStartIso = rangeBounds.start ? rangeBounds.start.toISOString().slice(0, 10) : null;
   const rangeEndIso = rangeBounds.end ? rangeBounds.end.toISOString().slice(0, 10) : null;
 
@@ -1570,8 +1844,10 @@ async function getDashboardOverviewUncached(
       commentRows = await fetchPlatformCommentRows({
         platform,
         connectionId: selectedConnectionId,
-        since: rangeStartIso,
-        until: rangeEndIso,
+        // Fetch the whole comparison envelope so current/previous/month windows
+        // use the same comment source; per-window filters decide inclusion.
+        since: queryEnvelope.start,
+        until: queryEnvelope.end ? addIsoUtcDays(queryEnvelope.end, 1) : queryEnvelope.end,
       });
     } else {
       [dailyInsightRows, commentRows] = await Promise.all([
@@ -1607,61 +1883,29 @@ async function getDashboardOverviewUncached(
     allDailyInsightRows.length > 0 ? allDailyInsightRows : dailyInsightRows;
 
   timer.start("series");
+  // YouTube daily rows already cover public videos only (see youtube-daily.ts);
+  // only subscriber changes are channel-level.
   const dailyPerformanceInputs = toDailyPerformanceInput(dailyInsightRows);
   const tiktokSnapshotInputs = buildTikTokSnapshotPerformanceInputs(
     tiktokSnapshotRows,
-    filteredCatalog,
+    allCatalog,
+    { windowStart: rangeStartIso, windowEnd: rangeEndIso },
   );
-  const performanceInputs: DailyPerformanceInput[] =
+  const basePerformanceInputs: DailyPerformanceInput[] =
     platform === "tiktok"
       ? [...dailyPerformanceInputs, ...tiktokSnapshotInputs]
       : platform === "all"
         ? [...dailyPerformanceInputs, ...tiktokSnapshotInputs]
         : dailyPerformanceInputs;
   const suspiciousFollowerCountKeys = buildSuspiciousFollowerCountKeySet(dailyInsightRows);
-  performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
-
-  const rangedCommentRows = filterCommentRowsByRange(commentRows, range, selectedAnchor);
-
-  if (rangedCommentRows.length > 0) {
-    const commentCounts = new Map<string, number>();
-    for (const row of rangedCommentRows) {
-      const insightDate = row.commented_at.slice(0, 10);
-      const key = `${row.platform}:${row.connection_id ?? "unknown"}:${insightDate}`;
-      commentCounts.set(key, (commentCounts.get(key) ?? 0) + 1);
-    }
-
-    const existingKeys = new Set<string>();
-
-    for (const input of performanceInputs) {
-      const key = `${input.platform}:${input.connectionId}:${input.insightDate}`;
-      existingKeys.add(key);
-
-      const comments = commentCounts.get(key);
-
-      if (typeof comments === "number") {
-        input.metrics.comments = comments;
-      }
-    }
-
-    for (const [key, comments] of commentCounts.entries()) {
-      if (existingKeys.has(key)) {
-        continue;
-      }
-
-      const [metricPlatform, metricConnectionId, insightDate] = key.split(":");
-      performanceInputs.push({
-        insightDate,
-        platform: metricPlatform as Platform,
-        connectionId: metricConnectionId,
-        metrics: {
-          comments,
-        },
-      });
-    }
-
-    performanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
-  }
+  basePerformanceInputs.sort((left, right) => left.insightDate.localeCompare(right.insightDate));
+  const performanceInputs = applyObservedCommentsToInputs(
+    basePerformanceInputs,
+    commentRows,
+    range,
+    effectiveAnchor,
+  );
+  const rangedCommentRows = filterCommentRowsByRange(commentRows, range, effectiveAnchor);
 
   const rawPerformance = buildDashboardPerformanceFromDailyInsights(
     performanceInputs,
@@ -1720,33 +1964,14 @@ async function getDashboardOverviewUncached(
         continue;
       }
       const key = metricKey as keyof typeof next;
-      if (next[key] === null || next[key] === 0) {
+      if (next[key] === null) {
         next[key] = value;
       }
     }
 
-    // --- Sobrescribir con totales directos de platform_daily_insights (fuente de verdad) ---
-    // Sumar columnas del periodo ya filtrado por rango y conexión
-    const insightSums = dailyInsightRows.reduce(
-      (acc, row) => ({
-        saves:               acc.saves               + (row.saves                ?? 0),
-        likes:               acc.likes               + (row.likes                ?? 0),
-        comments:            acc.comments            + (row.comments             ?? 0),
-        shares:              acc.shares              + (row.shares               ?? 0),
-        follows:             acc.follows             + (row.follows              ?? 0),
-        contentInteractions: acc.contentInteractions + (row.content_interactions ?? 0),
-      }),
-      { saves: 0, likes: 0, comments: 0, shares: 0, follows: 0, contentInteractions: 0 },
-    );
-
-    if (insightSums.saves               > 0) next.saves               = insightSums.saves;
-    if (insightSums.likes               > 0) next.likes               = insightSums.likes;
-    if (insightSums.comments            > 0) next.comments            = insightSums.comments;
-    if (insightSums.shares              > 0) next.shares              = insightSums.shares;
-    if (insightSums.contentInteractions > 0) next.contentInteractions = insightSums.contentInteractions;
-    // follows NO se sobreescribe desde insightSums: row.follows tiene el cambio NETO
-    // (follows_and_unfollows = ganados - perdidos), mientras que rawPerformance.totals.follows
-    // ya suma follower_count diario (nuevos seguidores/día) que es el número correcto.
+    // rawPerformance.totals ya suma las fuentes del periodo (daily insights,
+    // deltas de snapshots TikTok y comentarios observados). No se sobrescribe
+    // con subconjuntos de filas para no mezclar fuentes entre metricas.
 
     // Seguidores perdidos: suma de deltas negativos de follower_count (para la card roja)
     let seriesLost = 0;
@@ -1774,6 +1999,8 @@ async function getDashboardOverviewUncached(
       next.follows = null;
     }
 
+    applyObservedTikTokEngagement(next, rawPerformance.totals, platform, performanceInputs);
+
     return next;
   })();
   const catalogPerformanceSeries = buildCatalogPerformanceSeries(topContentCatalog);
@@ -1781,6 +2008,10 @@ async function getDashboardOverviewUncached(
     hasObservedPerformance || catalogPerformanceSeries.length === 0
       ? rawPerformance.series
       : catalogPerformanceSeries;
+  const latestFollowerCountByConnection = new Map<
+    string,
+    { insightDate: string; value: number }
+  >();
   const performanceSeries = sourcePerformanceSeries.map((point) => {
     const bucketStartMs = new Date(point.bucketStart).getTime();
     const bucketEndMs = new Date(point.bucketEnd).getTime();
@@ -1789,52 +2020,22 @@ async function getDashboardOverviewUncached(
       const insightTime = new Date(`${input.insightDate}T00:00:00.000Z`).getTime();
       return insightTime >= bucketStartMs && insightTime <= bucketEndMs;
     });
-    const publishedItems = bucketInputs.length;
-
     const bucketCatalogItems = topContentCatalog.filter((item) => {
-      const publishedAtMs = new Date(item.publishedAt).getTime();
+      const publishedAtMs = toDashboardDateOnly(item.publishedAt).getTime();
       return publishedAtMs >= bucketStartMs && publishedAtMs <= bucketEndMs;
     });
-    const bucketCatalogTotals = getCatalogMetricTotals(bucketCatalogItems);
+    const publishedItems = bucketCatalogItems.length;
 
+    // Series points keep only observed daily/snapshot values for their bucket.
+    // Catalog latest-metrics are lifetime values and must never overwrite a
+    // day's observed values (or fill missing days) inside an observed series.
     const metrics = { ...point.metrics };
     const observedMetrics = new Set(point.observedMetrics);
 
-    const catalogFallbackMetrics: Partial<CatalogMetricTotals> = {
-      views: bucketCatalogTotals.views,
-      reach: bucketCatalogTotals.reach,
-      likes: bucketCatalogTotals.likes,
-      comments: bucketCatalogTotals.comments,
-      shares: bucketCatalogTotals.shares,
-      saves: bucketCatalogTotals.saves,
-      profileVisits: bucketCatalogTotals.profileVisits,
-      linkClicks: bucketCatalogTotals.linkClicks,
-      follows: bucketCatalogTotals.follows,
-      contentInteractions: bucketCatalogTotals.contentInteractions,
-    };
-
-    for (const [metricKey, value] of Object.entries(catalogFallbackMetrics)) {
-      if (typeof value !== "number" || value <= 0) {
+    for (const input of bucketInputs) {
+      if (input.platform === "instagram") {
         continue;
       }
-
-      const mKey = metricKey as keyof typeof metrics;
-      if (!observedMetrics.has(mKey)) {
-        metrics[mKey] = value as never;
-        observedMetrics.add(mKey);
-      } else {
-        const existing = metrics[mKey] as number;
-        if (value > existing) {
-          metrics[mKey] = value as never;
-        }
-      }
-    }
-
-    const latestFollowerCountByConnection = new Map<
-      string,
-      { insightDate: string; value: number }
-    >();
-    for (const input of bucketInputs) {
       const followerCount = input.metrics.followerCount;
       if (typeof followerCount !== "number" || !Number.isFinite(followerCount)) {
         continue;
@@ -1854,6 +2055,9 @@ async function getDashboardOverviewUncached(
         });
       }
     }
+    // Carry the last gauge per asynchronous account forward across days so
+    // the latest point sums every account's last known stock (never drops an
+    // account that did not sync on the latest day).
     if (latestFollowerCountByConnection.size > 0) {
       metrics.followerCount = [...latestFollowerCountByConnection.values()].reduce(
         (sum, value) => sum + value.value,
@@ -1872,6 +2076,28 @@ async function getDashboardOverviewUncached(
       }
       metrics[metricKey as keyof typeof metrics] = value as never;
       observedMetrics.add(metricKey as keyof typeof metrics);
+    }
+
+    const fromCatalog = sourcePerformanceSeries === catalogPerformanceSeries;
+    if (
+      platform === "tiktok" ||
+      bucketInputs.some((input) => input.platform === "tiktok") ||
+      (fromCatalog && bucketCatalogItems.some((item) => item.platform === "tiktok"))
+    ) {
+      // Unobserved series values are 0 placeholders: keep only observed ones.
+      const observed = Object.fromEntries(
+        (fromCatalog ? [] : point.observedMetrics).map((key) => [key, point.metrics[key]]),
+      );
+      const tiktokValues = {
+        engagementRate: computeDerivedMetrics(observed).engagementRate,
+        ...(platform === "tiktok" ? { contentInteractions: sumObservedInteractions(observed) } : {}),
+      };
+      for (const [metricKey, value] of Object.entries(tiktokValues)) {
+        const key = metricKey as keyof typeof metrics;
+        metrics[key] = value ?? 0;
+        if (value === null) observedMetrics.delete(key);
+        else observedMetrics.add(key);
+      }
     }
 
     return {
@@ -1894,24 +2120,8 @@ async function getDashboardOverviewUncached(
   performanceTotals.followerCount = lastStableFollowerPoint
     ? lastStableFollowerPoint.metrics.followerCount
     : null;
-  const observedCommentPoints = performanceSeries.filter((point) =>
-    point.observedMetrics.includes("comments"),
-  );
-  if (observedCommentPoints.length > 0) {
-    performanceTotals.comments = observedCommentPoints.reduce(
-      (sum, point) => sum + point.metrics.comments,
-      0,
-    );
-  }
-  const observedFollowsPoints = performanceSeries.filter((point) =>
-    point.observedMetrics.includes("follows"),
-  );
-  if (observedFollowsPoints.length > 0) {
-    performanceTotals.follows = observedFollowsPoints.reduce(
-      (sum, point) => sum + point.metrics.follows,
-      0,
-    );
-  }
+  // Totals come from rawPerformance.totals (same window/source as series);
+  // do not recompute comments/follows by summing series points on top of them.
   const performanceAvailability =
     !hasObservedPerformance && catalogPerformanceSeries.length > 0
       ? {
@@ -1922,22 +2132,35 @@ async function getDashboardOverviewUncached(
 
   let monthPerformanceTotals = performanceTotals;
   if (range !== "month") {
-    const monthBounds = getDashboardRangeBounds("month", selectedAnchor);
+    const monthBounds = getDashboardRangeBounds("month", effectiveAnchor);
     const monthStartIso = monthBounds.start ? monthBounds.start.toISOString().slice(0, 10) : null;
     const monthEndIso = monthBounds.end ? monthBounds.end.toISOString().slice(0, 10) : null;
-    const monthCatalog = filterCatalogByRange(allCatalog, "month", selectedAnchor);
+    const monthAnchor = monthBounds.anchor;
+    const monthCatalog = filterCatalogByRange(allCatalog, "month", monthAnchor);
 
     const monthDailyInsightRows = filterDailyInsightRowsByRange(
       comparableDailyInsightRows,
       monthStartIso,
       monthEndIso,
     );
-    monthPerformanceTotals = buildMonthPerformanceTotals(monthDailyInsightRows, monthCatalog);
+    monthPerformanceTotals = buildWindowPerformanceTotals({
+      dailyInsightRows: monthDailyInsightRows,
+      snapshotRows: tiktokSnapshotRows,
+      snapshotCatalog: allCatalog,
+      commentRows,
+      catalog: monthCatalog,
+      range: "month",
+      anchor: monthAnchor,
+      windowStart: monthStartIso,
+      windowEnd: monthEndIso,
+      platform,
+      allowCatalogFallback: true,
+    });
   }
 
-  // Previous month totals for MoM comparison
+  // Previous month totals for MoM comparison (same window/source rules as current period)
   let previousMonthTotals: DashboardOverview["previousMonthTotals"] = createNullableDashboardMetricRecord(null);
-  const prevMonthAnchor = getDashboardPreviousAnchor("month", selectedAnchor);
+  const prevMonthAnchor = getDashboardPreviousAnchor("month", effectiveAnchor);
   const prevMonthBounds = getDashboardRangeBounds("month", prevMonthAnchor);
   const prevMonthStartIso = prevMonthBounds.start ? prevMonthBounds.start.toISOString().slice(0, 10) : null;
   const prevMonthEndIso = prevMonthBounds.end ? prevMonthBounds.end.toISOString().slice(0, 10) : null;
@@ -1950,77 +2173,19 @@ async function getDashboardOverviewUncached(
       prevMonthEndIso,
     );
 
-    // Sum base metrics directly from daily insight rows
-    previousMonthTotals = createNullableDashboardMetricRecord(null);
-    for (const row of prevMonthDailyInsightRows) {
-      if (typeof row.views === "number" && Number.isFinite(row.views)) {
-        previousMonthTotals.views = (previousMonthTotals.views ?? 0) + row.views;
-      }
-      if (typeof row.reach === "number" && Number.isFinite(row.reach)) {
-        previousMonthTotals.reach = (previousMonthTotals.reach ?? 0) + row.reach;
-      }
-      if (typeof row.likes === "number" && Number.isFinite(row.likes)) {
-        previousMonthTotals.likes = (previousMonthTotals.likes ?? 0) + row.likes;
-      }
-      if (typeof row.comments === "number" && Number.isFinite(row.comments)) {
-        previousMonthTotals.comments = (previousMonthTotals.comments ?? 0) + row.comments;
-      }
-      if (typeof row.shares === "number" && Number.isFinite(row.shares)) {
-        previousMonthTotals.shares = (previousMonthTotals.shares ?? 0) + row.shares;
-      }
-      if (typeof row.saves === "number" && Number.isFinite(row.saves)) {
-        previousMonthTotals.saves = (previousMonthTotals.saves ?? 0) + row.saves;
-      }
-      if (typeof row.content_interactions === "number" && Number.isFinite(row.content_interactions)) {
-        previousMonthTotals.contentInteractions = (previousMonthTotals.contentInteractions ?? 0) + row.content_interactions;
-      }
-      if (typeof row.profile_visits === "number" && Number.isFinite(row.profile_visits)) {
-        previousMonthTotals.profileVisits = (previousMonthTotals.profileVisits ?? 0) + row.profile_visits;
-      }
-      if (typeof row.link_clicks === "number" && Number.isFinite(row.link_clicks)) {
-        previousMonthTotals.linkClicks = (previousMonthTotals.linkClicks ?? 0) + row.link_clicks;
-      }
-      if (typeof row.follows === "number" && Number.isFinite(row.follows)) {
-        previousMonthTotals.follows = (previousMonthTotals.follows ?? 0) + row.follows;
-      }
-      if (typeof row.watch_time_minutes === "number" && Number.isFinite(row.watch_time_minutes)) {
-        previousMonthTotals.watchTimeMinutes = (previousMonthTotals.watchTimeMinutes ?? 0) + row.watch_time_minutes;
-      }
-      if (typeof row.subscribers_gained === "number" && Number.isFinite(row.subscribers_gained)) {
-        previousMonthTotals.subscribersGained = (previousMonthTotals.subscribersGained ?? 0) + row.subscribers_gained;
-      }
-      if (typeof row.subscribers_lost === "number" && Number.isFinite(row.subscribers_lost)) {
-        previousMonthTotals.subscribersLost = (previousMonthTotals.subscribersLost ?? 0) + row.subscribers_lost;
-      }
-    }
-
-    // followerCount: last observed value from the month
-    const followerRows = prevMonthDailyInsightRows
-      .filter((r) => typeof r.follower_count === "number" && Number.isFinite(r.follower_count))
-      .sort((a, b) => a.insight_date.localeCompare(b.insight_date));
-    if (followerRows.length > 0) {
-      previousMonthTotals.followerCount = followerRows[followerRows.length - 1]!.follower_count;
-    }
-
-    // Fallback: use catalog totals for missing metrics
-    const prevMonthCatalogTotals = getCatalogMetricTotals(prevMonthCatalog);
-    for (const metricKey of DASHBOARD_METRIC_KEYS) {
-      if (previousMonthTotals[metricKey] === null || previousMonthTotals[metricKey] === 0) {
-        const catalogValue = prevMonthCatalogTotals[metricKey as keyof typeof prevMonthCatalogTotals];
-        if (typeof catalogValue === "number" && catalogValue > 0) {
-          previousMonthTotals[metricKey] = catalogValue;
-        }
-      }
-    }
-
-    // Compute derived metrics
-    const prevMonthDerived = computeDerivedMetrics(previousMonthTotals, {
-      publishedItems: prevMonthCatalog.length,
+    previousMonthTotals = buildWindowPerformanceTotals({
+      dailyInsightRows: prevMonthDailyInsightRows,
+      snapshotRows: tiktokSnapshotRows,
+      snapshotCatalog: allCatalog,
+      commentRows,
+      catalog: prevMonthCatalog,
+      range: "month",
+      anchor: prevMonthAnchor,
+      windowStart: prevMonthStartIso,
+      windowEnd: prevMonthEndIso,
+      platform,
+      allowCatalogFallback: false,
     });
-    for (const [metricKey, value] of Object.entries(prevMonthDerived)) {
-      previousMonthTotals[metricKey as keyof typeof previousMonthTotals] =
-        typeof value === "number" ? value : null;
-    }
   } catch (error) {
     if (isRecoverableSetupError(error)) {
       appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
@@ -2028,10 +2193,10 @@ async function getDashboardOverviewUncached(
     // Silently fail — MoM comparison won't show
   }
 
-  // Previous period totals for comparison
+  // Previous period totals for comparison (effective anchor => non-overlapping, same-source window)
   let previousPeriodTotals: DashboardOverview["previousPeriodTotals"] = createNullableDashboardMetricRecord(null);
   if (range !== "all") {
-    const previousAnchor = getDashboardPreviousAnchor(range, selectedAnchor);
+    const previousAnchor = getDashboardPreviousAnchor(range, effectiveAnchor);
     const prevBounds = getDashboardRangeBounds(range, previousAnchor);
     const prevStartIso = prevBounds.start ? prevBounds.start.toISOString().slice(0, 10) : null;
     const prevEndIso = prevBounds.end ? prevBounds.end.toISOString().slice(0, 10) : null;
@@ -2044,84 +2209,19 @@ async function getDashboardOverviewUncached(
         prevEndIso,
       );
 
-      const prevInputs: DailyPerformanceInput[] = prevDailyInsightRows.map((row) => ({
-        insightDate: row.insight_date,
-        platform: row.platform as Platform,
-        connectionId: row.connection_id ?? "unknown",
-        metrics: {
-          views: row.views,
-          impressions: row.impressions,
-          likes: row.likes,
-          comments: row.comments,
-          shares: row.shares,
-          saves: row.saves,
-          reach: row.reach,
-          contentInteractions: row.content_interactions,
-          profileVisits: row.profile_visits,
-          linkClicks: row.link_clicks,
-          follows: row.follows,
-          watchTimeMinutes: row.watch_time_minutes,
-          averageViewDurationSeconds: row.average_view_duration_seconds,
-          subscribersGained: row.subscribers_gained,
-          subscribersLost: row.subscribers_lost,
-          followerCount: row.follower_count,
-        },
-      }));
-
-      const prevPerformance = buildDashboardPerformanceFromDailyInsights(
-        prevInputs,
+      previousPeriodTotals = buildWindowPerformanceTotals({
+        dailyInsightRows: prevDailyInsightRows,
+        snapshotRows: tiktokSnapshotRows,
+        snapshotCatalog: allCatalog,
+        commentRows,
+        catalog: prevCatalog,
         range,
-        previousAnchor,
-      );
-
-      // Compute totals from previous period series
-      previousPeriodTotals = createNullableDashboardMetricRecord(null);
-      const prevSeries = prevPerformance.series;
-      const prevHasObserved = prevSeries.some((p) => p.hasObservedData);
-
-      if (prevHasObserved) {
-        for (const metricKey of DASHBOARD_METRIC_KEYS) {
-          const observedPoints = prevSeries.filter((p) =>
-            p.observedMetrics.includes(metricKey),
-          );
-          if (observedPoints.length > 0) {
-            const sum = observedPoints.reduce(
-              (acc, p) => acc + (p.metrics[metricKey as keyof typeof p.metrics] ?? 0),
-              0,
-            );
-            previousPeriodTotals[metricKey] = sum;
-          }
-        }
-
-        // followerCount: last observed value
-        const prevFollowerPoints = [...prevSeries]
-          .reverse()
-          .filter((p) => p.observedMetrics.includes("followerCount"));
-        if (prevFollowerPoints.length > 0) {
-          previousPeriodTotals.followerCount =
-            prevFollowerPoints[0]!.metrics.followerCount;
-        }
-      }
-
-      // Fallback: use catalog totals for missing metrics
-      const prevCatalogTotals = getCatalogMetricTotals(prevCatalog);
-      for (const metricKey of DASHBOARD_METRIC_KEYS) {
-        if (previousPeriodTotals[metricKey] === null || previousPeriodTotals[metricKey] === 0) {
-          const catalogValue = prevCatalogTotals[metricKey as keyof typeof prevCatalogTotals];
-          if (typeof catalogValue === "number" && catalogValue > 0) {
-            previousPeriodTotals[metricKey] = catalogValue;
-          }
-        }
-      }
-
-      // Compute derived metrics
-      const prevDerived = computeDerivedMetrics(previousPeriodTotals, {
-        publishedItems: prevCatalog.length,
+        anchor: previousAnchor,
+        windowStart: prevStartIso,
+        windowEnd: prevEndIso,
+        platform,
+        allowCatalogFallback: false,
       });
-      for (const [metricKey, value] of Object.entries(prevDerived)) {
-        previousPeriodTotals[metricKey as keyof typeof previousPeriodTotals] =
-          typeof value === "number" ? value : null;
-      }
     } catch (error) {
       if (isRecoverableSetupError(error)) {
         appendSetupIssue(setupIssues, DATABASE_SETUP_ISSUE);
@@ -2498,12 +2598,21 @@ export async function listContentItemOptions(): Promise<ContentItemOption[]> {
   }
 }
 
+function isVisibleLibraryRow(row: Pick<ContentLibraryRow, "platform" | "raw_payload" | "status">) {
+  return !isContentItemHiddenFromCatalog({
+    platform: row.platform,
+    rawPayload: row.raw_payload ?? {},
+    status: row.status,
+  });
+}
+
 async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promise<ContentLibraryItem[]> {
-  if (itemRows.length === 0) {
+  const visibleRows = itemRows.filter(isVisibleLibraryRow);
+  if (visibleRows.length === 0) {
     return [];
   }
 
-  const contentItemIds = itemRows.map((row) => row.id);
+  const contentItemIds = visibleRows.map((row) => row.id);
   const [snapshotRows, insightRows, transcriptRows] = await Promise.all([
     fetchLatestContentLibrarySnapshotRows(contentItemIds),
     fetchContentLibraryInsightIds(contentItemIds),
@@ -2515,7 +2624,7 @@ async function hydrateContentLibraryItems(itemRows: ContentLibraryRow[]): Promis
   const transcriptIds = new Map(transcriptRows.map(row => [row.content_item_id, row.linked_from_platform]));
   const insightIds = new Set(insightRows.map((row) => row.content_item_id));
 
-  return itemRows.map((row) => ({
+  return visibleRows.map((row) => ({
     id: row.id,
     externalId: row.external_id,
     platform: row.platform,
@@ -2599,11 +2708,12 @@ async function listContentLibraryPageUncached(
         offset: filters.offset,
         limit: CONTENT_LIBRARY_PAGE_SIZE + 1,
       });
-      const pageRows = rows.slice(0, CONTENT_LIBRARY_PAGE_SIZE);
-      const nextCandidate =
-        rows.length > CONTENT_LIBRARY_PAGE_SIZE
-          ? toContentLibraryCandidate(pageRows.at(-1)!)
-          : null;
+      const visibleRows = rows.filter(isVisibleLibraryRow);
+      const pageRows = visibleRows.slice(0, CONTENT_LIBRARY_PAGE_SIZE);
+      const hasMoreRows = rows.length > CONTENT_LIBRARY_PAGE_SIZE;
+      const nextCandidate = hasMoreRows
+        ? toContentLibraryCandidate(pageRows.at(-1) ?? rows.at(-1)!)
+        : null;
 
       return {
         items: await hydrateContentLibraryItems(pageRows),
@@ -2630,6 +2740,7 @@ async function listContentLibraryPageUncached(
           matchesContentLibrarySection(filters.section, {
             platform: candidate.row.platform,
             rawPayload: candidate.row.raw_payload ?? {},
+            status: candidate.row.status,
           }),
         {
           exhausted: rows.length < CONTENT_LIBRARY_SCAN_CHUNK_SIZE,

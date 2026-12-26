@@ -165,7 +165,7 @@ export default async function AgentsPage() {
           <AudioLines className="text-muted-foreground" aria-hidden="true" />
           <p className="mt-5 text-lead font-medium text-foreground">Transcripcion</p>
           <p className="mt-2 text-body-sm leading-6 text-muted-foreground">
-            Convierte videos elegibles en texto antes del analisis para mejorar la evidencia.
+            Convierte en texto los videos elegibles de las cuentas activadas, en segundo plano.
           </p>
         </div>
       </section>

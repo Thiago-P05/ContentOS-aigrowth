@@ -32,6 +32,15 @@ describe("workspace connection service", () => {
     expect(mocks.rpc.mock.calls[0][1]).toMatchObject({ p_workspace_id: a, p_owner_id: "owner", p_external_id: "same-external-id", p_access_token: "encrypted:private-access", p_refresh_token: "encrypted:private-refresh", p_app_source: "workspace", p_app_fingerprint: app.fingerprint });
     expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_workspace_id: b, p_external_id: "same-external-id" });
   });
+  it("reconnects through the scoped upsert RPC without disconnecting or deleting the existing row", async () => {
+    await saveWorkspaceConnection(a, "owner", connection, app);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc.mock.calls[0][0]).toBe("upsert_workspace_connection_v2");
+    expect(mocks.rpc.mock.calls[0][1]).toMatchObject({
+      p_workspace_id: a, p_owner_id: "owner", p_platform: "youtube", p_external_id: "same-external-id",
+    });
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
   it("does not construct admin client for wrong user or workspace", async () => {
     await expect(saveWorkspaceConnection(a, "different", connection, app)).rejects.toMatchObject({ status: 403 });
     mocks.resolve.mockResolvedValue(null);
@@ -59,6 +68,19 @@ describe("workspace connection service", () => {
     expect(eqWorkspace).toHaveBeenCalledWith("workspace_id", a);
     expect(eqId).toHaveBeenCalledWith("id", b);
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ status: "disconnected", access_token_encrypted: null, refresh_token_encrypted: null }));
+  });
+  it("soft-disconnects in place without deleting the historical row", async () => {
+    const deleteMock = vi.fn();
+    const maybeSingle = vi.fn().mockResolvedValue({ data: { id: b }, error: null });
+    const select = vi.fn().mockReturnValue({ maybeSingle });
+    const eqId = vi.fn().mockReturnValue({ select });
+    const eqWorkspace = vi.fn().mockReturnValue({ eq: eqId });
+    const update = vi.fn().mockReturnValue({ eq: eqWorkspace });
+    mocks.from.mockReturnValue({ update, delete: deleteMock });
+    await disconnectWorkspaceConnection(a, b);
+    expect(deleteMock).not.toHaveBeenCalled();
+    expect(eqWorkspace).toHaveBeenCalledWith("workspace_id", a);
+    expect(eqId).toHaveBeenCalledWith("id", b);
   });
   it("rejects a missing-token save when the database cannot reuse an active token", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: null });

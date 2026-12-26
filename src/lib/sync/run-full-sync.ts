@@ -12,7 +12,8 @@ import {
   maybeAnalyzeContentItem,
   updateContentAnalysisStats,
 } from "@/lib/content-analysis-agent";
-import { createReelTranscriptionStats, maybeTranscribeReel, updateReelTranscriptionStats } from "@/lib/reel-transcription";
+import { transcribePendingInline } from "@/lib/sync/run-pending-transcriptions";
+import { triggerPendingTranscriptions } from "@/lib/sync/trigger-transcriptions";
 import { refreshPlatformConnectionTokens } from "@/lib/oauth";
 import {
   BACKFILL_START_ISO,
@@ -21,7 +22,7 @@ import {
 import {
   acquireSyncExecutionLock,
   createSyncRun,
-  deleteContentItemsByExternalIds,
+  excludeContentItemsByExternalIds,
   finishSyncRun,
   getActivePlatformConnections,
   getPlatformConnectionCredentials,
@@ -42,6 +43,7 @@ import { withLangfuseTrace } from "@/lib/observability/langfuse";
 import { SecurityError } from "@/lib/security-error";
 import { claimDashboardSchedule, isDashboardScheduleEligible } from "@/lib/sync/dashboard-schedule";
 import type {
+  ContentItem,
   NormalizedContentInput,
   Platform,
   PlatformConnection,
@@ -55,6 +57,12 @@ const INSTAGRAM_DAILY_REFRESH_OVERLAP_DAYS = Math.min(
 );
 
 type SyncExecutionMode = "full" | "dashboard";
+
+/**
+ * How transcription follows a successful sync: `workflow` queues the durable run
+ * (web), `inline` does it in this process (CLI, outside Next), `none` skips it.
+ */
+export type SyncTranscriptionMode = "workflow" | "inline" | "none";
 
 type SyncExecutionOptions = {
   mode: SyncExecutionMode;
@@ -140,7 +148,7 @@ function getInstagramDailyRefreshStart(latestInsightDate: string | null) {
   return startOfUtcDay(parsed);
 }
 
-async function persistItem(item: NormalizedContentInput) {
+async function persistItem(item: NormalizedContentInput): Promise<ContentItem> {
   const persisted = await upsertContentItem(item);
   const capturedAt = new Date().toISOString();
 
@@ -163,30 +171,6 @@ async function persistItem(item: NormalizedContentInput) {
   }
 
   return persisted;
-}
-
-async function updateTranscriptionWithoutBlockingSync(
-  persisted: Awaited<ReturnType<typeof persistItem>>,
-  transcriptionStats: ReturnType<typeof createReelTranscriptionStats>,
-  resolveConfig?: OpenRouterConfigResolver,
-) {
-  try {
-    const transcriptionResult = await maybeTranscribeReel(persisted, { resolveConfig });
-    updateReelTranscriptionStats(transcriptionStats, persisted, transcriptionResult);
-  } catch (error) {
-    const message = getErrorMessage(error);
-    transcriptionStats.failed += 1;
-    if (transcriptionStats.errors.length < 5) {
-      transcriptionStats.errors.push({
-        contentItemId: persisted.id,
-        externalId: persisted.externalId,
-        error: message,
-      });
-    }
-    console.warn(
-      `No se pudo actualizar transcripcion para ${persisted.platform}:${persisted.externalId}: ${message}`,
-    );
-  }
 }
 
 async function updateAnalysisWithoutBlockingSync(
@@ -292,10 +276,7 @@ async function refreshConnectionDailyInsights(connection: PlatformConnectionCred
   }
 
   if (connection.platform === "youtube") {
-    const latestInsightDate = await getLatestPlatformDailyInsightDate("youtube", connection.id);
-    const dailyInsights = await fetchYouTubeDailyInsights(connection, {
-      since: latestInsightDate,
-    });
+    const dailyInsights = await fetchYouTubeDailyInsights(connection);
     await upsertPlatformDailyInsights(dailyInsights);
     return;
   }
@@ -337,8 +318,7 @@ async function syncConnection(
     syncMode: options.mode,
   });
   let itemsSucceeded = 0;
-  let excludedItemsRemoved = 0;
-  const transcriptionStats = createReelTranscriptionStats();
+  let excludedItemsHidden = 0;
   const analysisStats = createContentAnalysisStats();
   const agentSettings = resolveAutomaticAgentSettings(connection);
 
@@ -346,7 +326,7 @@ async function syncConnection(
     const runAi = options.mode === "full";
 
     if (connection.platform === "youtube") {
-      excludedItemsRemoved = await deleteContentItemsByExternalIds(
+      excludedItemsHidden = await excludeContentItemsByExternalIds(
         "youtube",
         connection.id,
         excludedYouTubeVideoIds,
@@ -357,14 +337,9 @@ async function syncConnection(
       const persisted = await persistItem(item);
 
       // Dashboard refresh: content + metrics + daily insights only.
-      // Transcription/analysis run on full sync and AI backfill paths.
+      // Analysis runs on full sync and AI backfill paths. Transcription is never
+      // done in this loop: it runs after the sync (see SyncTranscriptionMode).
       if (runAi) {
-        if (agentSettings.autoTranscriptionEnabled) {
-          await updateTranscriptionWithoutBlockingSync(persisted, transcriptionStats, options.resolveConfig);
-        } else {
-          transcriptionStats.disabled += 1;
-        }
-
         if (agentSettings.autoAnalysisEnabled) {
           await updateAnalysisWithoutBlockingSync(persisted, analysisStats, options.resolveConfig);
         } else {
@@ -398,9 +373,8 @@ async function syncConnection(
         connectionId: isLegacy ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
-        excludedItemsRemoved,
+        excludedItemsHidden,
         youtubeAnalytics,
-        transcription: transcriptionStats,
         analysis: analysisStats,
       },
     });
@@ -425,9 +399,8 @@ async function syncConnection(
         connectionId: isLegacy ? null : connection.id,
         accountExternalId: connection.accountExternalId,
         displayName: connection.displayName,
-        excludedItemsRemoved,
+        excludedItemsHidden,
         youtubeAnalytics,
-        transcription: transcriptionStats,
         analysis: analysisStats,
       },
     });
@@ -496,12 +469,22 @@ async function runSync(
     connectionId?: string | null;
   } | undefined,
   options: SyncExecutionOptions,
+  transcription: SyncTranscriptionMode,
 ) {
-  return withSyncExecutionLock(
+  const result = await withSyncExecutionLock(
     () => runSyncWithLockHeld(filters, options),
     () => { throw new SecurityError(409, "Ya hay una sincronizacion en curso. Esperá a que termine."); },
     false,
   );
+
+  // Outside the sync lock: the per-item claim is what prevents double spend.
+  if (transcription === "workflow") {
+    await triggerPendingTranscriptions();
+  } else if (transcription === "inline") {
+    return { ...result, transcription: await transcribePendingInline() };
+  }
+
+  return result;
 }
 
 async function withSyncExecutionLock<T>(run: () => Promise<T>, onBusy: () => T, safeLogs: boolean): Promise<T> {
@@ -677,25 +660,31 @@ async function runSyncInternal(
   };
 }
 
-export async function runFullSync(filters?: {
-  platform?: PlatformFilter;
-  connectionId?: string | null;
-}) {
-  return runSync(filters, { mode: "full" });
+export async function runFullSync(
+  filters?: {
+    platform?: PlatformFilter;
+    connectionId?: string | null;
+  },
+  options: { transcription?: SyncTranscriptionMode } = {},
+) {
+  return runSync(filters, { mode: "full" }, options.transcription ?? "workflow");
 }
 
-export async function runDashboardSync(filters?: {
-  platform?: PlatformFilter;
-  connectionId?: string | null;
-}) {
-  return runSync(filters, { mode: "dashboard" });
+export async function runDashboardSync(
+  filters?: {
+    platform?: PlatformFilter;
+    connectionId?: string | null;
+  },
+  options: { transcription?: SyncTranscriptionMode } = {},
+) {
+  return runSync(filters, { mode: "dashboard" }, options.transcription ?? "workflow");
 }
 
 /** An occupied manual lock is retried on a later tick, before any claim.
  * Once claimed, failures are intentionally not retried for this local date. */
 export async function runScheduledDashboardSync() {
   if (!await isDashboardScheduleEligible()) return { status: "skipped" as const };
-  return withSyncExecutionLock(async () => {
+  const outcome = await withSyncExecutionLock(async () => {
     if (!await claimDashboardSchedule()) return { status: "skipped" as const };
     const result = await runSyncWithLockHeld(
       { platform: "all", connectionId: null },
@@ -703,4 +692,6 @@ export async function runScheduledDashboardSync() {
     );
     return { status: "completed" as const, warningCount: result.warnings.length };
   }, () => ({ status: "skipped" as const }), true);
+  if (outcome.status === "completed") await triggerPendingTranscriptions();
+  return outcome;
 }

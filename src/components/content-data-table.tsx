@@ -64,15 +64,19 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   youtube: "YouTube",
 };
 
-function KindBadge({ kind }: { kind: string }) {
+function KindBadge({ kind, criterion }: { kind: string; criterion?: string | null }) {
   const k = kind.toLowerCase();
   const variant =
-    k === "reel" || k === "video" ? "success" : k === "carrusel" ? "warning" : "secondary";
+    k === "reel" || k === "video" || k.startsWith("short")
+      ? "success"
+      : k === "carrusel"
+        ? "warning"
+        : "secondary";
 
   return (
     <Badge variant={variant}>
       <span className="size-1.5 rounded-full bg-current" />
-      {kind}
+      <span title={criterion ?? undefined}>{kind}</span>
     </Badge>
   );
 }
@@ -212,7 +216,7 @@ export function ContentDataTable({ items }: { items: DashboardContentRow[] }) {
                   </TableCell>
 
                   <TableCell>
-                    <KindBadge kind={kind} />
+                    <KindBadge kind={kind} criterion={item.kindCriterion} />
                   </TableCell>
 
                   <TableCell>

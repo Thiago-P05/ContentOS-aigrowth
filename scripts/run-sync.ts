@@ -18,7 +18,8 @@ function loadLocalEnvFiles() {
 
 async function main() {
   loadLocalEnvFiles();
-  const result = await runFullSync();
+  // Outside Next there is no workflow runtime: transcribe in this process.
+  const result = await runFullSync(undefined, { transcription: "inline" });
   console.log(JSON.stringify(result, null, 2));
 }
 

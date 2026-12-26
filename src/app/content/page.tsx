@@ -25,7 +25,12 @@ import {
 } from "@/lib/content-library-metrics";
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/format";
-import { getContentPreviewImageUrls, isVideoEligibleForTranscript } from "@/lib/content-media";
+import {
+  getContentKindLabel,
+  getContentPreviewImageUrls,
+  isVideoEligibleForTranscript,
+  YOUTUBE_DURATION_CRITERION,
+} from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { isTranscriptionProcessingStale } from "@/lib/reel-transcription";
 import {
@@ -227,6 +232,11 @@ export default async function ContentPage({ searchParams }: PageProps) {
             connections={allConnections.map((connection) => ({ id: libraryAccountLabel(connection.id), label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.accountExternalId), platform: connection.platform }))}
             query={query}
           />
+          {selectedPlatform === "youtube" ? (
+            <p className="mt-2 text-caption text-muted-foreground" data-testid="youtube-duration-criterion">
+              {YOUTUBE_DURATION_CRITERION}
+            </p>
+          ) : null}
         </div>
       </section>
 
@@ -262,6 +272,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
               const comments = getItemComments(item);
               const engagement = getItemEngagement(item);
               const title = item.title ?? item.caption ?? "Contenido sin titulo";
+              const kindLabel = getContentKindLabel(item);
               const ageLabel = getPublishedAgeLabel(item.publishedAt);
               const analysisLabel = getAnalysisStatusLabel(item.analysisStatus, item.hasInsight);
               const analysisVariant = getAnalysisStatusVariant(item.analysisStatus, item.hasInsight);
@@ -351,7 +362,12 @@ export default async function ContentPage({ searchParams }: PageProps) {
                       </div>
                     </div>
 
-                    <p className="text-label text-muted-foreground">{formatDateOnly(item.publishedAt)}</p>
+                    <p
+                      className="text-label text-muted-foreground"
+                      title={item.platform === "youtube" ? YOUTUBE_DURATION_CRITERION : undefined}
+                    >
+                      {kindLabel} · {formatDateOnly(item.publishedAt)}
+                    </p>
                   </div>
                   </Link>
                   {publicationLink ? <PublicationLink key={publicationLink.url} {...publicationLink} /> : null}

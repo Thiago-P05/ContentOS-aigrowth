@@ -4,7 +4,12 @@ import { isWhisperModel } from "./ai/openrouter-catalog";
 import type { CaptionDiagnostic } from "./clients/youtube-captions";
 import { PlatformMediaUnavailable, resolvePlatformTranscriptSource } from "./platform-transcript-source";
 import { transcribeRemoteMedia } from "@/lib/ai/analysis";
-import { getContentKind, getTranscriptTextAsset, isVideoEligibleForTranscript } from "@/lib/content-media";
+import {
+  getContentKind,
+  getTranscriptTextAsset,
+  isAutomaticTranscriptionEligible,
+  isVideoEligibleForTranscript,
+} from "@/lib/content-media";
 import { resolveLegacyOpenRouterConfig, type OpenRouterAgentConfig, type OpenRouterConfigResolver } from "@/lib/ai/legacy-openrouter-config";
 import { withLangfuseSpan } from "@/lib/observability/langfuse";
 import {
@@ -154,9 +159,18 @@ export function updateReelTranscriptionStats(
   }
 }
 
+export type TranscribeReelOptions = {
+  retryFailed?: boolean;
+  /** Worker automático: habilita las fuentes de la cuenta sin saltar cooldown ni claim. */
+  automatic?: boolean;
+  tabAudio?: Buffer;
+  config?: OpenRouterAgentConfig;
+  resolveConfig?: OpenRouterConfigResolver;
+};
+
 export async function maybeTranscribeReel(
   persisted: ContentItem,
-  options: { retryFailed?: boolean; tabAudio?: Buffer; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver } = {},
+  options: TranscribeReelOptions = {},
 ): Promise<ReelTranscriptionResult> {
   return withLangfuseSpan(
     {
@@ -187,7 +201,7 @@ export async function maybeTranscribeReel(
 
 async function runReelTranscription(
   persisted: ContentItem,
-  options: { retryFailed?: boolean; tabAudio?: Buffer; config?: OpenRouterAgentConfig; resolveConfig?: OpenRouterConfigResolver },
+  options: TranscribeReelOptions,
 ): Promise<ReelTranscriptionResult> {
   if (!isVideoEligibleForTranscript(persisted)) {
     if (persisted.transcriptionStatus !== "not_applicable") {
@@ -200,8 +214,13 @@ async function runReelTranscription(
     return { eligible: false, attempted: false, durationMs: 0, outcome: "not_applicable" };
   }
 
-  // Do not add new requests to automatic sync for links without a file.
-  if (!options.retryFailed && (!persisted.mediaUrl || persisted.platform === "youtube")) {
+  // Duración desconocida de YouTube no se transcribe automáticamente (sí manual).
+  if (options.automatic && !isAutomaticTranscriptionEligible(persisted)) {
+    return { eligible: false, attempted: false, durationMs: 0, outcome: "not_applicable" };
+  }
+
+  // El sync legacy sin opción explícita no agrega trabajo pago para links sin archivo.
+  if (!options.retryFailed && !options.automatic && (!persisted.mediaUrl || persisted.platform === "youtube")) {
     return { eligible: false, attempted: false, durationMs: 0, outcome: "not_applicable" };
   }
   const textAssets = await getContentTextAssets(persisted.id);
@@ -232,17 +251,33 @@ async function runReelTranscription(
 
   // An existing transcript and active claims take priority over Google quota.
   // Never request channel credentials from automatic sync or for another platform.
+  const allowPlatformSources = Boolean(options.retryFailed || options.automatic);
   const captionDiagnostic: CaptionDiagnostic = { stage: "connection" };
-  const tabAudio = persisted.platform === "youtube" && options.retryFailed ? options.tabAudio : undefined;
-  const official = !tabAudio && persisted.platform === "youtube" && options.retryFailed && persisted.connectionId
+  // La captura de audio de pestaña es solo manual/consentida, nunca automática.
+  const tabAudio =
+    persisted.platform === "youtube" && options.retryFailed && !options.automatic
+      ? options.tabAudio
+      : undefined;
+  const official = !tabAudio && persisted.platform === "youtube" && allowPlatformSources && persisted.connectionId
     ? await (await import("./clients/youtube-captions")).getYouTubeCaptions(persisted, captionDiagnostic)
     : null;
-  const publicId = options.retryFailed && !tabAudio ? publicYouTubeId(persisted) : null;
+  const publicId = allowPlatformSources && !tabAudio ? publicYouTubeId(persisted) : null;
   const resolved = tabAudio ? { tabAudio } : official?.text.trim() ? official
     : persisted.mediaUrl ? { mediaUrl: persisted.mediaUrl }
     : await resolvePlatformTranscriptSource(persisted);
   const source = resolved ?? (publicId ? { youtubeId: publicId } : null);
   if (!source) {
+    // En automático, registrar el fallo con cooldown 24h para no repetir el
+    // ítem en cada corrida ni bloquear la cola. Manual conserva su contrato.
+    if (options.automatic) {
+      await setTranscriptionState(persisted.id, {
+        transcriptionStatus: "failed",
+        transcriptionModel: null,
+        transcriptionError: "No hay fuente de transcripcion disponible para este video.",
+        transcriptionUpdatedAt: new Date().toISOString(),
+        expected: { status: persisted.transcriptionStatus, updatedAt: persisted.transcriptionUpdatedAt },
+      });
+    }
     return { eligible: true, attempted: false, durationMs: 0, outcome: "failed", sourceUnavailable: true, ...(persisted.platform === "youtube" ? { captionDiagnostic } : {}) };
   }
   const selected = "text" in source

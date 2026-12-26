@@ -6,7 +6,8 @@ import {
   logRouteError,
 } from "@/lib/request-security";
 import { SecurityError } from "@/lib/security-error";
-import { updatePlatformConnectionAgentSettings } from "@/lib/supabase/repository";
+import { listPlatformConnections, updatePlatformConnectionAgentSettings } from "@/lib/supabase/repository";
+import { triggerPendingTranscriptions } from "@/lib/sync/trigger-transcriptions";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -40,9 +41,16 @@ export async function POST(request: Request, { params }: RouteProps) {
       throw new SecurityError(400, "Configuracion de agentes invalida.");
     }
 
+    const previous = (await listPlatformConnections({ includeDisconnected: true, includeBriefs: false }))
+      .find((entry) => entry.id === connectionId);
     const connection = await updatePlatformConnectionAgentSettings(connectionId, parsed.data);
     if (!connection) {
       throw new SecurityError(404, "Conexion no encontrada.");
+    }
+
+    // Only the off -> on switch starts a run; saving again does not.
+    if (previous?.autoTranscriptionEnabled === false && parsed.data.autoTranscriptionEnabled) {
+      await triggerPendingTranscriptions();
     }
 
     return NextResponse.json({

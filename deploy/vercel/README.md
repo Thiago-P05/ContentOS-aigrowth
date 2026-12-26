@@ -3,8 +3,8 @@
 Guía de infraestructura para instalar **una base nueva y vacía** desde la rama
 `contentos-vercel`, con la app en Vercel y la base en **Supabase Cloud**. No
 migra datos de una instalación existente y no usa Supabase self-hosted ni un VPS.
-El scheduler es opcional y usa un Cloudflare Worker; no se configura cron nativo
-de Vercel.
+`vercel.json` declara un cron diario nativo; el Cloudflare Worker es una
+alternativa opcional para otros horarios.
 
 > Esta guía describe una release preparada, no una instalación ya ejecutada
 > contra servicios reales. Los pasos que dependen de tu cuenta, tu dominio y tus
@@ -395,6 +395,10 @@ No uses una cuenta personal del instalador como cuenta de la app. El dueño
 decide qué cuentas se conectan y autoriza las apps.
 
 ## 11. Scheduler opcional con Cloudflare Workers
+
+`vercel.json` ya declara un cron nativo diario a las 09:00 UTC (06:00
+`America/Argentina/Buenos_Aires`; requiere `CRON_SECRET` en Production). Seguí
+esta sección solo si lo reemplazás por el Worker, quitando antes ese cron.
 
 El tick hace `GET /api/sync/cron`; no publica contenido ni ejecuta un sync
 completo. La base decide la hora y la zona: por defecto 06:00

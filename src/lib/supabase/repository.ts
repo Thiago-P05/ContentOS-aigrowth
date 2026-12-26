@@ -37,6 +37,7 @@ export {
   claimContentAnalysisProcessing,
   claimContentTranscriptionProcessing,
   deleteContentItemsByExternalIds,
+  excludeContentItemsByExternalIds,
   deleteContentScript,
   deleteScriptWorkflowColumn,
   deletePlatformConnectionAndData,

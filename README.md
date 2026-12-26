@@ -171,7 +171,7 @@ una variable no actualiza un deployment existente.
 | `ALLOWED_USER_ID` | Sí | UUID del titular; requerido para publicación legacy. |
 | `CONNECTION_ENCRYPTION_SECRET` | Sí | Cifra credenciales OAuth; respaldalo. |
 | `ENABLE_EXPERIMENTAL_COREPACK` | Recomendada | `1` para respetar pnpm 11.2.2. |
-| `CRON_SECRET` | Solo con scheduler | Bearer del tick; aleatorio y largo. |
+| `CRON_SECRET` | Para el cron de `vercel.json` o un scheduler | Bearer del tick; aleatorio y largo. |
 
 Opcionales: `INSTAGRAM_CLIENT_ID`/`SECRET`, `TIKTOK_CLIENT_KEY`/`SECRET`,
 `YOUTUBE_CLIENT_ID`/`SECRET`, `OPENROUTER_*`, `APIFY_*`, `UPSTASH_*`,
@@ -219,9 +219,16 @@ instalador no usa su cuenta personal como cuenta de la app.
 ### 11. Configurar el scheduler (opcional)
 
 El tick es `GET /api/sync/cron` con `Authorization: Bearer <CRON_SECRET>`. No
-publica ni ejecuta un sync completo. Vercel Hobby no permite la precisión
-necesaria, por eso se usa un Cloudflare Worker cada minuto.
+publica ni ejecuta un sync completo.
 
+`vercel.json` declara un cron nativo: una vez al día a las 09:00 UTC (06:00
+`America/Argentina/Buenos_Aires`, dentro de la ventana de 120 minutos). Solo
+corre en Production y requiere `CRON_SECRET`. En Hobby el disparo ocurre dentro
+de esa hora, sin reintentos ese día; si la programación de `/account` queda fuera
+de la ventana, el endpoint responde `skipped`.
+
+Solo si necesitás otro horario o reintentos dentro de la ventana, podés usar en
+su lugar un Cloudflare Worker cada minuto (quitando el cron de `vercel.json`).
 Copiá [deploy/vercel/tick-worker.mjs](deploy/vercel/tick-worker.mjs) en un
 Worker, configurá `APP_ORIGIN` y `CRON_SECRET` como secreto, y agregá el trigger
 `* * * * *`. Los pasos y límites están en

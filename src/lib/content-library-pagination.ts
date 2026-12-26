@@ -1,4 +1,4 @@
-import { getContentKind } from "@/lib/content-media";
+import { getContentKind, isContentItemHiddenFromCatalog } from "@/lib/content-media";
 import type { Platform, PlatformFilter } from "@/lib/types";
 
 export const CONTENT_LIBRARY_PAGE_SIZE = 48;
@@ -193,8 +193,20 @@ export function getCanonicalContentLibrarySortRedirect(
 
 export function matchesContentLibrarySection(
   section: ContentLibrarySection,
-  item: Pick<{ platform: Platform; rawPayload: Record<string, unknown> }, "platform" | "rawPayload">,
+  item: Pick<{ platform: Platform; rawPayload: Record<string, unknown>; status?: string | null }, "platform" | "rawPayload"> & {
+    status?: string | null;
+  },
 ) {
+  if (
+    isContentItemHiddenFromCatalog({
+      platform: item.platform,
+      rawPayload: item.rawPayload,
+      status: item.status,
+    })
+  ) {
+    return false;
+  }
+
   if (section === "all") {
     return true;
   }

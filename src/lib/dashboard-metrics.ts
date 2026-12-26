@@ -250,6 +250,44 @@ export const DASHBOARD_METRIC_KEYS = Object.keys(
   DASHBOARD_METRIC_REGISTRY,
 ) as DashboardTrendMetricKey[];
 
+export type DashboardMetricGoodDirection = "up" | "down";
+export type DashboardMetricComparisonTone = "success" | "danger" | "neutral";
+
+// Metrics where an increase is undesirable. Their period-over-period delta
+// must not be painted as a positive (green) change.
+const LOWER_IS_BETTER_METRICS: Partial<Record<DashboardTrendMetricKey, true>> = {
+  subscribersLost: true,
+  skipRate: true,
+};
+
+export function getDashboardMetricGoodDirection(
+  key: DashboardTrendMetricKey,
+): DashboardMetricGoodDirection {
+  return LOWER_IS_BETTER_METRICS[key] ? "down" : "up";
+}
+
+export function isDashboardMetricIncreaseGood(key: DashboardTrendMetricKey): boolean {
+  return getDashboardMetricGoodDirection(key) === "up";
+}
+
+export function getDashboardComparisonTone(
+  key: DashboardTrendMetricKey,
+  deltaPercent: number | null | undefined,
+): DashboardMetricComparisonTone {
+  if (
+    typeof deltaPercent !== "number" ||
+    !Number.isFinite(deltaPercent) ||
+    deltaPercent === 0
+  ) {
+    return "neutral";
+  }
+
+  const isIncrease = deltaPercent > 0;
+  const isGood =
+    getDashboardMetricGoodDirection(key) === "up" ? isIncrease : !isIncrease;
+  return isGood ? "success" : "danger";
+}
+
 export const RAW_SUM_METRICS = DASHBOARD_METRIC_KEYS.filter(
   (key) => DASHBOARD_METRIC_REGISTRY[key].aggregation === "sum",
 );
@@ -394,16 +432,21 @@ export function safeDivide(
   return (numerator / denominator) * multiplier;
 }
 
+/** Sum of the interaction counters that were observed; null (unknown) if none was. */
+export function sumObservedInteractions(
+  metrics: Partial<Record<DashboardTrendMetricKey, number | null>>,
+) {
+  const observed = [metrics.likes, metrics.comments, metrics.shares, metrics.saves].filter(
+    (value): value is number => typeof value === "number",
+  );
+  return observed.length > 0 ? observed.reduce((sum, value) => sum + value, 0) : null;
+}
+
 export function computeDerivedMetrics(
   rawMetrics: Partial<Record<DashboardTrendMetricKey, number | null>>,
   options?: { publishedItems?: number | null },
 ) {
-  const interactions =
-    rawMetrics.contentInteractions ??
-    [rawMetrics.likes, rawMetrics.comments, rawMetrics.shares, rawMetrics.saves].reduce<number>(
-      (sum, value) => sum + (typeof value === "number" ? value : 0),
-      0,
-    );
+  const interactions = rawMetrics.contentInteractions ?? sumObservedInteractions(rawMetrics);
   const publishedItems = options?.publishedItems ?? null;
 
   return {

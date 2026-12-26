@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { proxy } from "@/proxy";
+import { config, proxy } from "@/proxy";
 
 const supabaseMocks = vi.hoisted(() => ({
   getClaims: vi.fn(),
@@ -59,6 +59,16 @@ describe("auth proxy", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it("excluye solo las rutas internas de Workflow del matcher", () => {
+    const matches = (pathname: string) => new RegExp(`^${config.matcher[0]}$`).test(pathname);
+
+    expect(matches("/.well-known/workflow/v1/flow")).toBe(false);
+    expect(matches("/.well-known/workflow/v1/webhook/token")).toBe(false);
+    for (const pathname of ["/.well-known/oauth-protected-resource/mcp", "/.well-known/other", "/api/sync/cron", "/api/sync/run", "/mcp", "/dashboard"]) {
+      expect(matches(pathname)).toBe(true);
+    }
   });
 
   it("deja pasar assets sin consultar la autenticacion", async () => {

@@ -271,7 +271,7 @@ export type ContentLibraryRow = Pick<
   | "transcription_status"
   | "transcription_updated_at"
   | "raw_payload"
->;
+> & { status?: string | null };
 
 type ContentLibrarySnapshotRow = Pick<SnapshotRow, "content_item_id" | "captured_at" | "metrics">;
 
@@ -313,7 +313,7 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
     return [];
   }
 
-  let query = supabase.from("content_items").select("*");
+  let query = supabase.from("content_items").select("*").eq("status", "published");
 
   if (filters?.contentItemIds) {
     query = query.in("id", filters.contentItemIds);
@@ -387,6 +387,8 @@ export async function fetchContentItemCount(filters?: {
     query = query.eq("connection_id", filters.connectionId);
   }
 
+  query = query.eq("status", "published");
+
   const { count, error } = await query;
 
   assertNoError(error);
@@ -410,11 +412,87 @@ export async function fetchLatestContentPublishedAt(filters?: {
     query = query.eq("connection_id", filters.connectionId);
   }
 
+  query = query.eq("status", "published");
+
   const { data, error } = await query.order("published_at", { ascending: false }).limit(1).maybeSingle();
 
   assertNoError(error);
   const publishedAt = (data as { published_at?: string } | null)?.published_at;
-  return publishedAt ? publishedAt.slice(0, 10) : null;
+  return publishedAt ?? null;
+}
+
+export type TranscriptionCandidateRow = Pick<
+  ContentRow,
+  | "id"
+  | "platform"
+  | "connection_id"
+  | "external_id"
+  | "published_at"
+  | "status"
+  | "media_url"
+  | "permalink"
+  | "duration_seconds"
+  | "raw_payload"
+  | "transcription_status"
+  | "transcription_updated_at"
+>;
+
+/**
+ * Published, not yet transcribed rows of the enabled accounts, newest first.
+ * The account filter is part of the query, so disabled accounts never take the
+ * place of eligible rows in a batch.
+ */
+export async function fetchTranscriptionCandidateRows(options: {
+  connectionIds: string[];
+  /** Legacy Instagram rows use connection_id null when the env fallback is active. */
+  includeLegacy?: boolean;
+}) {
+  const connectionIds = [...new Set(options.connectionIds.filter(Boolean))];
+
+  if (connectionIds.length === 0 && !options.includeLegacy) {
+    return [];
+  }
+
+  const legacy = "and(connection_id.is.null,platform.eq.instagram)";
+
+  return fetchAllRows<TranscriptionCandidateRow>((from, to) => {
+    let query = getSupabaseAdmin()
+      .from("content_items")
+      .select(
+        "id,platform,connection_id,external_id,published_at,status,media_url,permalink,duration_seconds,raw_payload,transcription_status,transcription_updated_at",
+      )
+      .eq("status", "published")
+      .neq("transcription_status", "ready");
+
+    if (connectionIds.length > 0 && options.includeLegacy) {
+      query = query.or(`connection_id.in.(${connectionIds.join(",")}),${legacy}`);
+    } else if (connectionIds.length > 0) {
+      query = query.in("connection_id", connectionIds);
+    } else {
+      query = query.is("connection_id", null).eq("platform", "instagram");
+    }
+
+    return query
+      .order("published_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+  });
+}
+
+/** YouTube videos of these accounts that used a transcription attempt since `since`. */
+export async function countYouTubeTranscriptionsSince(connectionIds: string[], since: string) {
+  if (connectionIds.length === 0) return 0;
+
+  const { count, error } = await getSupabaseAdmin()
+    .from("content_items")
+    .select("id", { count: "exact", head: true })
+    .eq("platform", "youtube")
+    .in("connection_id", connectionIds)
+    .in("transcription_status", ["ready", "failed", "processing"])
+    .gte("transcription_updated_at", since);
+
+  assertNoError(error);
+  return count ?? 0;
 }
 
 export async function fetchLatestDailyInsightDate(filters?: {
@@ -445,8 +523,9 @@ export async function fetchContentLibraryRows(filters?: ContentLibraryRowsFilter
   let query = supabase
     .from("content_items")
     .select(
-      "id,external_id,platform,connection_id,published_at,title,caption,permalink,media_url,thumbnail_url,analysis_status,analysis_processing_started_at,transcription_status,transcription_updated_at,raw_payload",
-    );
+      "id,external_id,platform,connection_id,published_at,title,caption,permalink,media_url,thumbnail_url,status,analysis_status,analysis_processing_started_at,transcription_status,transcription_updated_at,raw_payload",
+    )
+    .eq("status", "published");
 
   if (filters?.platform && filters.platform !== "all") {
     query = query.eq("platform", filters.platform);

@@ -309,4 +309,44 @@ describe("content library pagination repository", () => {
     expect(cursor.id).toBe("content-001");
     expect(contentItemsCalls()).toHaveLength(CONTENT_LIBRARY_SCAN_MAX_CHUNKS);
   });
+
+  it("oculta YouTube privados, no listados y excluidos en todas las secciones sin borrar filas", async () => {
+    const base = row("base");
+    const youtubeRow = (id: string, rawPayload: Record<string, unknown>, status?: string): ContentLibraryRow => ({
+      ...base,
+      id,
+      platform: "youtube",
+      raw_payload: rawPayload,
+      ...(status ? { status } : {}),
+    });
+    state.contentRows = [
+      youtubeRow("z-yt-public", { status: { privacyStatus: "public" } }),
+      youtubeRow("y-yt-unlisted", { status: { privacyStatus: "unlisted" } }),
+      youtubeRow("x-yt-private", { status: { privacyStatus: "private" } }),
+      youtubeRow("v-yt-unknown", {}),
+      youtubeRow("u-yt-excluded", { status: { privacyStatus: "public" } }, "excluded"),
+      { ...base, id: "w-ig-visible", raw_payload: { media_type: "VIDEO" } },
+    ];
+
+    const list = (section: "all" | "videos") =>
+      listContentLibraryPage({
+        platform: "all",
+        connectionId: "all",
+        query: "",
+        publishedAfter: undefined,
+        section,
+        cursor: null,
+        cursorFingerprint: fingerprint,
+      });
+
+    await expect(list("all").then((page) => page.items.map((item) => item.id))).resolves.toEqual([
+      "z-yt-public",
+      "w-ig-visible",
+    ]);
+    await expect(list("videos").then((page) => page.items.map((item) => item.id))).resolves.toEqual([
+      "z-yt-public",
+      "w-ig-visible",
+    ]);
+    expect(state.contentRows).toHaveLength(6);
+  });
 });

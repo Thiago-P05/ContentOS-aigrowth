@@ -59,6 +59,25 @@ function toUtcDateTime(parts: { year: number; month: number; day: number; hour: 
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour));
 }
 
+/** Calendar date (YYYY-MM-DD) in the dashboard timezone for an instant. */
+export function toDashboardDateKey(value: string | Date) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const parts = getDatePartsInTimeZone(date);
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+/** Date-only UTC marker for the dashboard calendar day (safe for date comparisons/buckets). */
+export function toDashboardDateOnly(value: string | Date) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) {
+    return new Date(NaN);
+  }
+  return toUtcDateOnly(getDatePartsInTimeZone(date));
+}
+
 function getCurrentDateOnly(now = new Date()) {
   return toUtcDateOnly(getDatePartsInTimeZone(now));
 }
@@ -334,45 +353,61 @@ export function getDashboardCurrentAnchor(now = new Date()) {
   return formatAnchorValue(getCurrentDateOnly(now));
 }
 
+function lastUtcDayOfMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+}
+
+function shiftUtcMonthsClamped(value: Date, amount: number) {
+  const targetMonthIndex = value.getUTCMonth() + amount;
+  const targetYear = value.getUTCFullYear() + Math.floor(targetMonthIndex / 12);
+  const targetMonth = ((targetMonthIndex % 12) + 12) % 12;
+  return new Date(
+    Date.UTC(
+      targetYear,
+      targetMonth,
+      Math.min(value.getUTCDate(), lastUtcDayOfMonth(targetYear, targetMonth)),
+    ),
+  );
+}
+
+function shiftUtcYearsClamped(value: Date, amount: number) {
+  const targetYear = value.getUTCFullYear() + amount;
+  const targetMonth = value.getUTCMonth();
+  return new Date(
+    Date.UTC(
+      targetYear,
+      targetMonth,
+      Math.min(value.getUTCDate(), lastUtcDayOfMonth(targetYear, targetMonth)),
+    ),
+  );
+}
+
 export function getDashboardPreviousAnchor(
   range: DashboardRange,
   anchor: string | null | undefined,
   now = new Date(),
 ) {
   const base = parseAnchorValue(anchor) ?? getCurrentDateOnly(now);
-  const previous = new Date(base);
 
   switch (range) {
     case "day":
-      previous.setUTCDate(previous.getUTCDate() - 1);
-      break;
+      return formatAnchorValue(subtractUtcDays(base, 1));
     case "week":
-      previous.setUTCDate(previous.getUTCDate() - 7);
-      break;
+      return formatAnchorValue(subtractUtcDays(base, 7));
     case "month":
-      previous.setUTCMonth(previous.getUTCMonth() - 1);
-      break;
-    case "quarter":
-      previous.setUTCMonth(previous.getUTCMonth() - 3);
-      break;
-    case "year":
-      previous.setUTCFullYear(previous.getUTCFullYear() - 1);
-      break;
     case "all":
-      previous.setUTCMonth(previous.getUTCMonth() - 1);
-      break;
+      return formatAnchorValue(shiftUtcMonthsClamped(base, -1));
+    case "quarter":
+      return formatAnchorValue(shiftUtcMonthsClamped(base, -3));
+    case "year":
+      return formatAnchorValue(shiftUtcYearsClamped(base, -1));
     case "last30":
-      previous.setUTCDate(previous.getUTCDate() - 30);
-      break;
+      return formatAnchorValue(subtractUtcDays(base, 30));
     case "last60":
-      previous.setUTCDate(previous.getUTCDate() - 60);
-      break;
+      return formatAnchorValue(subtractUtcDays(base, 60));
     case "last90":
-      previous.setUTCDate(previous.getUTCDate() - 90);
-      break;
+      return formatAnchorValue(subtractUtcDays(base, 90));
   }
-
-  return formatAnchorValue(previous);
 }
 
 export function getDashboardRangeBounds(
