@@ -54,20 +54,20 @@ describe("dashboard platform cards", () => {
     expect(views?.comparison).toEqual({ value: 20, label: "vs. periodo ant." });
   });
 
-  it("compares rate metrics against the previous month", () => {
-    const cards = buildDashboardCards(
-      source({
-        current: { engagementRate: 5 },
-        previous: { engagementRate: 10 },
-        previousMonth: { engagementRate: 4 },
-      }),
-      "instagram",
-    );
+  it.each([
+    ["instagram", "engagementRate"],
+    ["instagram", "profileCtr"],
+    ["tiktok", "likeRate"],
+    ["tiktok", "shareRate"],
+  ] as const)("compares %s %s against the previous period, not the previous month", (platform, key) => {
+    const card = (previous: number | null) => buildDashboardCards(
+      source({ current: { [key]: 5 }, previous: { [key]: previous }, previousMonth: { [key]: 4 } }),
+      platform,
+    ).find((entry) => entry.key === key);
 
-    expect(cards.find((card) => card.key === "engagementRate")?.comparison).toEqual({
-      value: 25,
-      label: "vs. mes ant.",
-    });
+    expect(card(10)?.comparison).toEqual({ value: -50, label: "vs. periodo ant." });
+    // No coverage for the previous window: no comparison borrowed from the month.
+    expect(card(null)?.comparison).toBeNull();
   });
 
   it("avoids dividing by zero and hides comparisons for empty values", () => {

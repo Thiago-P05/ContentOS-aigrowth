@@ -8,9 +8,11 @@ import { hasInstagramLegacyConfig } from "@/lib/env";
 import { YOUTUBE_CAPTIONS_SCOPE } from "@/lib/oauth";
 import {
   createReelTranscriptionStats,
+  getAutomaticTranscriptionAttempts,
   isTranscriptionProcessingStale,
   maybeTranscribeReel,
   shouldSkipFailedTranscription,
+  TRANSCRIPTION_MAX_AUTOMATIC_ATTEMPTS,
   updateReelTranscriptionStats,
   type ReelTranscriptionResult,
 } from "@/lib/reel-transcription";
@@ -56,7 +58,7 @@ export async function hasTranscriptionEnabledAccount() {
   return enabled.length > 0 || includeLegacy;
 }
 
-/** Eligible by content rules and not blocked by the cooldown or a live lease. */
+/** Eligible by content rules and not blocked by the cooldown, a live lease or the attempt limit. */
 function isWaitingForTranscription(row: TranscriptionCandidateRow) {
   const state = {
     transcriptionStatus: row.transcription_status,
@@ -65,6 +67,11 @@ function isWaitingForTranscription(row: TranscriptionCandidateRow) {
 
   if (row.transcription_status === "ready" || shouldSkipFailedTranscription(state)) return false;
   if (row.transcription_status === "processing" && !isTranscriptionProcessingStale(state)) return false;
+  // A capped video still in `processing` is listed once more, only to close it.
+  if (
+    row.transcription_status !== "processing" &&
+    getAutomaticTranscriptionAttempts(row.raw_payload) >= TRANSCRIPTION_MAX_AUTOMATIC_ATTEMPTS
+  ) return false;
 
   return isAutomaticTranscriptionEligible({
     platform: row.platform,

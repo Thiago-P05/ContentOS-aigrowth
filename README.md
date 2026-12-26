@@ -28,6 +28,10 @@ transcripciones y análisis con IA, muestra dashboard, biblioteca y audiencia, y
 permite crear y editar guiones. Incluye un piloto de publicación de Reels en
 Instagram y de envío a Inbox en TikTok. No incluye chatbot interno.
 
+La transcripción automática se activa por cuenta. En YouTube solo alcanza videos
+públicos de hasta 5 minutos, y cada video se intenta como máximo 5 veces; los
+demás se transcriben desde el botón manual.
+
 La app está pensada para **un titular autorizado por instalación**. El acceso se
 cierra con Supabase Auth, la allowlist legacy y el aislamiento por workspace. No
 es un SaaS multi-tenant abierto.

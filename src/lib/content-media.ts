@@ -101,8 +101,9 @@ export function getContentKind(
 export const YOUTUBE_OPERATIONAL_SHORT_MAX_SECONDS = 300;
 export const YOUTUBE_DURATION_CRITERION =
   "Criterio operativo por duración: hasta 5 min se muestra como Short y más de 5 min como Video. No es la clasificación oficial de YouTube.";
+export const YOUTUBE_UNKNOWN_DURATION_CRITERION = `Falta la duración de este video, así que se muestra como Video. ${YOUTUBE_DURATION_CRITERION}`;
 export const YOUTUBE_CHANNEL_TOTALS_NOTE =
-  "Las métricas diarias de YouTube cuentan solo videos públicos (sin privados y no listados); los suscriptores ganados y perdidos son totales del canal. Los días guardados antes se corrigen en la siguiente sincronización.";
+  "En YouTube, los totales diarios son solo de videos públicos (sin privados ni no listados); los suscriptores, incluidos los ganados y perdidos, son de todo el canal. Los días guardados antes se corrigen en la siguiente sincronización correcta.";
 export type YouTubeDurationCategory = "short" | "video" | "unknown";
 
 function parseIsoDurationSeconds(value: unknown): number | null {
@@ -195,11 +196,10 @@ export function getContentDurationCategory(item: {
 export function getYouTubeDurationCategoryLabel(category: YouTubeDurationCategory) {
   switch (category) {
     case "short":
-      return "Short operativo (≤5 min)";
-    case "video":
-      return "Video (>5 min)";
+      return "Short";
+    // Without a duration it reads as "Video"; the criterion says why.
     default:
-      return "Duración desconocida";
+      return "Video";
   }
 }
 
@@ -215,8 +215,16 @@ export function getContentKindLabel(item: {
   return getContentKind(item.platform, item.rawPayload);
 }
 
-export function getContentKindCriterion(item: { platform: Platform }) {
-  return item.platform === "youtube" ? YOUTUBE_DURATION_CRITERION : null;
+export function getContentKindCriterion(item: {
+  platform: Platform;
+  rawPayload: Record<string, unknown>;
+  durationSeconds?: number | null;
+}) {
+  if (item.platform !== "youtube") return null;
+
+  return getContentDurationCategory(item) === "unknown"
+    ? YOUTUBE_UNKNOWN_DURATION_CRITERION
+    : YOUTUBE_DURATION_CRITERION;
 }
 
 type TranscriptEligibilityItem = Pick<
@@ -258,8 +266,8 @@ export function isVideoEligibleForTranscript(item: TranscriptEligibilityItem) {
 
 /**
  * Automatic transcription only pays for visible YouTube videos (explicitly
- * public, not excluded) with known duration. Manual transcription may still
- * resolve other public sources.
+ * public, not excluded) known to last 5 minutes or less. Longer videos and
+ * unknown durations are manual only.
  */
 export function isAutomaticTranscriptionEligible(item: TranscriptEligibilityItem) {
   if (!isVideoEligibleForTranscript(item)) {
@@ -284,7 +292,7 @@ export function isAutomaticTranscriptionEligible(item: TranscriptEligibilityItem
     getContentDurationCategory({
       durationSeconds: item.durationSeconds,
       rawPayload: item.rawPayload,
-    }) !== "unknown"
+    }) === "short"
   );
 }
 

@@ -21,8 +21,12 @@ type YouTubeVideo = {
   status?: { privacyStatus?: string };
 };
 
+// Per request: a hung call must not consume the sync's 300 s budget.
+export const YOUTUBE_REQUEST_TIMEOUT_MS = 30_000;
+
 type YouTubeChannelResponse = {
   items?: Array<{
+    statistics?: { videoCount?: string };
     contentDetails?: { relatedPlaylists?: { uploads?: string } };
   }>;
 };
@@ -74,6 +78,7 @@ async function fetchYouTubeJson<T>(url: URL, accessToken: string): Promise<T> {
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(YOUTUBE_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -118,9 +123,9 @@ function getThumbnailUrl(thumbnails: NonNullable<YouTubeVideo["snippet"]>["thumb
   );
 }
 
-async function getUploadsPlaylistId(connection: PlatformConnectionCredentials) {
+async function getUploadsChannel(connection: PlatformConnectionCredentials) {
   const url = new URL("https://www.googleapis.com/youtube/v3/channels");
-  url.searchParams.set("part", "contentDetails");
+  url.searchParams.set("part", "contentDetails,statistics");
   url.searchParams.set("id", connection.accountExternalId);
   const payload = await fetchYouTubeJson<YouTubeChannelResponse>(url, connection.accessToken);
   const uploadsPlaylistId = payload.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
@@ -129,7 +134,11 @@ async function getUploadsPlaylistId(connection: PlatformConnectionCredentials) {
     throw new Error("YouTube no devolvio la playlist de uploads del canal.");
   }
 
-  return uploadsPlaylistId;
+  return {
+    uploadsPlaylistId,
+    // YouTube's own count of public videos; null when it did not report one.
+    publicVideoCount: asNumber(payload.items?.[0]?.statistics?.videoCount),
+  };
 }
 
 function normalizePlaylistTitle(value: string) {
@@ -232,6 +241,7 @@ async function fetchYouTubeVideoAnalytics(
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${connection.accessToken}` },
       cache: "no-store",
+      signal: AbortSignal.timeout(YOUTUBE_REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -320,7 +330,7 @@ function normalizeYouTubeVideo(
 }
 
 async function listYouTubeUploads(connection: PlatformConnectionCredentials) {
-  const uploadsPlaylistId = await getUploadsPlaylistId(connection);
+  const { uploadsPlaylistId, publicVideoCount } = await getUploadsChannel(connection);
   const videoIds = await getPlaylistVideoIds(uploadsPlaylistId, connection.accessToken);
   const excludedVideoIds = await getExcludedPlaylistVideoIds(connection.accessToken);
   const videos: YouTubeVideo[] = [];
@@ -345,15 +355,16 @@ async function listYouTubeUploads(connection: PlatformConnectionCredentials) {
 
     return true;
   });
-  return { includedVideos, excludedVideoIds };
+  return { includedVideos, excludedVideoIds, publicVideoCount };
 }
 
 /** IDs whose activity may reach the dashboard: explicitly public and not in an excluded playlist. */
 export async function fetchYouTubePublicVideoIds(connection: PlatformConnectionCredentials) {
-  const { includedVideos } = await listYouTubeUploads(connection);
-  return includedVideos
+  const { includedVideos, publicVideoCount } = await listYouTubeUploads(connection);
+  const videoIds = includedVideos
     .filter((video) => video.status?.privacyStatus?.trim().toLowerCase() === "public")
     .map((video) => video.id!);
+  return { videoIds, publicVideoCount };
 }
 
 export async function fetchYouTubeVideos(

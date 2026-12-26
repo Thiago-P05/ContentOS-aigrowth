@@ -69,6 +69,16 @@ function getErrorMessage(error: unknown) {
 
 export const TRANSCRIPTION_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
 export const TRANSCRIPTION_PROCESSING_LEASE_MS = 15 * 60 * 1000;
+export const TRANSCRIPTION_MAX_AUTOMATIC_ATTEMPTS = 5;
+
+/**
+ * Automatic attempts claimed without a success. Counted at claim time, so an
+ * attempt cut off mid-way (stale `processing`) is already included.
+ */
+export function getAutomaticTranscriptionAttempts(rawPayload: Record<string, unknown> | null | undefined) {
+  const attempts = rawPayload?.transcriptionAttempts;
+  return typeof attempts === "number" && Number.isFinite(attempts) && attempts > 0 ? attempts : 0;
+}
 
 export function isTranscriptionProcessingStale(
   persisted: Pick<ContentItem, "transcriptionStatus" | "transcriptionUpdatedAt">,
@@ -249,6 +259,21 @@ async function runReelTranscription(
     return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
   }
 
+  const automaticAttempts = getAutomaticTranscriptionAttempts(persisted.rawPayload);
+  if (options.automatic && automaticAttempts >= TRANSCRIPTION_MAX_AUTOMATIC_ATTEMPTS) {
+    // Close a cut-off attempt so it does not look in progress forever.
+    if (persisted.transcriptionStatus === "processing") {
+      await setTranscriptionState(persisted.id, {
+        transcriptionStatus: "failed",
+        transcriptionModel: persisted.transcriptionModel,
+        transcriptionError: `La transcripcion automatica fallo ${TRANSCRIPTION_MAX_AUTOMATIC_ATTEMPTS} veces. Podes reintentarla manualmente.`,
+        transcriptionUpdatedAt: new Date().toISOString(),
+        expected: { status: persisted.transcriptionStatus, updatedAt: persisted.transcriptionUpdatedAt },
+      });
+    }
+    return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
+  }
+
   // An existing transcript and active claims take priority over Google quota.
   // Never request channel credentials from automatic sync or for another platform.
   const allowPlatformSources = Boolean(options.retryFailed || options.automatic);
@@ -291,6 +316,7 @@ async function runReelTranscription(
     status: persisted.transcriptionStatus,
     updatedAt: persisted.transcriptionUpdatedAt,
     model: config.model,
+    ...(options.automatic ? { countAttempt: true } : {}),
   });
   if (!claimToken) {
     return { eligible: true, attempted: false, durationMs: 0, outcome: "skipped" };
@@ -348,6 +374,7 @@ async function runReelTranscription(
         transcriptionError: null,
         transcriptionUpdatedAt: completedAt,
         expectedProcessingUpdatedAt: claimToken,
+        automaticAttempts: 0,
       });
     } catch {
       throw new Error("La transcripción se guardó pero no se pudo actualizar su estado.");
@@ -368,6 +395,10 @@ async function runReelTranscription(
       transcriptionError: message,
       transcriptionUpdatedAt: failedAt,
       expectedProcessingUpdatedAt: claimToken,
+      // Raised before contacting the paid provider: give the attempt back.
+      ...(options.automatic && error instanceof PlatformMediaUnavailable
+        ? { automaticAttempts }
+        : {}),
     });
     console.warn(`No se pudo transcribir video ${persisted.platform}:${persisted.externalId}: ${message}`);
 

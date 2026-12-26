@@ -108,6 +108,17 @@ describe("listPendingTranscriptionIds", () => {
     await expect(listPendingTranscriptionIds()).resolves.toEqual(["historic", "stale", "failed-old"]);
   });
 
+  it("no vuelve a listar videos con 5 intentos fallidos, salvo un corte por cerrar", async () => {
+    const capped = { media_product_type: "REELS", transcriptionAttempts: 5 };
+    mocks.candidates.mockResolvedValue([
+      row("capped-failed", { raw_payload: capped, transcription_status: "failed", transcription_updated_at: ago(25 * 60) }),
+      row("capped-cut", { raw_payload: capped, transcription_status: "processing", transcription_updated_at: ago(16) }),
+      row("four", { raw_payload: { ...capped, transcriptionAttempts: 4 } }),
+    ]);
+
+    await expect(listPendingTranscriptionIds()).resolves.toEqual(["capped-cut", "four"]);
+  });
+
   it("limita cada run y no repite los ya intentados", async () => {
     mocks.candidates.mockResolvedValue(Array.from({ length: MAX_VIDEOS_PER_RUN + 5 }, (_, i) => row("v" + i)));
 
@@ -137,6 +148,15 @@ describe("listPendingTranscriptionIds", () => {
 });
 
 describe("transcribePendingVideo", () => {
+  it("el step pago vuelve a descartar un YouTube de mas de 5 minutos", async () => {
+    mocks.connections.mockResolvedValue([account("yt", { platform: "youtube" })]);
+    mocks.rowById.mockResolvedValue(youtube("abcdefghijk", { duration_seconds: 301 }));
+
+    await expect(transcribePendingVideo("abcdefghijk")).resolves.toMatchObject({ outcome: "not_applicable" });
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.provider).not.toHaveBeenCalled();
+  });
+
   it("vuelve a mirar el interruptor: apagado a mitad de run no gasta", async () => {
     mocks.rowById.mockImplementation(async (id: string) => row(id));
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PlatformMediaUnavailable } from "@/lib/platform-transcript-source";
 import { maybeTranscribeReel } from "@/lib/reel-transcription";
 import type { ContentItem } from "@/lib/types";
 
@@ -97,8 +98,8 @@ describe("maybeTranscribeReel runtime rules", () => {
     expect(mocks.upsertTextAsset).toHaveBeenCalledWith("content-1", "transcript", "Subtitulos oficiales", "es", expect.anything());
   });
 
-  it("en automatico llega a Gemini por URL publica para un video de mas de 5 minutos", async () => {
-    const result = await maybeTranscribeReel(item({ mediaUrl: null, durationSeconds: 3600 }), { automatic: true, config });
+  it("en automatico llega a Gemini por URL publica para un video de hasta 5 minutos", async () => {
+    const result = await maybeTranscribeReel(item({ mediaUrl: null, durationSeconds: 300 }), { automatic: true, config });
 
     expect(result).toMatchObject({ eligible: true, attempted: true, outcome: "ready" });
     expect(mocks.transcribeYouTubeUrl).toHaveBeenCalledExactlyOnceWith("abcdefghijk", expect.anything());
@@ -106,6 +107,73 @@ describe("maybeTranscribeReel runtime rules", () => {
     expect(mocks.setTranscriptionState).toHaveBeenLastCalledWith("content-1", expect.objectContaining({
       transcriptionStatus: "ready",
       expectedProcessingUpdatedAt: "claim-token",
+    }));
+  });
+
+  it("la transcripcion manual de un video largo sigue disponible", async () => {
+    const result = await maybeTranscribeReel(item({ mediaUrl: null, durationSeconds: 3600 }), { retryFailed: true, config });
+
+    expect(result).toMatchObject({ attempted: true, outcome: "ready" });
+    expect(mocks.transcribeYouTubeUrl).toHaveBeenCalledTimes(1);
+  });
+
+  const capped = { status: { privacyStatus: "public" }, transcriptionAttempts: 5 };
+
+  it("tras 5 intentos fallidos no vuelve a gastar en automatico", async () => {
+    const result = await maybeTranscribeReel(item({
+      rawPayload: capped,
+      transcriptionStatus: "failed",
+      transcriptionUpdatedAt: "2026-01-01T00:00:00.000Z",
+    }), { automatic: true, config });
+
+    expect(result).toMatchObject({ attempted: false, outcome: "skipped" });
+    expect(mocks.claimContentTranscriptionProcessing).not.toHaveBeenCalled();
+    expect(mocks.setTranscriptionState).not.toHaveBeenCalled();
+    expect(paid()).toBe(0);
+  });
+
+  it("un video que siempre se corta se cierra como fallido sin volver a pagar", async () => {
+    const result = await maybeTranscribeReel(item({
+      rawPayload: capped,
+      transcriptionStatus: "processing",
+      transcriptionUpdatedAt: "2026-01-01T00:00:00.000Z",
+    }), { automatic: true, config });
+
+    expect(result).toMatchObject({ attempted: false, outcome: "skipped" });
+    expect(paid()).toBe(0);
+    expect(mocks.setTranscriptionState).toHaveBeenCalledExactlyOnceWith("content-1", expect.objectContaining({
+      transcriptionStatus: "failed",
+      expected: { status: "processing", updatedAt: "2026-01-01T00:00:00.000Z" },
+    }));
+  });
+
+  it("el boton manual sigue disponible con el tope alcanzado, no suma intentos y el exito limpia el contador", async () => {
+    const result = await maybeTranscribeReel(item({
+      mediaUrl: null,
+      rawPayload: capped,
+      transcriptionStatus: "failed",
+    }), { retryFailed: true, config });
+
+    expect(result).toMatchObject({ attempted: true, outcome: "ready" });
+    expect(mocks.claimContentTranscriptionProcessing.mock.calls[0][1]).not.toHaveProperty("countAttempt");
+    expect(mocks.setTranscriptionState).toHaveBeenLastCalledWith("content-1", expect.objectContaining({
+      transcriptionStatus: "ready",
+      automaticAttempts: 0,
+    }));
+  });
+
+  it("devuelve el intento cuando no se llego a contactar al proveedor pago", async () => {
+    mocks.transcribeRemoteMedia.mockRejectedValue(new PlatformMediaUnavailable());
+
+    await maybeTranscribeReel(item({
+      platform: "tiktok",
+      mediaUrl: "https://media.example/v.mp4",
+      rawPayload: { transcriptionAttempts: 2 },
+    }), { automatic: true, config });
+
+    expect(mocks.setTranscriptionState).toHaveBeenLastCalledWith("content-1", expect.objectContaining({
+      transcriptionStatus: "failed",
+      automaticAttempts: 2,
     }));
   });
 
@@ -122,6 +190,7 @@ describe("maybeTranscribeReel runtime rules", () => {
     ["no listado", item({ rawPayload: { status: { privacyStatus: "unlisted" } } })],
     ["privacidad desconocida", item({ rawPayload: {} })],
     ["duracion desconocida", item({ durationSeconds: null })],
+    ["mas de 5 minutos", item({ durationSeconds: 301 })],
   ])("no intenta ni escribe nada en automatico para YouTube %s", async (_label, candidate) => {
     const result = await maybeTranscribeReel(candidate, { automatic: true, config });
 
@@ -165,6 +234,7 @@ describe("maybeTranscribeReel runtime rules", () => {
       status: transcriptionStatus,
       updatedAt: transcriptionUpdatedAt,
       model: expect.any(String),
+      countAttempt: true,
     });
   });
 

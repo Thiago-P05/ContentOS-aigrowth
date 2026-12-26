@@ -1,3 +1,4 @@
+import { ContentKindLabel } from "@/components/content-kind-label";
 import { AIAnalysisCard } from "@/components/ai-analysis-card";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
 import { TranscribeContentButton } from "@/components/transcribe-content-button";
@@ -109,7 +110,7 @@ export default async function ContentDetailPage({ params }: PageProps) {
                   {getPlatformLabel(detail.item.platform)}
                 </span>
                 <span className="rounded-full border border-line bg-surface-elevated px-2 py-1 text-label uppercase tracking-caps text-muted-foreground">
-                  {contentKindLabel}
+                  <ContentKindLabel kind={contentKindLabel} criterion={contentKindCriterion} />
                 </span>
               </div>
 
@@ -119,11 +120,6 @@ export default async function ContentDetailPage({ params }: PageProps) {
               <p className="text-body-sm text-muted-foreground">
                 Publicado el {formatDateTime(detail.item.publishedAt)}
               </p>
-              {contentKindCriterion ? (
-                <p className="text-caption text-muted-foreground" data-testid="content-kind-criterion">
-                  {contentKindCriterion}
-                </p>
-              ) : null}
             </div>
           </div>
 

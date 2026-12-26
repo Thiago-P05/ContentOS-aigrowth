@@ -1,4 +1,4 @@
-import { fetchYouTubePublicVideoIds } from "@/lib/clients/youtube";
+import { fetchYouTubePublicVideoIds, YOUTUBE_REQUEST_TIMEOUT_MS } from "@/lib/clients/youtube";
 import { BACKFILL_START_ISO } from "@/lib/constants";
 import type { PlatformConnectionCredentials, PlatformDailyInsightInput } from "@/lib/types";
 
@@ -61,6 +61,7 @@ async function fetchDailyReport(
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${connection.accessToken}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(YOUTUBE_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -83,7 +84,12 @@ async function fetchPublicActivity(
   connection: PlatformConnectionCredentials,
   range: { startDate: string; endDate: string },
 ) {
-  const videoIds = await fetchYouTubePublicVideoIds(connection);
+  const { videoIds, publicVideoCount } = await fetchYouTubePublicVideoIds(connection);
+  // An empty 200 listing would overwrite the whole history with zeros. Trust it
+  // only when the channel itself reports having no public videos.
+  if (videoIds.length === 0 && publicVideoCount !== 0) {
+    throw new Error("YouTube no listo videos publicos; se conservan las metricas diarias guardadas.");
+  }
   const byDay = new Map<string, PublicActivity>();
 
   for (let index = 0; index < videoIds.length; index += VIDEO_FILTER_BATCH_SIZE) {

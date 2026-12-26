@@ -81,9 +81,11 @@ export function AgentSettingsForm({
           <div>
             <p className="text-body font-medium text-foreground">Transcripcion</p>
             <p className="mt-1 text-caption leading-5 text-muted-foreground">
-              Transcribe en segundo plano todos los videos elegibles de esta cuenta que no
-              tengan transcripcion, incluido el historico. Se ejecuta al activarlo y despues
-              de cada sync; puede generar costo en el proveedor de IA.
+              Transcribe en segundo plano los videos elegibles de esta cuenta que no tengan
+              transcripcion, incluido el historico. En YouTube, solo los publicos de hasta
+              5 minutos. Cada video se intenta como maximo 5 veces; despues queda para el
+              boton manual. Se ejecuta al activarlo y despues de cada sync; puede generar
+              costo en el proveedor de IA.
             </p>
           </div>
           <Switch

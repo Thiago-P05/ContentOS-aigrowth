@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, FileText, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { ContentKindLabel } from "@/components/content-kind-label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -76,7 +77,7 @@ function KindBadge({ kind, criterion }: { kind: string; criterion?: string | nul
   return (
     <Badge variant={variant}>
       <span className="size-1.5 rounded-full bg-current" />
-      <span title={criterion ?? undefined}>{kind}</span>
+      <ContentKindLabel kind={kind} criterion={criterion} />
     </Badge>
   );
 }

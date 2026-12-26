@@ -35,14 +35,21 @@ function stubYouTube(
   videos: Array<{ id: string; privacy?: string }>,
   channelDays: Array<[string, number, number]>,
   activity: Record<string, Record<string, Activity>>,
-  options: { cursoIds?: string[] } = {},
+  options: { cursoIds?: string[]; publicVideoCount?: number } = {},
 ) {
   const reports: URL[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: URL | string) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: URL | string, init?: RequestInit) => {
+    // Every request is bounded by a timeout.
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
     const url = new URL(String(input));
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
     if (url.pathname.endsWith("/channels")) {
-      return json({ items: [{ contentDetails: { relatedPlaylists: { uploads: "uploads" } } }] });
+      const videoCount = options.publicVideoCount ??
+        videos.filter((video) => video.privacy === "public").length;
+      return json({ items: [{
+        statistics: { videoCount: String(videoCount) },
+        contentDetails: { relatedPlaylists: { uploads: "uploads" } },
+      }] });
     }
     if (url.pathname.endsWith("/playlistItems")) {
       const ids = url.searchParams.get("playlistId") === "curso"
@@ -159,7 +166,24 @@ describe("fetchYouTubeDailyInsights", () => {
     });
   });
 
-  it("sin videos publicos no pide actividad sin filtro como reemplazo", async () => {
+  it("no escribe ceros si el listado viene vacio pero el canal informa videos publicos", async () => {
+    stubYouTube([], [["2026-06-01", 2, 0]], {}, { publicVideoCount: 12 });
+
+    await expect(fetchYouTubeDailyInsights(connection)).rejects.toThrow("se conservan las metricas diarias");
+  });
+
+  it("corta cada pedido a los 30 s", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    stubYouTube([{ id: "pub", privacy: "public" }], [["2026-06-01", 0, 0]], {});
+
+    await fetchYouTubeDailyInsights(connection);
+
+    expect(timeout.mock.calls.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(timeout.mock.calls.map(([ms]) => ms))).toEqual(new Set([30_000]));
+    timeout.mockRestore();
+  });
+
+  it("en un canal que de verdad no tiene videos publicos escribe cero sin pedir actividad sin filtro", async () => {
     const reports = stubYouTube([{ id: "private", privacy: "private" }], [["2026-06-01", 0, 0]], {});
 
     const [row] = await fetchYouTubeDailyInsights(connection);

@@ -136,6 +136,18 @@ describe("upsertContentItem preserves background state", () => {
     expect(stored().raw_payload).toEqual({ ...item.rawPayload, analysisError });
   });
 
+  it("conserva el contador de intentos de transcripcion (tope automatico)", async () => {
+    state.rows.set("instagram:ext-1", makeRow({
+      ...item,
+      external_id: "ext-1",
+      raw_payload: { stale: true, transcriptionAttempts: 4 },
+    }));
+
+    await upsertContentItem(item);
+
+    expect(stored().raw_payload).toEqual({ ...item.rawPayload, transcriptionAttempts: 4 });
+  });
+
   it("no inventa analysisError en filas nuevas", async () => {
     await upsertContentItem(item);
 

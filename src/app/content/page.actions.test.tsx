@@ -1,7 +1,9 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
+import Link from "next/link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ContentPage from "./page";
 import { AnalyzeContentButton } from "@/components/analyze-content-button";
+import { ContentKindLabel } from "@/components/content-kind-label";
 import { TranscribeContentButton } from "@/components/transcribe-content-button";
 import { TranscriptReadyBadge } from "@/components/reel-transcription-card";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +87,27 @@ function libraryItem(
     ...overrides,
   };
 }
+
+describe("content library YouTube labels", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listConnections.mockResolvedValue([]);
+  });
+
+  it("explica Short/Video en la etiqueta, fuera del link y sin parrafo fijo", async () => {
+    listPage.mockResolvedValue({
+      items: [libraryItem("short", { platform: "youtube", rawPayload: { contentDetails: { duration: "PT1M" } } })],
+      nextCursor: null,
+    });
+
+    const tree = await ContentPage({ searchParams: Promise.resolve({ platform: "youtube" }) });
+
+    const [label] = collect(tree, ContentKindLabel);
+    expect(label.props).toMatchObject({ kind: "Short", criterion: expect.stringContaining("5 min") });
+    expect(collect(tree, Link).flatMap((link) => collect(link, ContentKindLabel))).toEqual([]);
+    expect(textOf(tree)).not.toContain("No es la clasificación oficial");
+  });
+});
 
 describe("content library manual actions", () => {
   beforeEach(() => {

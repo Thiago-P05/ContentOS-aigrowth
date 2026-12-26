@@ -768,8 +768,8 @@ export async function finishSyncRun(
 
 export async function upsertContentItem(item: NormalizedContentInput) {
   const supabase = getSupabaseAdmin();
-  // A sync replaces raw_payload. Carry over the failed-analysis record so the
-  // 24h cooldown and the attempt limit are not reset (and analysis re-paid).
+  // A sync replaces raw_payload. Carry over the failed-analysis record and the
+  // automatic transcription attempts so their limits are not reset (and re-paid).
   const previous = await supabase
     .from("content_items")
     .select("raw_payload")
@@ -777,8 +777,8 @@ export async function upsertContentItem(item: NormalizedContentInput) {
     .eq("external_id", item.externalId)
     .maybeSingle();
   assertNoError(previous.error);
-  const analysisError = (previous.data as { raw_payload?: Record<string, unknown> | null } | null)
-    ?.raw_payload?.analysisError;
+  const { analysisError, transcriptionAttempts } =
+    (previous.data as { raw_payload?: Record<string, unknown> | null } | null)?.raw_payload ?? {};
   const contentItemPayload = {
     platform: item.platform,
     connection_id: item.connectionId,
@@ -793,7 +793,11 @@ export async function upsertContentItem(item: NormalizedContentInput) {
     // A metadata-only sync must not wipe a previously stored direct media URL.
     ...(item.mediaUrl || item.platform === "instagram" ? { media_url: item.mediaUrl } : {}),
     status: "published",
-    raw_payload: analysisError ? { ...item.rawPayload, analysisError } : item.rawPayload,
+    raw_payload: {
+      ...item.rawPayload,
+      ...(analysisError ? { analysisError } : {}),
+      ...(transcriptionAttempts ? { transcriptionAttempts } : {}),
+    },
   } as never;
   // Transcription state is never written here: a sync must not move a
   // concurrent processing/ready row back to another state.
@@ -919,6 +923,23 @@ export async function claimContentAnalysisProcessing(
   return data ? claimedAt : null;
 }
 
+/** Current raw_payload with the automatic attempt counter replaced (0 removes it). */
+async function rawPayloadWithTranscriptionAttempts(
+  contentItemId: string,
+  attempts: (previous: number) => number,
+) {
+  const { data, error } = await getSupabaseAdmin()
+    .from("content_items")
+    .select("raw_payload")
+    .eq("id", contentItemId)
+    .maybeSingle();
+  assertNoError(error);
+  const { transcriptionAttempts, ...rawPayload } =
+    (data as { raw_payload?: Record<string, unknown> | null } | null)?.raw_payload ?? {};
+  const next = attempts(typeof transcriptionAttempts === "number" ? transcriptionAttempts : 0);
+  return next > 0 ? { ...rawPayload, transcriptionAttempts: next } : rawPayload;
+}
+
 export async function setTranscriptionState(
   contentItemId: string,
   payload: {
@@ -929,14 +950,20 @@ export async function setTranscriptionState(
     expectedProcessingUpdatedAt?: string;
     /** Write only if the row is still in the state the caller read. */
     expected?: { status: TranscriptionStatus; updatedAt: string | null };
+    /** Set the automatic attempt counter; 0 clears it. */
+    automaticAttempts?: number;
   },
 ) {
   const supabase = getSupabaseAdmin();
+  const { automaticAttempts } = payload;
   const transcriptionPayload = {
     transcription_status: payload.transcriptionStatus,
     transcription_model: payload.transcriptionModel ?? null,
     transcription_error: payload.transcriptionError ?? null,
     transcription_updated_at: payload.transcriptionUpdatedAt ?? new Date().toISOString(),
+    ...(automaticAttempts === undefined
+      ? {}
+      : { raw_payload: await rawPayloadWithTranscriptionAttempts(contentItemId, () => automaticAttempts) }),
   } as never;
   let query = supabase
     .from("content_items")
@@ -967,6 +994,8 @@ export async function claimContentTranscriptionProcessing(
     status: TranscriptionStatus;
     updatedAt: string | null;
     model?: string;
+    /** Automatic claims count towards the attempt limit before any spend. */
+    countAttempt?: boolean;
   },
 ) {
   const supabase = getSupabaseAdmin();
@@ -978,11 +1007,15 @@ export async function claimContentTranscriptionProcessing(
       transcription_model: expected.model ?? env.OPENROUTER_TRANSCRIPTION_MODEL,
       transcription_error: null,
       transcription_updated_at: claimedAt,
+      ...(expected.countAttempt
+        ? { raw_payload: await rawPayloadWithTranscriptionAttempts(contentItemId, (count) => count + 1) }
+        : {}),
     } as never)
     .eq("id", contentItemId)
     .eq("transcription_status", expected.status);
 
-  if (expected.status === "processing") {
+  // A newer failure or claim keeps the same status but moves the timestamp.
+  if (expected.status === "processing" || expected.status === "failed") {
     query = expected.updatedAt
       ? query.eq("transcription_updated_at", expected.updatedAt)
       : query.is("transcription_updated_at", null);

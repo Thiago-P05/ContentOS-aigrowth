@@ -129,17 +129,17 @@ describe("dashboard view projection", () => {
       toDashboardContentRow(
         makeItem({ platform: "youtube", rawPayload: {} }),
       ).kind,
-    ).toBe("Short operativo (≤5 min)");
+    ).toBe("Short");
     expect(
       toDashboardContentRow(
         makeItem({ platform: "youtube", durationSeconds: null, rawPayload: { status: { privacyStatus: "public" } } }),
       ).kind,
-    ).toBe("Duración desconocida");
+    ).toBe("Video");
     expect(
       toDashboardContentRow(
         makeItem({ platform: "youtube", durationSeconds: 301, rawPayload: { status: { privacyStatus: "public" } } }),
       ).kind,
-    ).toBe("Video (>5 min)");
+    ).toBe("Video");
   });
 
   it("removes the heavy per-item payloads from the serialized dashboard", () => {

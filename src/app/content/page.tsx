@@ -7,6 +7,7 @@ import {
 import type * as React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ContentKindLabel } from "@/components/content-kind-label";
 import { Badge } from "@/components/ui/badge";
 import { LibraryPlayButton } from "@/components/inline-player";
 import { PublicationLink } from "@/components/publication-link";
@@ -26,10 +27,10 @@ import {
 import { getMissingEnvKeys, hasInstagramLegacyConfig, hasSupabaseConfig } from "@/lib/env";
 import { formatAccountName, formatCompactNumber, formatDateOnly } from "@/lib/format";
 import {
+  getContentKindCriterion,
   getContentKindLabel,
   getContentPreviewImageUrls,
   isVideoEligibleForTranscript,
-  YOUTUBE_DURATION_CRITERION,
 } from "@/lib/content-media";
 import { isAnalysisProcessingStale } from "@/lib/content-analysis-agent";
 import { isTranscriptionProcessingStale } from "@/lib/reel-transcription";
@@ -232,11 +233,6 @@ export default async function ContentPage({ searchParams }: PageProps) {
             connections={allConnections.map((connection) => ({ id: libraryAccountLabel(connection.id), label: formatAccountName(connection.accountUsername ?? connection.displayName, connection.accountExternalId), platform: connection.platform }))}
             query={query}
           />
-          {selectedPlatform === "youtube" ? (
-            <p className="mt-2 text-caption text-muted-foreground" data-testid="youtube-duration-criterion">
-              {YOUTUBE_DURATION_CRITERION}
-            </p>
-          ) : null}
         </div>
       </section>
 
@@ -316,7 +312,7 @@ export default async function ContentPage({ searchParams }: PageProps) {
 
                   <Link href={`/content/${item.id}`} prefetch={false} className="flex flex-1 flex-col">
                   {/* Info */}
-                  <div className="flex flex-col gap-2 p-3">
+                  <div className="flex flex-col gap-2 px-3 pb-2 pt-3">
                     <p className="truncate text-body-sm font-medium text-foreground">{title}</p>
 
                     {/* Status badges */}
@@ -361,15 +357,12 @@ export default async function ContentPage({ searchParams }: PageProps) {
                         </p>
                       </div>
                     </div>
-
-                    <p
-                      className="text-label text-muted-foreground"
-                      title={item.platform === "youtube" ? YOUTUBE_DURATION_CRITERION : undefined}
-                    >
-                      {kindLabel} · {formatDateOnly(item.publishedAt)}
-                    </p>
                   </div>
                   </Link>
+                  {/* Outside the link: the criterion trigger is its own control. */}
+                  <p className="px-3 pb-3 text-label text-muted-foreground">
+                    <ContentKindLabel kind={kindLabel} criterion={getContentKindCriterion(item)} /> · {formatDateOnly(item.publishedAt)}
+                  </p>
                   {publicationLink ? <PublicationLink key={publicationLink.url} {...publicationLink} /> : null}
                   {showAnalyzeAction || showTranscribeAction ? (
                     <div className="flex flex-row items-start gap-2 border-t border-border p-3">

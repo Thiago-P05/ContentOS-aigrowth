@@ -34,6 +34,41 @@ import type { AutomationType, PlatformFilter } from "@/lib/types";
 import type { ScriptStatus } from "@/lib/scripts";
 
 const SUPPORTED_PLATFORMS = ["instagram", "tiktok", "youtube"] as const;
+// Ids travel in the URL, so long `in` filters are split across requests.
+const ID_FILTER_CHUNK = 200;
+
+/** Every row of an id-filtered read: ids are chunked and each chunk paginated. */
+async function fetchAllRowsByIds<T>(
+  ids: string[] | undefined,
+  fetchPage: Parameters<typeof fetchAllRows<T>>[0] extends (from: number, to: number) => infer R
+    ? (ids: string[] | undefined, from: number, to: number) => R
+    : never,
+  mapError?: Parameters<typeof fetchAllRows<T>>[2],
+) {
+  if (!ids) {
+    return fetchAllRows<T>((from, to) => fetchPage(undefined, from, to), undefined, mapError);
+  }
+
+  const rows: T[] = [];
+  for (let start = 0; start < ids.length; start += ID_FILTER_CHUNK) {
+    const chunk = ids.slice(start, start + ID_FILTER_CHUNK);
+    rows.push(...await fetchAllRows<T>((from, to) => fetchPage(chunk, from, to), undefined, mapError));
+  }
+  return rows;
+}
+
+/** The first `limit` rows after `offset`, even when `limit` exceeds the server's page cap. */
+function fetchRowWindow<T>(
+  offset: number,
+  limit: number,
+  fetchPage: Parameters<typeof fetchAllRows<T>>[0],
+) {
+  return fetchAllRows<T>((from, to) =>
+    from >= limit
+      ? Promise.resolve({ data: [], error: null })
+      : fetchPage(offset + from, offset + Math.min(to, limit - 1)),
+  );
+}
 
 export type ContentRowsFilters = {
   platform?: PlatformFilter;
@@ -313,43 +348,46 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
     return [];
   }
 
-  let query = supabase.from("content_items").select("*").eq("status", "published");
-
-  if (filters?.contentItemIds) {
-    query = query.in("id", filters.contentItemIds);
-  }
-
-  if (filters?.platform && filters.platform !== "all") {
-    query = query.eq("platform", filters.platform);
-  } else {
-    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
-  }
-
-  if (filters?.connectionId && filters.connectionId !== "all") {
-    query = query.eq("connection_id", filters.connectionId);
-  }
-
   const normalizedQuery = normalizeSearchQuery(filters?.query);
+  const buildQuery = (contentItemIds: string[] | undefined) => {
+    let query = supabase.from("content_items").select("*").eq("status", "published");
 
-  if (normalizedQuery) {
-    query = query.or(
-      [
-        `title.ilike.%${normalizedQuery}%`,
-        `description.ilike.%${normalizedQuery}%`,
-        `caption.ilike.%${normalizedQuery}%`,
-      ].join(","),
-    );
-  }
+    if (contentItemIds) {
+      query = query.in("id", contentItemIds);
+    }
 
-  if (filters?.publishedAfter) {
-    query = query.gte("published_at", filters.publishedAfter);
-  }
+    if (filters?.platform && filters.platform !== "all") {
+      query = query.eq("platform", filters.platform);
+    } else {
+      query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+    }
 
-  if (filters?.publishedBefore) {
-    query = query.lte("published_at", filters.publishedBefore);
-  }
+    if (filters?.connectionId && filters.connectionId !== "all") {
+      query = query.eq("connection_id", filters.connectionId);
+    }
 
-  query = query.order("published_at", { ascending: false });
+    if (normalizedQuery) {
+      query = query.or(
+        [
+          `title.ilike.%${normalizedQuery}%`,
+          `description.ilike.%${normalizedQuery}%`,
+          `caption.ilike.%${normalizedQuery}%`,
+        ].join(","),
+      );
+    }
+
+    if (filters?.publishedAfter) {
+      query = query.gte("published_at", filters.publishedAfter);
+    }
+
+    if (filters?.publishedBefore) {
+      query = query.lte("published_at", filters.publishedBefore);
+    }
+
+    return query
+      .order("published_at", { ascending: false })
+      .order("id", { ascending: false });
+  };
 
   const normalizedLimit =
     typeof filters?.limit === "number" && Number.isFinite(filters.limit)
@@ -361,13 +399,19 @@ export async function fetchContentRows(filters?: ContentRowsFilters) {
       : 0;
 
   if (normalizedLimit && normalizedLimit > 0) {
-    query = query.range(normalizedOffset, normalizedOffset + normalizedLimit - 1);
+    return fetchRowWindow<ContentRow>(normalizedOffset, normalizedLimit, (from, to) =>
+      buildQuery(filters?.contentItemIds).range(from, to),
+    );
   }
 
-  const { data, error } = await query;
-
-  assertNoError(error);
-  return (data ?? []) as ContentRow[];
+  const rows = await fetchAllRowsByIds<ContentRow>(filters?.contentItemIds, (ids, from, to) =>
+    buildQuery(ids).range(from, to),
+  );
+  // Chunked ids come back ordered per chunk only.
+  return (filters?.contentItemIds?.length ?? 0) > ID_FILTER_CHUNK
+    ? rows.sort((left, right) =>
+        right.published_at.localeCompare(left.published_at) || right.id.localeCompare(left.id))
+    : rows;
 }
 
 export async function fetchContentItemCount(filters?: {
@@ -669,24 +713,26 @@ export async function fetchSnapshotRows(filters?: {
     return [];
   }
 
-  let query = supabase.from("content_metric_snapshots").select("*");
+  return fetchAllRowsByIds<SnapshotRow>(filters?.contentItemIds, (contentItemIds, from, to) => {
+    let query = supabase.from("content_metric_snapshots").select("*");
 
-  if (filters?.contentItemIds) {
-    query = query.in("content_item_id", filters.contentItemIds);
-  }
+    if (contentItemIds) {
+      query = query.in("content_item_id", contentItemIds);
+    }
 
-  if (filters?.capturedAfter) {
-    query = query.gte("captured_at", filters.capturedAfter);
-  }
+    if (filters?.capturedAfter) {
+      query = query.gte("captured_at", filters.capturedAfter);
+    }
 
-  if (filters?.capturedBefore) {
-    query = query.lte("captured_at", filters.capturedBefore);
-  }
+    if (filters?.capturedBefore) {
+      query = query.lte("captured_at", filters.capturedBefore);
+    }
 
-  const { data, error } = await query.order("captured_at", { ascending: false });
-
-  assertNoError(error);
-  return (data ?? []) as SnapshotRow[];
+    return query
+      .order("captured_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+  });
 }
 
 export async function fetchLatestSnapshotRows(contentItemIds: string[]) {
@@ -696,18 +742,24 @@ export async function fetchLatestSnapshotRows(contentItemIds: string[]) {
     return [];
   }
 
-  const { data, error } = await supabase
-    .from("latest_content_metric_snapshots")
-    .select("*")
-    .in("content_item_id", contentItemIds)
-    .order("captured_at", { ascending: false });
-
-  if (!error) {
-    return (data ?? []) as SnapshotRow[];
-  }
-
-  if (!isSchemaSetupError(error)) {
-    assertNoError(error);
+  const missingView = new Error("latest_content_metric_snapshots is not available");
+  try {
+    return await fetchAllRowsByIds<SnapshotRow>(
+      contentItemIds,
+      (ids, from, to) =>
+        supabase
+          .from("latest_content_metric_snapshots")
+          .select("*")
+          .in("content_item_id", ids!)
+          .order("captured_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      (error) => isSchemaSetupError(error) ? missingView : null,
+    );
+  } catch (error) {
+    if (error !== missingView) {
+      throw error;
+    }
   }
 
   const fallback = await fetchSnapshotRows({
@@ -735,16 +787,15 @@ export async function fetchInsightRows(contentItemIds?: string[]) {
     return [];
   }
 
-  let query = supabase.from("ai_insights").select("*");
+  return fetchAllRowsByIds<AIInsightRow>(contentItemIds, (ids, from, to) => {
+    let query = supabase.from("ai_insights").select("*");
 
-  if (contentItemIds) {
-    query = query.in("content_item_id", contentItemIds);
-  }
+    if (ids) {
+      query = query.in("content_item_id", ids);
+    }
 
-  const { data, error } = await query;
-
-  assertNoError(error);
-  return (data ?? []) as AIInsightRow[];
+    return query.order("id", { ascending: true }).range(from, to);
+  });
 }
 
 export async function fetchConnectionRows(filters?: {
@@ -816,33 +867,35 @@ export async function fetchPlatformDailyInsightRows(filters?: {
   until?: string | null;
 }) {
   const supabase = getSupabaseAdmin();
-  let query = supabase
-    .from("platform_daily_insights")
-    .select("*")
-    .order("insight_date", { ascending: true });
+  const buildQuery = () => {
+    let query = supabase
+      .from("platform_daily_insights")
+      .select("*")
+      .order("insight_date", { ascending: true })
+      .order("id", { ascending: true });
 
-  if (filters?.platform && filters.platform !== "all") {
-    query = query.eq("platform", filters.platform);
-  } else {
-    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
-  }
+    if (filters?.platform && filters.platform !== "all") {
+      query = query.eq("platform", filters.platform);
+    } else {
+      query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+    }
 
-  if (filters?.connectionId && filters.connectionId !== "all") {
-    query = query.eq("connection_id", filters.connectionId);
-  }
+    if (filters?.connectionId && filters.connectionId !== "all") {
+      query = query.eq("connection_id", filters.connectionId);
+    }
 
-  if (filters?.since) {
-    query = query.gte("insight_date", filters.since);
-  }
+    if (filters?.since) {
+      query = query.gte("insight_date", filters.since);
+    }
 
-  if (filters?.until) {
-    query = query.lte("insight_date", filters.until);
-  }
+    if (filters?.until) {
+      query = query.lte("insight_date", filters.until);
+    }
 
-  const { data, error } = await query;
+    return query;
+  };
 
-  assertNoError(error);
-  return (data ?? []) as PlatformDailyInsightRow[];
+  return fetchAllRows<PlatformDailyInsightRow>((from, to) => buildQuery().range(from, to));
 }
 
 export async function fetchConnectionById(connectionId: string) {
@@ -986,42 +1039,45 @@ export async function fetchPlatformCommentRows(filters?: {
   until?: string | null;
 }) {
   const supabase = getSupabaseAdmin();
-  let query = supabase
-    .from("platform_comments")
-    .select("*")
-    .order("commented_at", { ascending: false });
+  const buildQuery = () => {
+    let query = supabase
+      .from("platform_comments")
+      .select("*")
+      .order("commented_at", { ascending: false })
+      .order("id", { ascending: false });
 
-  if (filters?.platform && filters.platform !== "all") {
-    query = query.eq("platform", filters.platform);
-  } else {
-    query = query.in("platform", [...SUPPORTED_PLATFORMS]);
-  }
+    if (filters?.platform && filters.platform !== "all") {
+      query = query.eq("platform", filters.platform);
+    } else {
+      query = query.in("platform", [...SUPPORTED_PLATFORMS]);
+    }
 
-  if (filters?.connectionId && filters.connectionId !== "all") {
-    query = query.eq("connection_id", filters.connectionId);
-  }
+    if (filters?.connectionId && filters.connectionId !== "all") {
+      query = query.eq("connection_id", filters.connectionId);
+    }
 
-  if (filters?.since) {
-    const sinceIso = filters.since.includes("T")
-      ? filters.since
-      : `${filters.since}T00:00:00.000Z`;
-    query = query.gte("commented_at", sinceIso);
-  }
+    if (filters?.since) {
+      const sinceIso = filters.since.includes("T")
+        ? filters.since
+        : `${filters.since}T00:00:00.000Z`;
+      query = query.gte("commented_at", sinceIso);
+    }
 
-  if (filters?.until) {
-    const untilIso = filters.until.includes("T")
-      ? filters.until
-      : `${filters.until}T23:59:59.999Z`;
-    query = query.lte("commented_at", untilIso);
-  }
+    if (filters?.until) {
+      const untilIso = filters.until.includes("T")
+        ? filters.until
+        : `${filters.until}T23:59:59.999Z`;
+      query = query.lte("commented_at", untilIso);
+    }
+
+    return query;
+  };
 
   if (typeof filters?.limit === "number") {
-    query = query.limit(filters.limit);
+    return fetchRowWindow<PlatformCommentRow>(0, filters.limit, (from, to) => buildQuery().range(from, to));
   }
 
-  const { data, error } = await query;
-  assertNoError(error);
-  return (data ?? []) as PlatformCommentRow[];
+  return fetchAllRows<PlatformCommentRow>((from, to) => buildQuery().range(from, to));
 }
 
 

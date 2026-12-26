@@ -176,14 +176,16 @@ describe("YouTube visibility and operational duration", () => {
     status: overrides.status ?? "published",
   });
 
-  it("mantiene elegibilidad manual con permalink publico y auto-transcribe solo YouTube publico con duracion conocida", () => {
+  it("mantiene elegibilidad manual con permalink publico y auto-transcribe solo YouTube publico de hasta 5 minutos", () => {
     expect(isVideoEligibleForTranscript(youtube())).toBe(true);
     expect(isVideoEligibleForTranscript(youtube({ mediaUrl: null }))).toBe(true);
     expect(isVideoEligibleForTranscript(youtube({ status: "excluded" }))).toBe(false);
 
     expect(isAutomaticTranscriptionEligible(youtube())).toBe(true);
     expect(isAutomaticTranscriptionEligible(youtube({ durationSeconds: 300 }))).toBe(true);
-    expect(isAutomaticTranscriptionEligible(youtube({ durationSeconds: 301 }))).toBe(true);
+    expect(isAutomaticTranscriptionEligible(youtube({ durationSeconds: 301 }))).toBe(false);
+    // La transcripcion manual de videos largos no cambia.
+    expect(isVideoEligibleForTranscript(youtube({ durationSeconds: 3600, mediaUrl: null }))).toBe(true);
     expect(isAutomaticTranscriptionEligible(youtube({ durationSeconds: null }))).toBe(false);
     expect(isAutomaticTranscriptionEligible(youtube({ durationSeconds: 0 }))).toBe(false);
     expect(isAutomaticTranscriptionEligible(youtube({ mediaUrl: null }))).toBe(true);
@@ -202,7 +204,7 @@ describe("YouTube visibility and operational duration", () => {
     expect(isAutomaticTranscriptionEligible(youtube({
       durationSeconds: null,
       rawPayload: { status: { privacyStatus: "public" }, contentDetails: { duration: "PT5M1S" } },
-    }))).toBe(true);
+    }))).toBe(false);
     expect(isAutomaticTranscriptionEligible(youtube({
       durationSeconds: null,
       rawPayload: { status: { privacyStatus: "public" } },
@@ -214,21 +216,24 @@ describe("YouTube visibility and operational duration", () => {
     expect(getYouTubeDurationCategory(300.1)).toBe("video");
     expect(getYouTubeDurationCategory(null)).toBe("unknown");
     expect(getYouTubeDurationCategory(Number.NaN)).toBe("unknown");
-    expect(getYouTubeDurationCategoryLabel("short")).toBe("Short operativo (≤5 min)");
-    expect(getYouTubeDurationCategoryLabel("video")).toBe("Video (>5 min)");
-    expect(getYouTubeDurationCategoryLabel("unknown")).toBe("Duración desconocida");
-    expect(getContentKindLabel(youtube({ durationSeconds: 300 }))).toBe("Short operativo (≤5 min)");
-    expect(getContentKindLabel(youtube({ durationSeconds: 301 }))).toBe("Video (>5 min)");
+    expect(getYouTubeDurationCategoryLabel("short")).toBe("Short");
+    expect(getYouTubeDurationCategoryLabel("video")).toBe("Video");
+    expect(getYouTubeDurationCategoryLabel("unknown")).toBe("Video");
+    expect(getContentKindLabel(youtube({ durationSeconds: 300 }))).toBe("Short");
+    expect(getContentKindLabel(youtube({ durationSeconds: 301 }))).toBe("Video");
     expect(getContentKindLabel({
       platform: "youtube",
       rawPayload: { contentDetails: { duration: "PT1H2M3S" } },
-    })).toBe("Video (>5 min)");
-    expect(getContentKindCriterion(youtube())).toBe(YOUTUBE_DURATION_CRITERION);
+    })).toBe("Video");
+    expect(getContentKindCriterion(youtube({ durationSeconds: 300 }))).toBe(YOUTUBE_DURATION_CRITERION);
+    expect(getContentKindCriterion(youtube({ durationSeconds: 301 }))).toBe(YOUTUBE_DURATION_CRITERION);
+    expect(getContentKindCriterion(youtube({ durationSeconds: null, rawPayload: {} }))).toMatch(/^Falta la duración/);
+    expect(getContentKindCriterion(youtube({ durationSeconds: null, rawPayload: {} }))).toContain(YOUTUBE_DURATION_CRITERION);
+    expect(YOUTUBE_DURATION_CRITERION).toContain("5 min");
     expect(YOUTUBE_DURATION_CRITERION).toContain("No es la clasificación oficial de YouTube");
-    expect(YOUTUBE_CHANNEL_TOTALS_NOTE).toContain("totales del canal");
-    expect(YOUTUBE_CHANNEL_TOTALS_NOTE).toContain("privados y no listados");
-    expect(YOUTUBE_CHANNEL_TOTALS_NOTE).toContain("solo videos públicos");
-    expect(getContentKindCriterion({ platform: "instagram" })).toBeNull();
+    expect(YOUTUBE_CHANNEL_TOTALS_NOTE).toContain("totales diarios son solo de videos públicos");
+    expect(YOUTUBE_CHANNEL_TOTALS_NOTE).toContain("suscriptores, incluidos los ganados y perdidos, son de todo el canal");
+    expect(getContentKindCriterion({ platform: "instagram", rawPayload: {} })).toBeNull();
   });
 
   it("oculta privados, no listados y excluidos del catalogo sin afectar otras plataformas", () => {
